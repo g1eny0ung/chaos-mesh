@@ -14,7 +14,9 @@
  * limitations under the License.
  *
  */
-import { cleanMarkers, getUIFormEnum, getUIFormWhen, isUIFormIgnore } from './utils'
+import { describe, expect, test } from 'vitest'
+
+import { cleanMarkers, getUIFormEnum, getUIFormWhen, isUIFormIgnore } from './utils.js'
 
 describe('openapi => utils', () => {
   describe('getUIFormEnum', () => {
@@ -63,6 +65,11 @@ describe('openapi => utils', () => {
   })
 
   describe('getUIFormWhen', () => {
+    test('reads a condition at the end of a generated comment', () => {
+      const condition = "action=='latency'||action=='mysql'"
+      expect(getUIFormWhen(`+optional\n+ui:form:when=${condition}`)).toBe(condition)
+    })
+
     test('returns an expression string', () => {
       expect(
         getUIFormWhen(`

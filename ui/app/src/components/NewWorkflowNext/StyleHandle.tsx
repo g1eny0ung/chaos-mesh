@@ -14,14 +14,14 @@
  * limitations under the License.
  *
  */
-import { styled } from '@mui/material'
-import { Handle } from 'react-flow-renderer'
+import { styled } from '@mui/joy/styles'
+import { Handle } from '@xyflow/react'
 
 const StyledHandle = styled(Handle)(({ theme }) => ({
   width: '8px !important',
   height: '8px !important',
-  background: `${theme.palette.background.default} !important`,
-  borderColor: `${theme.palette.outline.main} !important`,
+  background: `${theme.vars.palette.background.surface} !important`,
+  borderColor: `${theme.vars.palette.neutral.outlinedBorder} !important`,
   zIndex: 1,
 }))
 

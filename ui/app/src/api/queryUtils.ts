@@ -14,6 +14,12 @@
  * limitations under the License.
  *
  */
+import type { QueryStatus } from '@tanstack/react-query'
+
+export function resourceDetailRefetchInterval({ state }: { state: { status: QueryStatus } }) {
+  return state.status === 'success' ? 5_000 : false
+}
+
 export enum Stale {
   DAY = 86400 * 1000,
 }

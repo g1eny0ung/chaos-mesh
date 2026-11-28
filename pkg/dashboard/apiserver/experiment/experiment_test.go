@@ -101,6 +101,16 @@ var _ = Describe("Deleting experiments", func() {
 		Register(router.Group("/api"), NewService(store, nil, &config.ChaosDashboardConfig{}, scheme, logr.Discard()))
 	})
 
+	It("counts experiments pending deletion separately from live experiments", func() {
+		Expect(kube.Delete(ctx, first)).To(Succeed())
+
+		response := httptest.NewRecorder()
+		router.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/api/experiments/state?namespace=test", nil))
+
+		Expect(response.Code).To(Equal(http.StatusOK))
+		Expect(response.Body.String()).To(MatchJSON(`{"injecting":1,"running":0,"finished":0,"paused":0,"deleting":1}`))
+	})
+
 	It("only requests force deletion after the cleanup annotation is persisted", func() {
 		path := "/api/experiments/one?force=true"
 		key := client.ObjectKeyFromObject(first)

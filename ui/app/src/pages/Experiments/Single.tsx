@@ -15,10 +15,7 @@
  *
  */
 import { useEventList } from '@/api/events'
-import Loading from '@/mui-extends/Loading'
-import Paper from '@/mui-extends/Paper'
-import PaperTop from '@/mui-extends/PaperTop'
-import Space from '@/mui-extends/Space'
+import { resourceDetailRefetchInterval } from '@/api/queryUtils'
 import {
   useDeleteExperimentsUid,
   useGetExperimentsUid,
@@ -27,20 +24,22 @@ import {
 } from '@/openapi'
 import { useComponentActions } from '@/zustand/component'
 import ArchiveOutlinedIcon from '@mui/icons-material/ArchiveOutlined'
-import PauseCircleOutlineIcon from '@mui/icons-material/PauseCircleOutline'
-import PlayCircleOutlineIcon from '@mui/icons-material/PlayCircleOutline'
-import Alert from '@mui/lab/Alert'
-import { Box, Button, Grid, Grow } from '@mui/material'
-import yaml from 'js-yaml'
-import { lazy } from 'react'
+import PauseCircleOutlineIcon from '@mui/icons-material/PauseCircleOutlineOutlined'
+import PlayCircleOutlineIcon from '@mui/icons-material/PlayCircleOutlineOutlined'
+import { Alert, Box, Button, Stack, Typography } from '@mui/joy'
 import { useIntl } from 'react-intl'
 import { useNavigate, useParams } from 'react-router'
 
-import EventsTimeline from '@/components/EventsTimeline'
-import ObjectConfiguration from '@/components/ObjectConfiguration'
+import HeadTitle from '@/components/HeadTitle'
+import LoadingOverlay from '@/components/LoadingOverlay'
+import NotFound from '@/components/NotFound'
+import ResourceOverview from '@/components/ObjectConfiguration/ResourceOverview'
+import PanelCard from '@/components/PanelCard'
+import ResourceDetailContent from '@/components/ResourceDetailContent'
+import ResourceDetailHeader from '@/components/ResourceDetailContent/Header'
 import i18n from '@/components/T'
 
-const YAMLEditor = lazy(() => import('@/components/YAMLEditor'))
+const compactIconSx = { fontSize: 16 }
 
 export default function Single() {
   const navigate = useNavigate()
@@ -50,8 +49,18 @@ export default function Single() {
 
   const { setConfirm, setAlert } = useComponentActions()
 
-  const { data: experiment, isLoading: isLoading1, refetch } = useGetExperimentsUid(uuid!)
-  const { data: events, isLoading: isLoading2 } = useEventList({ object_id: uuid, limit: 999 })
+  const {
+    data: experiment,
+    isLoading: isLoading1,
+    isSuccess,
+    refetch,
+  } = useGetExperimentsUid(uuid!, {
+    query: { refetchInterval: resourceDetailRefetchInterval },
+  })
+  const { data: events, isLoading: isLoading2 } = useEventList(
+    { object_id: uuid, limit: 999, namespace: experiment?.namespace },
+    { enabled: isSuccess, refresh: isSuccess },
+  )
   const loading = isLoading1 || isLoading2
   const { mutateAsync: deleteExperiments } = useDeleteExperimentsUid()
   const { mutateAsync: pauseExperiments } = usePutExperimentsPauseUid()
@@ -128,70 +137,83 @@ export default function Single() {
 
   return (
     <>
-      <Grow in={!loading} style={{ transformOrigin: '0 0 0' }}>
-        <div>
-          {experiment && <title>{`Experiment ${experiment.name}`}</title>}
-          <Space spacing={6}>
-            <Space direction="row">
-              <Button
-                variant="outlined"
-                size="small"
-                startIcon={<ArchiveOutlinedIcon />}
-                onClick={handleSelect('archive')}
-              >
-                {i18n('archives.single')}
-              </Button>
-              {experiment?.status === 'paused' ? (
+      <HeadTitle title={`${i18n('experiments.single', intl)}${experiment?.name ? ` ${experiment.name}` : ''}`} />
+      {!loading && experiment && (
+        <Box
+          sx={{
+            transformOrigin: '0 0 0',
+            animation: 'experiment-content-in 300ms ease-out',
+            '@keyframes experiment-content-in': {
+              from: { opacity: 0, transform: 'scale(0.9)' },
+              to: { opacity: 1, transform: 'scale(1)' },
+            },
+          }}
+        >
+          <Stack spacing={2}>
+            <ResourceDetailHeader
+              kind={experiment.kind ?? ''}
+              title={experiment.name ?? i18n('experiments.single', intl)}
+              status={experiment.status ?? 'unknown'}
+            >
+              {experiment.status === 'paused' ? (
                 <Button
-                  variant="outlined"
-                  size="small"
-                  startIcon={<PlayCircleOutlineIcon />}
+                  size="sm"
+                  color="primary"
+                  startDecorator={<PlayCircleOutlineIcon sx={compactIconSx} />}
                   onClick={handleSelect('start')}
                 >
                   {i18n('common.start')}
                 </Button>
-              ) : experiment?.status !== 'finished' ? (
+              ) : experiment.status === 'running' || experiment.status === 'injecting' ? (
                 <Button
-                  variant="outlined"
-                  size="small"
-                  startIcon={<PauseCircleOutlineIcon />}
+                  size="sm"
+                  variant="soft"
+                  color="neutral"
+                  startDecorator={<PauseCircleOutlineIcon sx={compactIconSx} />}
                   onClick={handleSelect('pause')}
                 >
                   {i18n('common.pause')}
                 </Button>
               ) : null}
-            </Space>
+              {experiment.status !== 'deleting' && (
+                <Button
+                  size="sm"
+                  variant="soft"
+                  color="neutral"
+                  startDecorator={<ArchiveOutlinedIcon sx={compactIconSx} />}
+                  onClick={handleSelect('archive')}
+                >
+                  {i18n('archives.single')}
+                </Button>
+              )}
+            </ResourceDetailHeader>
 
             {experiment?.failed_message && (
-              <Alert severity="error">
+              <Alert color="danger" variant="soft">
                 An error occurred: <b>{experiment.failed_message}</b>
               </Alert>
             )}
 
-            <Paper>{experiment && <ObjectConfiguration config={experiment} />}</Paper>
+            <ResourceDetailContent
+              key={uuid}
+              information={<ResourceOverview type="experiment" resource={experiment} />}
+              events={events}
+              definition={experiment.kube_object}
+              name={experiment.name}
+            />
+          </Stack>
+        </Box>
+      )}
 
-            <Grid container>
-              <Grid item xs={12} lg={6} sx={{ pr: 3 }}>
-                <EventsTimeline events={events} paperProps={{ sx: { height: 600 } }} />
-              </Grid>
-              <Grid item xs={12} lg={6} sx={{ pl: 3 }}>
-                <Paper sx={{ height: 600, p: 0 }}>
-                  {experiment && (
-                    <Space display="flex" flexDirection="column" height="100%">
-                      <PaperTop title={i18n('common.definition')} boxProps={{ p: 4.5, pb: 0 }} />
-                      <Box flex={1}>
-                        <YAMLEditor name={experiment.name} data={yaml.dump(experiment.kube_object)} download />
-                      </Box>
-                    </Space>
-                  )}
-                </Paper>
-              </Grid>
-            </Grid>
-          </Space>
-        </div>
-      </Grow>
+      {!loading && !experiment && (
+        <PanelCard sx={{ flexGrow: 1 }}>
+          <NotFound illustrated>
+            <Typography>{i18n('experiments.notFound')}</Typography>
+          </NotFound>
+        </PanelCard>
+      )}
 
-      {loading && <Loading />}
+      {loading && <LoadingOverlay />}
     </>
   )
 }

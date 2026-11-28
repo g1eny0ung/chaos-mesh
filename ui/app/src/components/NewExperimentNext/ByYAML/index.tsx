@@ -14,18 +14,16 @@
  * limitations under the License.
  *
  */
-import Paper from '@/mui-extends/Paper'
-import Space from '@/mui-extends/Space'
 import { useComponentActions } from '@/zustand/component'
 import PublishIcon from '@mui/icons-material/Publish'
-import { Button, Typography } from '@mui/material'
-import { type Editor } from 'ace-builds'
-import yaml from 'js-yaml'
+import { Box, Button, Stack, Typography } from '@mui/joy'
 import { lazy, useState } from 'react'
 import { useIntl } from 'react-intl'
 
 import i18n from '@/components/T'
 import YAML from '@/components/YAML'
+
+import { loadYaml } from '@/lib/yaml'
 
 const YAMLEditor = lazy(() => import('@/components/YAMLEditor'))
 
@@ -38,18 +36,16 @@ const ByYAML: ReactFCWithChildren<ByYAMLProps> = ({ callback }) => {
 
   const { setAlert } = useComponentActions()
 
-  const [empty, setEmpty] = useState(true)
-  const [yamlEditor, setYAMLEditor] = useState<Editor>()
-
-  const onChange = (value: string) => setEmpty(value === '')
-
-  const handleUploadYAMLCallback = (y: any) => yamlEditor?.setValue(y)
+  const [data, setData] = useState('')
 
   const handleSubmit = () => {
-    const data = yaml.load(yamlEditor!.getValue())
+    try {
+      callback?.(loadYaml(data))
+    } catch (error) {
+      if (!(error instanceof Error)) throw error
 
-    if (callback && typeof callback === 'function') {
-      callback(data)
+      setAlert({ type: 'error', message: error.message })
+      return
     }
 
     setAlert({
@@ -59,27 +55,27 @@ const ByYAML: ReactFCWithChildren<ByYAMLProps> = ({ callback }) => {
   }
 
   return (
-    <Space spacing={6}>
-      <Typography variant="body2" color="textSecondary">
-        {i18n('newE.byYAMLDesc')}
+    <Stack spacing={3}>
+      <Typography level="body-sm" color="neutral">
+        {i18n('newE.createFromYAMLDescription')}
       </Typography>
-      <Paper sx={{ height: 600, p: 0 }}>
-        <YAMLEditor mountEditor={setYAMLEditor} aceProps={{ onChange }} />
-      </Paper>
-      <Space direction="row" justifyContent="flex-end">
-        <YAML callback={handleUploadYAMLCallback} />
+      <Box sx={{ height: { xs: 320, md: 400 } }}>
+        <YAMLEditor data={data} onChange={setData} />
+      </Box>
+      <Stack direction="row" spacing={1.5} sx={{ justifyContent: 'flex-end' }}>
+        <YAML callback={setData} />
         <Button
-          variant="contained"
+          variant="solid"
           color="primary"
-          startIcon={<PublishIcon />}
-          size="small"
-          disabled={empty}
+          startDecorator={<PublishIcon />}
+          size="sm"
+          disabled={!data.trim()}
           onClick={handleSubmit}
         >
           {i18n('common.submit')}
         </Button>
-      </Space>
-    </Space>
+      </Stack>
+    </Stack>
   )
 }
 

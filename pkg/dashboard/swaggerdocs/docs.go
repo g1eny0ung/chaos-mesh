@@ -2734,7 +2734,7 @@ const docTemplate = `{
                     ]
                 },
                 "diskName": {
-                    "description": "DiskName indicates the name of the disk.\nNeeded in disk-detach.\n+optional",
+                    "description": "DiskName indicates the name of the disk.\nNeeded in disk-detach.\n+ui:form:when=action=='disk-detach'\n+optional",
                     "type": "string"
                 },
                 "duration": {
@@ -2742,7 +2742,7 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "lun": {
-                    "description": "LUN indicates the Logical Unit Number of the data disk.\nNeeded in disk-detach.\n+optional",
+                    "description": "LUN indicates the Logical Unit Number of the data disk.\nNeeded in disk-detach.\n+ui:form:when=action=='disk-detach'\n+optional",
                     "type": "integer"
                 },
                 "remoteCluster": {
@@ -2820,7 +2820,7 @@ const docTemplate = `{
                     }
                 },
                 "delay": {
-                    "description": "Delay defines the delay distribution.\n+optional",
+                    "description": "Delay defines the delay distribution.\n+ui:form:when=action=='delay'\n+optional",
                     "allOf": [
                         {
                             "$ref": "#/definitions/github_com_chaos-mesh_chaos-mesh_api_v1alpha1.BlockDelaySpec"
@@ -3109,7 +3109,7 @@ const docTemplate = `{
                     }
                 },
                 "domainIpMapping": {
-                    "description": "DomainIPMappingList maps exact domain names to IP addresses for the static action.\nEach entry has the form example.com=192.0.2.1 or example.com=2001:db8::1.\nNames are case-insensitive and may end with a dot. Each name must be unique.\nPatterns also filter static responses. Unmapped names use normal DNS resolution.\n+optional",
+                    "description": "DomainIPMappingList maps exact domain names to IP addresses for the static action.\nEach entry has the form example.com=192.0.2.1 or example.com=2001:db8::1.\nNames are case-insensitive and may end with a dot. Each name must be unique.\nPatterns also filter static responses. Unmapped names use normal DNS resolution.\n+optional\n+ui:form:when=action=='static'",
                     "type": "array",
                     "items": {
                         "type": "string"
@@ -3914,7 +3914,7 @@ const docTemplate = `{
                     ]
                 },
                 "class": {
-                    "description": "Java class\n+optional",
+                    "description": "Java class\n+optional\n+ui:form:when=action=='latency'||action=='return'||action=='exception'",
                     "type": "string"
                 },
                 "containerNames": {
@@ -3925,11 +3925,11 @@ const docTemplate = `{
                     }
                 },
                 "cpuCount": {
-                    "description": "the CPU core number needs to use, only set it when action is stress\n+optional",
+                    "description": "the CPU core number needs to use, only set it when action is stress\n+optional\n+ui:form:when=action=='stress'",
                     "type": "integer"
                 },
                 "database": {
-                    "description": "the match database\ndefault value is \"\", means match all database",
+                    "description": "the match database\ndefault value is \"\", means match all database\n+ui:form:when=action=='mysql'",
                     "type": "string"
                 },
                 "duration": {
@@ -3937,19 +3937,19 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "exception": {
-                    "description": "the exception which needs to throw for action ` + "`" + `exception` + "`" + `\nor the exception message needs to throw in action ` + "`" + `mysql` + "`" + `\n+optional",
+                    "description": "the exception which needs to throw for action ` + "`" + `exception` + "`" + `\nor the exception message needs to throw in action ` + "`" + `mysql` + "`" + `\n+optional\n+ui:form:when=action=='exception'||action=='mysql'",
                     "type": "string"
                 },
                 "latency": {
-                    "description": "the latency duration for action 'latency', unit ms\nor the latency duration in action ` + "`" + `mysql` + "`" + `\n+optional",
+                    "description": "the latency duration for action 'latency', unit ms\nor the latency duration in action ` + "`" + `mysql` + "`" + `\n+optional\n+ui:form:when=action=='latency'||action=='mysql'",
                     "type": "integer"
                 },
                 "memType": {
-                    "description": "the memory type needs to locate, only set it when action is stress, the value can be 'stack' or 'heap'\n+optional",
+                    "description": "the memory type needs to locate, only set it when action is stress, the value can be 'stack' or 'heap'\n+optional\n+ui:form:when=action=='stress'",
                     "type": "string"
                 },
                 "method": {
-                    "description": "the method in Java class\n+optional",
+                    "description": "the method in Java class\n+optional\n+ui:form:when=action=='latency'||action=='return'||action=='exception'",
                     "type": "string"
                 },
                 "mode": {
@@ -3961,7 +3961,7 @@ const docTemplate = `{
                     ]
                 },
                 "mysqlConnectorVersion": {
-                    "description": "the version of mysql-connector-java, only support 5.X.X(set to \"5\") and 8.X.X(set to \"8\") now",
+                    "description": "the version of mysql-connector-java, only support 5.X.X(set to \"5\") and 8.X.X(set to \"8\") now\n+ui:form:when=action=='mysql'",
                     "type": "string"
                 },
                 "name": {
@@ -3981,11 +3981,11 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "returnValue": {
-                    "description": "the return value for action 'return'\n+optional",
+                    "description": "the return value for action 'return'\n+optional\n+ui:form:when=action=='return'",
                     "type": "string"
                 },
                 "ruleData": {
-                    "description": "the byteman rule's data for action 'ruleData'\n+optional",
+                    "description": "the byteman rule's data for action 'ruleData'\n+optional\n+ui:form:when=action=='ruleData'",
                     "type": "string"
                 },
                 "selector": {
@@ -3997,11 +3997,11 @@ const docTemplate = `{
                     ]
                 },
                 "sqlType": {
-                    "description": "the match sql type\ndefault value is \"\", means match all SQL type.\nThe value can be 'select', 'insert', 'update', 'delete', 'replace'.",
+                    "description": "the match sql type\ndefault value is \"\", means match all SQL type.\nThe value can be 'select', 'insert', 'update', 'delete', 'replace'.\n+ui:form:when=action=='mysql'",
                     "type": "string"
                 },
                 "table": {
-                    "description": "the match table\ndefault value is \"\", means match all table",
+                    "description": "the match table\ndefault value is \"\", means match all table\n+ui:form:when=action=='mysql'",
                     "type": "string"
                 },
                 "value": {
@@ -4014,7 +4014,7 @@ const docTemplate = `{
             "type": "object",
             "properties": {
                 "class": {
-                    "description": "Java class\n+optional",
+                    "description": "Java class\n+optional\n+ui:form:when=action=='latency'||action=='return'||action=='exception'",
                     "type": "string"
                 },
                 "exception": {
@@ -4022,7 +4022,7 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "method": {
-                    "description": "the method in Java class\n+optional",
+                    "description": "the method in Java class\n+optional\n+ui:form:when=action=='latency'||action=='return'||action=='exception'",
                     "type": "string"
                 },
                 "pid": {
@@ -4052,7 +4052,7 @@ const docTemplate = `{
             "type": "object",
             "properties": {
                 "class": {
-                    "description": "Java class\n+optional",
+                    "description": "Java class\n+optional\n+ui:form:when=action=='latency'||action=='return'||action=='exception'",
                     "type": "string"
                 },
                 "latency": {
@@ -4060,7 +4060,7 @@ const docTemplate = `{
                     "type": "integer"
                 },
                 "method": {
-                    "description": "the method in Java class\n+optional",
+                    "description": "the method in Java class\n+optional\n+ui:form:when=action=='latency'||action=='return'||action=='exception'",
                     "type": "string"
                 },
                 "pid": {
@@ -4077,11 +4077,11 @@ const docTemplate = `{
             "type": "object",
             "properties": {
                 "class": {
-                    "description": "Java class\n+optional",
+                    "description": "Java class\n+optional\n+ui:form:when=action=='latency'||action=='return'||action=='exception'",
                     "type": "string"
                 },
                 "method": {
-                    "description": "the method in Java class\n+optional",
+                    "description": "the method in Java class\n+optional\n+ui:form:when=action=='latency'||action=='return'||action=='exception'",
                     "type": "string"
                 },
                 "pid": {
@@ -4804,7 +4804,7 @@ const docTemplate = `{
             "type": "object",
             "properties": {
                 "database": {
-                    "description": "the match database\ndefault value is \"\", means match all database",
+                    "description": "the match database\ndefault value is \"\", means match all database\n+ui:form:when=action=='mysql'",
                     "type": "string"
                 },
                 "exception": {
@@ -4816,7 +4816,7 @@ const docTemplate = `{
                     "type": "integer"
                 },
                 "mysqlConnectorVersion": {
-                    "description": "the version of mysql-connector-java, only support 5.X.X(set to \"5\") and 8.X.X(set to \"8\") now",
+                    "description": "the version of mysql-connector-java, only support 5.X.X(set to \"5\") and 8.X.X(set to \"8\") now\n+ui:form:when=action=='mysql'",
                     "type": "string"
                 },
                 "pid": {
@@ -4828,11 +4828,11 @@ const docTemplate = `{
                     "type": "integer"
                 },
                 "sqlType": {
-                    "description": "the match sql type\ndefault value is \"\", means match all SQL type.\nThe value can be 'select', 'insert', 'update', 'delete', 'replace'.",
+                    "description": "the match sql type\ndefault value is \"\", means match all SQL type.\nThe value can be 'select', 'insert', 'update', 'delete', 'replace'.\n+ui:form:when=action=='mysql'",
                     "type": "string"
                 },
                 "table": {
-                    "description": "the match table\ndefault value is \"\", means match all table",
+                    "description": "the match table\ndefault value is \"\", means match all table\n+ui:form:when=action=='mysql'",
                     "type": "string"
                 }
             }
@@ -4920,7 +4920,7 @@ const docTemplate = `{
                     ]
                 },
                 "file-rename": {
-                    "description": "+ui:form:when=action=='file-create'\n+optional",
+                    "description": "+ui:form:when=action=='file-rename'\n+optional",
                     "allOf": [
                         {
                             "$ref": "#/definitions/github_com_chaos-mesh_chaos-mesh_api_v1alpha1.FileRenameSpec"
@@ -5311,7 +5311,7 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "gracePeriod": {
-                    "description": "GracePeriod is used in pod-kill action. It represents the duration in seconds before the pod should be deleted.\nValue must be non-negative integer. The default value is zero that indicates delete immediately.\n+optional\n+kubebuilder:validation:Minimum=0",
+                    "description": "GracePeriod is used in pod-kill action. It represents the duration in seconds before the pod should be deleted.\nValue must be non-negative integer. The default value is zero that indicates delete immediately.\n+optional\n+kubebuilder:validation:Minimum=0\n+ui:form:when=action=='pod-kill'",
                     "type": "integer"
                 },
                 "mode": {

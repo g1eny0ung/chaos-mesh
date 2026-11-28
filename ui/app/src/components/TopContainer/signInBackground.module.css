@@ -1,0 +1,52 @@
+.signInBackground {
+  --mesh-step: clamp(4rem, 8vw, 7rem);
+  --mesh-tile: calc(var(--mesh-step) * 2) calc(var(--mesh-step) * 2);
+  --mesh-grid: var(--mesh-step) var(--mesh-step);
+  --mesh-offset: calc(var(--mesh-step) / 2 - 0.5px);
+  --mesh-line: rgb(100 116 139 / 16%);
+  --mesh-node: rgb(51 65 85 / 48%);
+  --mesh-rose: rgb(242 92 124 / 76%);
+  --mesh-blue: rgb(16 166 250 / 76%);
+
+  isolation: isolate;
+}
+
+:global([data-joy-color-scheme='dark']) .signInBackground {
+  --mesh-line: rgb(148 163 184 / 23%);
+  --mesh-node: rgb(203 213 225 / 48%);
+}
+
+.signInBackground::before,
+.signInBackground::after {
+  position: fixed;
+  z-index: -1;
+  pointer-events: none;
+  content: '';
+}
+
+.signInBackground::before {
+  top: calc(50% - 12vmin);
+  left: 50%;
+  width: 190vmax;
+  height: 190vmax;
+  transform: translate(-50%, -50%) perspective(125vmax) rotate3d(3, -0.6, -1, 34deg) rotate(40deg);
+  background:
+    radial-gradient(circle at 25% 25%, var(--mesh-rose) 2.25px, transparent 3px) 0 0 / var(--mesh-tile),
+    radial-gradient(circle at 75% 25%, var(--mesh-node) 1.75px, transparent 2.5px) 0 0 / var(--mesh-tile),
+    radial-gradient(circle at 25% 75%, var(--mesh-node) 1.75px, transparent 2.5px) 0 0 / var(--mesh-tile),
+    radial-gradient(circle at 75% 75%, var(--mesh-blue) 2.25px, transparent 3px) 0 0 / var(--mesh-tile),
+    linear-gradient(to right, var(--mesh-line) 1px, transparent 1px) var(--mesh-offset) 0 / var(--mesh-grid),
+    linear-gradient(to bottom, var(--mesh-line) 1px, transparent 1px) 0 var(--mesh-offset) / var(--mesh-grid);
+}
+
+.signInBackground::after {
+  inset: 0;
+  background: radial-gradient(ellipse at center, var(--joy-palette-background-body), transparent 68%);
+}
+
+@media (forced-colors: active) {
+  .signInBackground::before,
+  .signInBackground::after {
+    display: none;
+  }
+}

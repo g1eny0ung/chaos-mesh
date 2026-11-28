@@ -15,157 +15,199 @@
  *
  */
 import { Stale } from '@/api/queryUtils'
-import Space from '@/mui-extends/Space'
 import { useGetCommonChaosAvailableNamespaces, useGetCommonRbacConfig } from '@/openapi'
 import { useComponentActions } from '@/zustand/component'
-import { Box, Checkbox, FormControl, FormControlLabel, MenuItem, Typography } from '@mui/material'
+import {
+  Box,
+  Button,
+  Checkbox,
+  FormControl,
+  FormLabel,
+  Option,
+  Select,
+  Stack,
+  ToggleButtonGroup,
+  Typography,
+} from '@mui/joy'
 import copy from 'copy-text-to-clipboard'
-import { Field, Form, Formik } from 'formik'
-import _ from 'lodash'
-import { useEffect, useRef, useState } from 'react'
+import { useRef, useState } from 'react'
 import { useIntl } from 'react-intl'
 
-import { SelectField } from '@/components/FormField'
-import i18n from '@/components/T'
+import { T } from '@/components/T'
 
 import CopyableCodeBlock from './CopyableCodeBlock'
 
-const initialValues = { namespace: 'default', role: 'viewer', clustered: false }
+interface RBACGeneratorProps {
+  expanded: boolean
+  setupId: string
+  children: React.ReactNode
+}
 
-const RBACGenerator = () => {
+const RBACGenerator = ({ expanded, setupId, children }: RBACGeneratorProps) => {
   const intl = useIntl()
-
   const { setAlert } = useComponentActions()
-
-  const [params, setParams] = useState(initialValues)
-  const [rbac, setRBAC] = useState({
-    yaml: '',
-    getSecret: '',
-    generateToken: '',
-  })
-  const containerRef = useRef(null)
+  const containerRef = useRef<HTMLDivElement>(null)
+  const [options, setOptions] = useState({ namespace: 'default', role: 'viewer', clustered: false })
+  const { role, clustered } = options
+  const [kubernetesVersion, setKubernetesVersion] = useState<'1.24+' | '<1.24'>('1.24+')
+  const useTokenRequest = kubernetesVersion === '1.24+'
 
   const { data: namespaces } = useGetCommonChaosAvailableNamespaces({
-    query: {
-      staleTime: Stale.DAY,
-    },
+    query: { enabled: expanded, staleTime: Stale.DAY },
   })
-  const { data: rbacConfig } = useGetCommonRbacConfig(params)
+  const availableNamespaces = namespaces?.length ? namespaces : [options.namespace]
+  const namespace = availableNamespaces.includes(options.namespace) ? options.namespace : availableNamespaces[0]
+  const { data, isPending, isError } = useGetCommonRbacConfig(
+    { namespace: clustered ? '' : namespace, role },
+    { query: { enabled: expanded, staleTime: Infinity } },
+  )
+  const [account, yaml] = Object.entries(data ?? {})[0] ?? []
+  const serviceAccountNamespace = clustered ? 'default' : namespace
+  const describeNamespaceArg = clustered ? '' : ` -n ${namespace}`
 
-  useEffect(() => {
-    if (rbacConfig) {
-      const [name, yaml] = Object.entries(rbacConfig)[0]
-
-      const isClusterScoped = name.includes('cluster')
-      const serviceAccountNamespace = isClusterScoped ? 'default' : params.namespace
-
-      const describeNamespaceArg = !isClusterScoped && params.namespace ? ` -n ${params.namespace}` : ''
-      const tokenNamespaceArg = serviceAccountNamespace ? ` -n ${serviceAccountNamespace}` : ''
-
-      setRBAC({
-        yaml,
-        getSecret: `kubectl describe${describeNamespaceArg} secrets ${name}`,
-        generateToken: `kubectl${tokenNamespaceArg} create token ${name}`,
-      })
+  const copyCode = (text: string) => {
+    if (containerRef.current && copy(text, { target: containerRef.current })) {
+      setAlert({ type: 'success', message: intl.formatMessage({ id: 'common.copied' }) })
     }
-  }, [rbacConfig, params])
-
-  const onValidate = ({ namespace, role, clustered }: typeof params) => {
-    setParams({
-      namespace: clustered ? '' : namespace,
-      role,
-      clustered,
-    })
   }
 
-  const copyCommand = (text: string) => {
-    if (text && copy(text, { target: containerRef.current! })) {
-      setAlert({
-        type: 'success',
-        message: i18n('common.copied', intl),
-      })
-    }
+  const reveal = {
+    display: 'grid',
+    gridTemplateRows: expanded ? '1fr' : '0fr',
+    opacity: expanded ? 1 : 0,
+    '@media (prefers-reduced-motion: no-preference)': {
+      transition: 'grid-template-rows 240ms ease-out, opacity 180ms ease-out',
+    },
   }
 
   return (
-    <div ref={containerRef}>
-      <Space>
-        <Typography variant="body2" color="textSecondary">
-          {i18n('settings.addToken.generatorHelper')}
-        </Typography>
-        <Formik initialValues={initialValues} onSubmit={() => {}} validate={onValidate} validateOnBlur={false}>
-          {({ values: { clustered } }) => (
-            <Form>
-              <Space>
-                <FormControl>
-                  <FormControlLabel
-                    control={<Field as={Checkbox} name="clustered" color="primary" />}
-                    label={<Typography variant="body2">{i18n('settings.addToken.clustered')}</Typography>}
-                  />
+    <Box
+      ref={containerRef}
+      sx={{
+        display: 'grid',
+        gridTemplateColumns: { xs: 'minmax(0, 1fr)', md: 'min(100%, 390px) minmax(0, 1fr)' },
+        alignItems: 'start',
+      }}
+    >
+      <Box sx={{ minWidth: 0 }}>
+        {children}
+        <Box id={`${setupId}-options`} inert={!expanded} sx={reveal}>
+          <Box sx={{ overflow: 'hidden' }}>
+            <Stack spacing={1.5} sx={{ mt: 1.5, p: 1.5, bgcolor: 'background.level1', borderRadius: 'sm' }}>
+              <Checkbox
+                size="sm"
+                label={<T id="settings.addToken.clustered" />}
+                checked={clustered}
+                onChange={(event) => setOptions({ ...options, clustered: event.target.checked })}
+              />
+              <Box sx={{ display: 'grid', gridTemplateColumns: 'minmax(0, 3fr) minmax(0, 2fr)', gap: 1.5 }}>
+                <FormControl size="sm" disabled={clustered}>
+                  <FormLabel>
+                    <T id="k8s.namespace" />
+                  </FormLabel>
+                  <Select
+                    value={namespace}
+                    onChange={(_, value) => value && setOptions({ ...options, namespace: value })}
+                  >
+                    {availableNamespaces.map((ns) => (
+                      <Option key={ns} value={ns}>
+                        {ns}
+                      </Option>
+                    ))}
+                  </Select>
                 </FormControl>
-                <SelectField
-                  name="namespace"
-                  label={i18n('k8s.namespace')}
-                  helperText={i18n('common.chooseNamespace')}
-                  disabled={clustered}
+                <FormControl size="sm">
+                  <FormLabel>
+                    <T id="settings.addToken.role" />
+                  </FormLabel>
+                  <Select value={role} onChange={(_, value) => value && setOptions({ ...options, role: value })}>
+                    <Option value="viewer">
+                      <T id="settings.addToken.viewer" />
+                    </Option>
+                    <Option value="manager">
+                      <T id="settings.addToken.manager" />
+                    </Option>
+                  </Select>
+                </FormControl>
+              </Box>
+              <Stack
+                direction="row"
+                sx={{ alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 1 }}
+              >
+                <Typography id={`${setupId}-version`} level="body-sm">
+                  <T id="settings.addToken.kubernetesVersion" />
+                </Typography>
+                <ToggleButtonGroup
+                  aria-labelledby={`${setupId}-version`}
+                  size="sm"
+                  color="primary"
+                  sx={{
+                    '--Button-minHeight': '1.625rem',
+                    '& > button': { px: 1, fontSize: 'var(--joy-fontSize-xs)' },
+                  }}
+                  value={kubernetesVersion}
+                  onChange={(_, version) => {
+                    if (version !== null) setKubernetesVersion(version)
+                  }}
                 >
-                  {namespaces?.map((n) => (
-                    <MenuItem key={n} value={n}>
-                      {n}
-                    </MenuItem>
-                  ))}
-                </SelectField>
-                <SelectField
-                  name="role"
-                  label={i18n('settings.addToken.role')}
-                  helperText={i18n('settings.addToken.roleHelper')}
-                >
-                  {['manager', 'viewer'].map((role) => (
-                    <MenuItem key={role} value={role}>
-                      {_.upperFirst(role)}
-                    </MenuItem>
-                  ))}
-                </SelectField>
-              </Space>
-            </Form>
-          )}
-        </Formik>
-        <Typography variant="body2" color="textSecondary">
-          {i18n('settings.addToken.generatorHelper2')}
-        </Typography>
-        <CopyableCodeBlock text={rbac.yaml} copyLabel={i18n('common.copy')} onCopy={copyCommand} height={300} />
-        <Typography variant="body2" color="textSecondary">
-          {i18n('settings.addToken.generatorHelper3')}
-        </Typography>
-
-        <CopyableCodeBlock
-          text="kubectl apply -f rbac.yaml"
-          copyLabel={i18n('common.copy')}
-          onCopy={copyCommand}
-          singleLine
-        />
-
-        <Typography variant="body2" color="textSecondary">
-          {i18n('settings.addToken.generatorHelperGetTokenHeader')}
-        </Typography>
-        <Box position="relative" pl={2}>
-          <Typography variant="body2" color="textSecondary">
-            {i18n('settings.addToken.generatorHelperGetTokenCase1')}
-          </Typography>
-          <CopyableCodeBlock
-            text={rbac.generateToken}
-            copyLabel={i18n('common.copy')}
-            onCopy={copyCommand}
-            singleLine
-          />
-
-          <Typography variant="body2" color="textSecondary">
-            {i18n('settings.addToken.generatorHelperGetTokenCase2')}
-          </Typography>
-          <CopyableCodeBlock text={rbac.getSecret} copyLabel={i18n('common.copy')} onCopy={copyCommand} singleLine />
+                  <Button value="1.24+">1.24+</Button>
+                  <Button value="<1.24">{'<1.24'}</Button>
+                </ToggleButtonGroup>
+              </Stack>
+            </Stack>
+          </Box>
         </Box>
-      </Space>
-    </div>
+      </Box>
+      <Box id={`${setupId}-preview`} inert={!expanded} sx={{ ...reveal, minWidth: 0 }}>
+        <Box sx={{ overflow: 'hidden' }}>
+          <Stack
+            spacing={1.25}
+            sx={{
+              minWidth: { md: 300 },
+              ml: { md: 3 },
+              pl: { md: 3 },
+              mt: { xs: 2, md: 0 },
+              borderLeft: { md: '1px solid' },
+              borderColor: { md: 'divider' },
+            }}
+          >
+            <CopyableCodeBlock title="rbac.yaml" text={yaml || undefined} onCopy={copyCode} preview>
+              <Typography level="body-sm" role={isError ? 'alert' : 'status'}>
+                <T
+                  id={
+                    isError
+                      ? 'settings.addToken.previewError'
+                      : isPending
+                        ? 'settings.addToken.previewLoading'
+                        : 'settings.addToken.previewEmpty'
+                  }
+                />
+              </Typography>
+            </CopyableCodeBlock>
+            {yaml && (
+              <>
+                <CopyableCodeBlock
+                  title={intl.formatMessage({ id: 'settings.addToken.applyConfig' })}
+                  text="kubectl apply -f rbac.yaml"
+                  onCopy={copyCode}
+                />
+                <CopyableCodeBlock
+                  title={intl.formatMessage({
+                    id: useTokenRequest ? 'settings.addToken.createToken' : 'settings.addToken.legacyToken',
+                  })}
+                  text={
+                    useTokenRequest
+                      ? `kubectl -n ${serviceAccountNamespace} create token ${account}`
+                      : `kubectl describe${describeNamespaceArg} secrets ${account}`
+                  }
+                  onCopy={copyCode}
+                />
+              </>
+            )}
+          </Stack>
+        </Box>
+      </Box>
+    </Box>
   )
 }
 

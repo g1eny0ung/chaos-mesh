@@ -26,6 +26,7 @@ import (
 	"github.com/pkg/errors"
 	"gorm.io/gorm"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/util/sets"
 
 	"github.com/chaos-mesh/chaos-mesh/api/v1alpha1"
 	config "github.com/chaos-mesh/chaos-mesh/pkg/config"
@@ -62,24 +63,44 @@ func NewService(
 // Register archives RouterGroup.
 func Register(r *gin.RouterGroup, s *Service) {
 	endpoint := r.Group("/archives")
-	endpoint.Use(func(c *gin.Context) {
+	authorizeList := func(c *gin.Context) {
 		u.AuthMiddleware(c, s.conf)
-	})
+	}
 
-	endpoint.GET("", s.list)
+	endpoint.GET("", authorizeList, s.list)
 	endpoint.GET("/:uid", s.get)
 	endpoint.DELETE("/:uid", s.delete)
 	endpoint.DELETE("", s.batchDelete)
 
-	endpoint.GET("/schedules", s.listSchedule)
+	endpoint.GET("/schedules", authorizeList, s.listSchedule)
 	endpoint.GET("/schedules/:uid", s.detailSchedule)
 	endpoint.DELETE("/schedules/:uid", s.deleteSchedule)
 	endpoint.DELETE("/schedules", s.batchDeleteSchedule)
 
-	endpoint.GET("/workflows", s.listWorkflow)
+	endpoint.GET("/workflows", authorizeList, s.listWorkflow)
 	endpoint.GET("/workflows/:uid", s.detailWorkflow)
 	endpoint.DELETE("/workflows/:uid", s.deleteWorkflow)
 	endpoint.DELETE("/workflows", s.batchDeleteWorkflow)
+}
+
+func (s *Service) authorizeArchives(c *gin.Context, namespaces ...string) bool {
+	if len(namespaces) == 0 {
+		// When no records were loaded, authorize the request before returning an error or no-op.
+		return u.AuthorizeNamespaces(c, u.EffectiveNamespaces([]string{c.Query("namespace")}, s.conf))
+	}
+	if !u.AuthorizeNamespaces(c, namespaces) {
+		return false
+	}
+	if !s.conf.ClusterScoped && s.conf.TargetNamespace != "" {
+		for _, namespace := range namespaces {
+			if namespace != s.conf.TargetNamespace {
+				u.SetAPIError(c, u.ErrNoNamespacePrivilege.New("the archive is outside the configured namespace"))
+				return false
+			}
+		}
+	}
+
+	return true
 }
 
 // @Summary Get archived chaos experiments.
@@ -135,12 +156,19 @@ func (s *Service) get(c *gin.Context) {
 	uid := c.Param("uid")
 	exp, err := s.experimentStore.FindByUID(c.Request.Context(), uid)
 	if err != nil {
+		if !s.authorizeArchives(c) {
+			return
+		}
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			u.SetAPIError(c, u.ErrNotFound.New("Archived experiment %s not found", uid))
 		} else {
 			u.SetAPIError(c, u.ErrInternalServer.WrapWithNoMessage(err))
 		}
 
+		return
+	}
+
+	if !s.authorizeArchives(c, exp.Namespace) {
 		return
 	}
 
@@ -198,11 +226,18 @@ func (s *Service) delete(c *gin.Context) {
 	uid := c.Param("uid")
 
 	if exp, err = s.experimentStore.FindByUID(c.Request.Context(), uid); err != nil {
+		if !s.authorizeArchives(c) {
+			return
+		}
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			u.SetAPIError(c, u.ErrNotFound.New("the archived experiment is not found"))
 		} else {
 			u.SetAPIError(c, u.ErrInternalServer.WrapWithNoMessage(err))
 		}
+		return
+	}
+
+	if !s.authorizeArchives(c, exp.Namespace) {
 		return
 	}
 
@@ -233,19 +268,30 @@ func (s *Service) batchDelete(c *gin.Context) {
 
 	uids := c.Query("uids")
 	if uids == "" {
+		if !s.authorizeArchives(c) {
+			return
+		}
 		u.SetAPIError(c, u.ErrBadRequest.New("uids cannot be empty"))
 		return
 	}
+	namespaces := sets.New[string]()
 	for uid := range strings.SplitSeq(uids, ",") {
 		record, err := s.experimentStore.FindByUID(c.Request.Context(), uid)
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			continue
 		}
 		if err != nil {
+			if !s.authorizeArchives(c) {
+				return
+			}
 			u.SetAPIError(c, u.ErrInternalServer.WrapWithNoMessage(err))
 			return
 		}
 		uidSlice = append(uidSlice, record.UID)
+		namespaces.Insert(record.Namespace)
+	}
+	if !s.authorizeArchives(c, sets.List(namespaces)...) {
+		return
 	}
 	if len(uidSlice) == 0 {
 		c.JSON(http.StatusOK, u.ResponseSuccess)
@@ -317,17 +363,27 @@ func (s *Service) detailSchedule(c *gin.Context) {
 	uid := c.Param("uid")
 
 	if uid == "" {
+		if !s.authorizeArchives(c) {
+			return
+		}
 		u.SetAPIError(c, u.ErrBadRequest.New("uid cannot be empty"))
 		return
 	}
 
 	exp, err := s.scheduleStore.FindByUID(c.Request.Context(), uid)
 	if err != nil {
+		if !s.authorizeArchives(c) {
+			return
+		}
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			u.SetAPIError(c, u.ErrNotFound.New("the archived schedule is not found"))
 		} else {
 			u.SetAPIError(c, u.ErrInternalServer.NewWithNoMessage())
 		}
+		return
+	}
+
+	if !s.authorizeArchives(c, exp.Namespace) {
 		return
 	}
 
@@ -382,11 +438,18 @@ func (s *Service) deleteSchedule(c *gin.Context) {
 	uid := c.Param("uid")
 
 	if exp, err = s.scheduleStore.FindByUID(c.Request.Context(), uid); err != nil {
+		if !s.authorizeArchives(c) {
+			return
+		}
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			u.SetAPIError(c, u.ErrNotFound.New("the archived schedule is not found"))
 		} else {
 			u.SetAPIError(c, u.ErrInternalServer.WrapWithNoMessage(err))
 		}
+		return
+	}
+
+	if !s.authorizeArchives(c, exp.Namespace) {
 		return
 	}
 
@@ -417,19 +480,30 @@ func (s *Service) batchDeleteSchedule(c *gin.Context) {
 
 	uids := c.Query("uids")
 	if uids == "" {
+		if !s.authorizeArchives(c) {
+			return
+		}
 		u.SetAPIError(c, u.ErrBadRequest.New("uids cannot be empty"))
 		return
 	}
+	namespaces := sets.New[string]()
 	for uid := range strings.SplitSeq(uids, ",") {
 		record, err := s.scheduleStore.FindByUID(c.Request.Context(), uid)
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			continue
 		}
 		if err != nil {
+			if !s.authorizeArchives(c) {
+				return
+			}
 			u.SetAPIError(c, u.ErrInternalServer.WrapWithNoMessage(err))
 			return
 		}
 		uidSlice = append(uidSlice, record.UID)
+		namespaces.Insert(record.Namespace)
+	}
+	if !s.authorizeArchives(c, sets.List(namespaces)...) {
+		return
 	}
 	if len(uidSlice) == 0 {
 		c.JSON(http.StatusOK, u.ResponseSuccess)
@@ -501,17 +575,27 @@ func (s *Service) detailWorkflow(c *gin.Context) {
 	uid := c.Param("uid")
 
 	if uid == "" {
+		if !s.authorizeArchives(c) {
+			return
+		}
 		u.SetAPIError(c, u.ErrBadRequest.New("uid cannot be empty"))
 		return
 	}
 
 	meta, err := s.workflowStore.FindByUID(c.Request.Context(), uid)
 	if err != nil {
+		if !s.authorizeArchives(c) {
+			return
+		}
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			u.SetAPIError(c, u.ErrNotFound.New("the archived workflow is not found"))
 		} else {
 			u.SetAPIError(c, u.ErrInternalServer.NewWithNoMessage())
 		}
+		return
+	}
+
+	if !s.authorizeArchives(c, meta.Namespace) {
 		return
 	}
 
@@ -561,14 +645,21 @@ func (s *Service) deleteWorkflow(c *gin.Context) {
 	uid := c.Param("uid")
 
 	record, err := s.workflowStore.FindByUID(c.Request.Context(), uid)
-	if errors.Is(err, gorm.ErrRecordNotFound) {
-		c.JSON(http.StatusOK, u.ResponseSuccess)
-		return
-	}
 	if err != nil {
-		u.SetAPIError(c, u.ErrInternalServer.WrapWithNoMessage(err))
+		if !s.authorizeArchives(c) {
+			return
+		}
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			c.JSON(http.StatusOK, u.ResponseSuccess)
+		} else {
+			u.SetAPIError(c, u.ErrInternalServer.WrapWithNoMessage(err))
+		}
 		return
 	}
+	if !s.authorizeArchives(c, record.Namespace) {
+		return
+	}
+
 	if err = s.eventStore.DeleteByUID(c.Request.Context(), record.UID); err != nil {
 		u.SetAPIError(c, u.ErrInternalServer.WrapWithNoMessage(err))
 		return
@@ -596,19 +687,30 @@ func (s *Service) batchDeleteWorkflow(c *gin.Context) {
 
 	uids := c.Query("uids")
 	if uids == "" {
+		if !s.authorizeArchives(c) {
+			return
+		}
 		u.SetAPIError(c, u.ErrBadRequest.New("uids cannot be empty"))
 		return
 	}
+	namespaces := sets.New[string]()
 	for uid := range strings.SplitSeq(uids, ",") {
 		record, err := s.workflowStore.FindByUID(c.Request.Context(), uid)
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			continue
 		}
 		if err != nil {
+			if !s.authorizeArchives(c) {
+				return
+			}
 			u.SetAPIError(c, u.ErrInternalServer.WrapWithNoMessage(err))
 			return
 		}
 		uidSlice = append(uidSlice, record.UID)
+		namespaces.Insert(record.Namespace)
+	}
+	if !s.authorizeArchives(c, sets.List(namespaces)...) {
+		return
 	}
 	if len(uidSlice) == 0 {
 		c.JSON(http.StatusOK, u.ResponseSuccess)

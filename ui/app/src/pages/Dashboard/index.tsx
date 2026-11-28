@@ -15,195 +15,203 @@
  *
  */
 import { useEventList } from '@/api/events'
-import Paper from '@/mui-extends/Paper'
-import PaperTop from '@/mui-extends/PaperTop'
+import { useNamespace } from '@/api/namespace'
 import { useGetExperiments, useGetSchedules, useGetWorkflows } from '@/openapi'
+import { getTutorialCardVisibility, setTutorialCardVisibility } from '@/utils/tutorial'
 import AccountTreeOutlinedIcon from '@mui/icons-material/AccountTreeOutlined'
-import ArrowBackOutlinedIcon from '@mui/icons-material/ArrowBackOutlined'
-import ArrowForwardOutlinedIcon from '@mui/icons-material/ArrowForwardOutlined'
 import ScheduleIcon from '@mui/icons-material/Schedule'
 import ScienceOutlinedIcon from '@mui/icons-material/ScienceOutlined'
-import { Box, Grid, Grow, IconButton, Typography } from '@mui/material'
-import { useTheme } from '@mui/material/styles'
-import { TourProvider } from '@reactour/tour'
-import { useState } from 'react'
-import type { ReactNode } from 'react'
+import { Box, CardContent, Grid, Typography } from '@mui/joy'
+import _ from 'lodash'
+import { type ReactNode, useState } from 'react'
 
-import EventsChart from '@/components/EventsChart'
 import EventsTimeline from '@/components/EventsTimeline'
-import NotFound from '@/components/NotFound'
+import { sidebarRailBreakpoint } from '@/components/Layout/breakpoints'
+import PanelCard from '@/components/PanelCard'
+import StatusLabel from '@/components/StatusLabel'
 import i18n from '@/components/T'
 
+import ActivityTimeline from './ActivityTimeline'
 import TotalStatus from './TotalStatus'
 import Welcome from './Welcome'
+import useDashboardTour from './useDashboardTour'
 
-const NumPanel: ReactFCWithChildren<{ title: ReactNode; num?: number; background: ReactNode }> = ({
-  title,
-  num,
-  background,
-}) => (
-  <Paper sx={{ overflow: 'hidden' }}>
-    <PaperTop title={title} />
-    <Box mt={6}>
-      <Typography component="div" variant="h4">
-        {num}
+const NumCard: React.FC<{
+  icon: ReactNode
+  title: ReactNode
+  num?: number
+  status?: [string, number]
+  compact?: boolean
+}> = ({ icon, title, num, status, compact }) => (
+  <PanelCard sx={compact ? { flexDirection: { lg: 'row' }, alignItems: { lg: 'center' } } : undefined}>
+    <Box
+      sx={{
+        display: 'flex',
+        alignItems: 'center',
+        gap: 1.5,
+        minWidth: 0,
+      }}
+    >
+      <Box
+        sx={{
+          display: 'flex',
+          justifyContent: 'center',
+          alignItems: 'center',
+          flex: '0 0 auto',
+          p: 1,
+          bgcolor: 'primary.softBg',
+          color: 'primary.softColor',
+          fontSize: 'xl',
+          borderRadius: 6,
+        }}
+      >
+        {icon}
+      </Box>
+      <Box sx={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 0.75, minWidth: 0 }}>
+        <Typography level="h2" component="div" sx={{ fontSize: 'lg' }}>
+          {title}
+        </Typography>
+        {status && <StatusLabel status={status} />}
+      </Box>
+    </Box>
+    <CardContent
+      orientation="horizontal"
+      sx={{
+        justifyContent: 'space-between',
+        alignItems: 'center',
+        mt: { xs: 3, lg: compact ? 0 : 3 },
+        ...(compact && { flex: { lg: '0 0 auto' }, marginInlineStart: { lg: 'auto' } }),
+      }}
+    >
+      <Typography level="h3" component="div" sx={{ ml: 0.5 }}>
+        {num && num > 0 ? num : '--'}
       </Typography>
-    </Box>
-    <Box position="absolute" bottom={-18} right={12}>
-      {background}
-    </Box>
-  </Paper>
+    </CardContent>
+  </PanelCard>
 )
 
 export default function Dashboard() {
-  const theme = useTheme()
-  const [animationDone, setAnimationDone] = useState(false)
-  const steps = [
-    {
-      selector: '.tutorial-dashboard',
-      content: i18n('dashboard.tutorial.steps.dashboard'),
-    },
-    {
-      selector: '.tutorial-workflows',
-      content: i18n('dashboard.tutorial.steps.workflows'),
-    },
-    {
-      selector: '.tutorial-schedules',
-      content: i18n('dashboard.tutorial.steps.schedules'),
-    },
-    {
-      selector: '.tutorial-experiments',
-      content: i18n('dashboard.tutorial.steps.experiments'),
-    },
-    {
-      selector: '.tutorial-events',
-      content: i18n('dashboard.tutorial.steps.events'),
-    },
-    {
-      selector: '.tutorial-archives',
-      content: i18n('dashboard.tutorial.steps.archives'),
-    },
-    {
-      selector: '.tutorial-newW',
-      content: i18n('dashboard.tutorial.steps.newW'),
-    },
-    {
-      selector: '.tutorial-newS',
-      content: i18n('dashboard.tutorial.steps.newS'),
-    },
-    {
-      selector: '.tutorial-newE',
-      content: i18n('dashboard.tutorial.steps.newE'),
-    },
-    {
-      selector: '.tutorial-search',
-      content: i18n('dashboard.tutorial.steps.search'),
-    },
-    {
-      selector: '.tutorial-namespace',
-      content: i18n('dashboard.tutorial.steps.namespace'),
-    },
-    {
-      selector: '.tutorial-end',
-      content: i18n('dashboard.tutorial.steps.end'),
-    },
-  ]
+  const { startTour, closeIcon } = useDashboardTour()
+  const [showTutorial, setShowTutorial] = useState(getTutorialCardVisibility)
+  const namespace = useNamespace()
+  const experimentQuery = useGetExperiments({ namespace })
+  const scheduleQuery = useGetSchedules({ namespace })
+  const workflowQuery = useGetWorkflows({ namespace })
+  const { data: experiments } = experimentQuery
+  const { data: schedules } = scheduleQuery
+  const { data: workflows } = workflowQuery
+  const { data: events } = useEventList({ limit: 50, namespace })
 
-  const { data: experiments } = useGetExperiments()
-  const { data: schedules } = useGetSchedules()
-  const { data: workflows } = useGetWorkflows()
-  const { data: events } = useEventList()
+  const dismissTutorial = () => {
+    setTutorialCardVisibility(false)
+    setShowTutorial(false)
+  }
+
+  const calculateStatus = (data?: { status?: string }[]): [string, number] | undefined => {
+    if (!data) {
+      return undefined
+    }
+
+    const grouped = _.groupBy(data, 'status')
+
+    if (grouped['running']?.length > 0) {
+      return ['running', grouped['running'].length]
+    } else if (grouped['paused']?.length > 0) {
+      return ['paused', grouped['paused'].length]
+    } else {
+      return undefined
+    }
+  }
 
   return (
-    <TourProvider
-      steps={steps}
-      styles={{
-        popover: (base) => ({
-          ...base,
-          '--reactour-accent': theme.palette.primary.main,
-          background: theme.palette.background.default,
-          borderRadius: theme.shape.borderRadius,
-        }),
-      }}
-      prevButton={({ setCurrentStep }) => (
-        <IconButton onClick={() => setCurrentStep((s) => s + 1)}>
-          <ArrowBackOutlinedIcon />
-        </IconButton>
-      )}
-      nextButton={({ setCurrentStep }) => (
-        <IconButton onClick={() => setCurrentStep((s) => s + 1)}>
-          <ArrowForwardOutlinedIcon />
-        </IconButton>
-      )}
-      showCloseButton={false}
-    >
-      <Grow in={true} style={{ transformOrigin: '0 0 0' }} onEntered={() => setAnimationDone(true)}>
-        <Grid container spacing={6}>
-          <Grid container spacing={6} alignContent="flex-start" item xs={12} lg={8}>
-            <Grid item xs={4}>
-              <NumPanel
-                title={i18n('experiments.title')}
-                num={experiments?.length}
-                background={<ScienceOutlinedIcon color="primary" style={{ fontSize: '3em' }} />}
-              />
-            </Grid>
-            <Grid item xs={4}>
-              <NumPanel
-                title={i18n('schedules.title')}
-                num={schedules?.length}
-                background={<ScheduleIcon color="primary" style={{ fontSize: '3em' }} />}
-              />
-            </Grid>
-            <Grid item xs={4}>
-              <NumPanel
-                title={i18n('workflows.title')}
-                num={workflows?.length}
-                background={<AccountTreeOutlinedIcon color="primary" style={{ fontSize: '3em' }} />}
-              />
-            </Grid>
-            <Grid item xs={12}>
-              <Welcome />
-            </Grid>
-            <Grid item xs={12}>
-              <Paper>
-                <PaperTop title={i18n('common.timeline')} boxProps={{ mb: 3 }} />
-                {events &&
-                  (animationDone ? (
-                    <EventsChart events={events} position="relative" height={300} />
-                  ) : (
-                    <Box height={300} />
-                  ))}
-              </Paper>
-            </Grid>
+    <>
+      {closeIcon}
+      <Grid container spacing={3}>
+        {showTutorial && (
+          <Grid xs={12} lg={8} sx={{ display: 'none', [`@media ${sidebarRailBreakpoint}`]: { display: 'flex' } }}>
+            <Welcome onStartTour={startTour} onDismiss={dismissTutorial} />
           </Grid>
-
-          <Grid container spacing={6} alignContent="flex-start" item xs={12} lg={4}>
-            <Grid item xs={12}>
-              <Paper>
-                <PaperTop title={i18n('dashboard.totalStatus')} boxProps={{ sx: { mb: 3 } }} />
-                {experiments &&
-                  (animationDone ? (
-                    <TotalStatus position="relative" height={experiments.length > 0 ? 300 : '100%'} />
-                  ) : (
-                    <Box height={experiments.length > 0 ? 300 : '100%'}>
-                      {experiments.length === 0 && <NotFound>{i18n('experiments.notFound')}</NotFound>}
-                    </Box>
-                  ))}
-              </Paper>
-            </Grid>
-            <Grid item xs={12}>
-              {events && (
-                <EventsTimeline
-                  events={events.slice(0, 6)}
-                  paperProps={{
-                    title: i18n('dashboard.recent'),
-                  }}
-                />
-              )}
-            </Grid>
-          </Grid>
+        )}
+        <Grid
+          xs={12}
+          lg={showTutorial ? 4 : 12}
+          xl={showTutorial ? 4 : 9}
+          sx={{
+            display: 'grid',
+            columnGap: 3,
+            rowGap: { xs: 3, lg: showTutorial ? 2 : 3 },
+            gridTemplateColumns: {
+              xs: 'minmax(0, 1fr)',
+              sm: 'repeat(2, minmax(0, 1fr))',
+              md: 'repeat(3, minmax(0, 1fr))',
+              lg: showTutorial ? 'minmax(0, 1fr)' : 'repeat(3, minmax(0, 1fr))',
+            },
+          }}
+        >
+          <NumCard
+            title={i18n('workflows.title')}
+            num={workflows?.length}
+            icon={<AccountTreeOutlinedIcon />}
+            compact={showTutorial}
+          />
+          <NumCard
+            title={i18n('schedules.title')}
+            num={schedules?.length}
+            icon={<ScheduleIcon />}
+            status={calculateStatus(schedules)}
+            compact={showTutorial}
+          />
+          <NumCard
+            title={i18n('experiments.title')}
+            num={experiments?.length}
+            icon={<ScienceOutlinedIcon />}
+            compact={showTutorial}
+          />
         </Grid>
-      </Grow>
-    </TourProvider>
+      </Grid>
+
+      <Grid container spacing={3}>
+        <Grid xs={12}>
+          <ActivityTimeline
+            experiments={experiments}
+            schedules={schedules}
+            workflows={workflows}
+            resourcesPending={experimentQuery.isPending || scheduleQuery.isPending || workflowQuery.isPending}
+            resourcesError={experimentQuery.isError || scheduleQuery.isError || workflowQuery.isError}
+            refreshResources={() => {
+              void experimentQuery.refetch()
+              void scheduleQuery.refetch()
+              void workflowQuery.refetch()
+            }}
+          />
+        </Grid>
+        <Grid xs={12} md={6} xl={4}>
+          <PanelCard sx={{ my: 1.5 }}>
+            <Typography
+              level="h2"
+              sx={{
+                fontSize: 'lg',
+              }}
+            >
+              {i18n('dashboard.totalStatus')}
+            </Typography>
+            <TotalStatus height={300} />
+          </PanelCard>
+        </Grid>
+        <Grid xs={12} md={6} xl={5}>
+          <PanelCard sx={{ my: 1.5 }}>
+            <Typography
+              level="h2"
+              sx={{
+                fontSize: 'lg',
+              }}
+            >
+              {i18n('dashboard.recentEvents')}
+            </Typography>
+            <EventsTimeline events={events} height={300} />
+          </PanelCard>
+        </Grid>
+      </Grid>
+    </>
   )
 }

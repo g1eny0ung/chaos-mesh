@@ -14,28 +14,46 @@
  * limitations under the License.
  *
  */
-import { Box, Button } from '@mui/material'
-import type { ButtonProps } from '@mui/material'
+import { Box, Button } from '@mui/joy'
+import type { ButtonProps } from '@mui/joy'
 import { forwardRef } from 'react'
 
 import { iconByKind } from '@/lib/byKind'
 
-export type BareNodeProps = ButtonProps & {
+export type BareNodeProps = ButtonProps<'span'> & {
   kind: string
+  name?: string
+  truncateLabel?: boolean
 }
 
-export default forwardRef<HTMLSpanElement, BareNodeProps>(({ kind, sx, children, name, ...rest }, ref) => (
-  <Button
-    ref={ref}
-    component="span"
-    variant="outlined"
-    color="secondary"
-    size="small"
-    startIcon={iconByKind(kind)}
-    disableFocusRipple
-    sx={{ alignItems: 'center', width: 200, ...sx }}
-    children={<Box flex={1}>{children}</Box>}
-    title={name}
-    {...rest}
-  />
-))
+export default forwardRef<HTMLSpanElement, BareNodeProps>(
+  ({ kind, sx = [], children, name, truncateLabel, ...rest }, ref) => (
+    <Button
+      ref={ref}
+      component="span"
+      variant="outlined"
+      color="neutral"
+      size="sm"
+      startDecorator={iconByKind(kind, 'inherit')}
+      sx={[{ width: 200, '& svg': { fontSize: 16 } }, ...(Array.isArray(sx) ? sx : [sx])]}
+      title={name}
+      {...rest}
+    >
+      <Box
+        component="span"
+        sx={{
+          flex: 1,
+          minWidth: 0,
+          ...(truncateLabel && {
+            textAlign: 'start',
+            overflow: 'hidden',
+            textOverflow: 'ellipsis',
+            whiteSpace: 'nowrap',
+          }),
+        }}
+      >
+        {children}
+      </Box>
+    </Button>
+  ),
+)

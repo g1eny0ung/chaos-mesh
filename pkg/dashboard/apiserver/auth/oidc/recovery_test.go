@@ -116,7 +116,7 @@ func TestOIDCProviderFailureRecovery(t *testing.T) {
 					})
 					req = req.WithContext(context.WithValue(ctx, oauth2.HTTPClient, &http.Client{Transport: transport}))
 					if endpoint == "refresh" {
-						req.Header.Set("X-Authorization-Method", "gcp")
+						req.Header.Set("X-Authorization-Method", "oidc")
 						req.Header.Set("X-Authorization-AccessToken", "expired-identity")
 						req.Header.Set("X-Authorization-Expiry", time.Now().Add(-time.Hour).Format(time.RFC3339))
 						if !faultActive || !tc.missingRefresh {
@@ -139,7 +139,7 @@ func TestOIDCProviderFailureRecovery(t *testing.T) {
 				}
 				faultActive = false
 				recovered, _ := request()
-				if recovered.Code != successStatus || responseCookies(recovered)["access_token"] != "recovered-identity" || responseCookies(recovered)["refresh_token"] != "refresh" {
+				if recovered.Code != successStatus || responseCookies(recovered)["oidc_access_token"] != "recovered-identity" || responseCookies(recovered)["oidc_refresh_token"] != "refresh" {
 					t.Fatalf("recovery status %d, cookies %v, body %s", recovered.Code, responseCookies(recovered), recovered.Body)
 				}
 				if endpoint == "refresh" && downstream != 1 {

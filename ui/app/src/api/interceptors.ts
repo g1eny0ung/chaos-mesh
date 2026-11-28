@@ -15,8 +15,9 @@
  *
  */
 import { type Alert } from '@/zustand/component'
-import type { AxiosError } from 'axios'
+import { type AxiosError, isCancel } from 'axios'
 
+import { gcpSessionHeaders } from './auth'
 import http from './http'
 
 interface ErrorData {
@@ -29,17 +30,25 @@ interface ErrorData {
 export const applyErrorHandling = ({
   openAlert,
   removeToken,
+  expiredSessionMessage,
 }: {
   openAlert: (alert: Alert) => void
   removeToken: () => void
+  expiredSessionMessage: Alert['message']
 }) => {
-  http.interceptors.response.use(
+  const interceptorId = http.interceptors.response.use(
     (response) => response,
     (error: AxiosError<ErrorData>) => {
+      if (isCancel(error)) {
+        return Promise.reject(error)
+      }
+
       const data = error.response?.data
-      const type = data?.type.slice(10) // slice(10): error.api.xxx => xxx
+      const type = data?.type?.slice(10) // slice(10): error.api.xxx => xxx
       const message = data?.message ?? ''
       const isPrivilegeError = type === 'no_cluster_privilege' || type === 'no_namespace_privilege'
+      const isGCP = error.config?.headers.get('X-Authorization-Method') === 'gcp'
+      const isExpiredGCPSession = error.response?.status === 401 && type === 'gcp_session_expired'
       const isTokenError =
         error.response?.status === 401 ||
         (type === 'bad_request' && (message.includes('token') || message.includes('Unauthorized'))) ||
@@ -49,10 +58,10 @@ export const applyErrorHandling = ({
         return Promise.reject(error)
       }
 
-      if (isTokenError) {
+      if (isGCP ? isExpiredGCPSession : isTokenError) {
         openAlert({
           type: 'error',
-          message: 'Please check the validity of the token',
+          message: isGCP ? expiredSessionMessage : 'Please check the validity of the token',
         })
         resetAPIAuthentication()
         removeToken()
@@ -66,35 +75,27 @@ export const applyErrorHandling = ({
       return Promise.reject(error)
     },
   )
+
+  return () => http.interceptors.response.eject(interceptorId)
 }
 
 let tokenInterceptorId: number
 
-interface GCPToken {
-  accessToken: string
-  expiry: string
-}
+type OAuthAuthentication = { method: 'gcp' } | { method: 'oidc'; accessToken: string; expiry: string }
 
-export const applyAPIAuthentication = (token: string | GCPToken) => {
-  if (tokenInterceptorId !== undefined) {
-    http.interceptors.request.eject(tokenInterceptorId)
-  }
+export const applyAPIAuthentication = (authentication: string | OAuthAuthentication) => {
+  resetAPIAuthentication()
 
-  const headers: {
-    Authorization?: string
-    'X-Authorization-Method'?: string
-    'X-Authorization-AccessToken'?: string
-    'X-Authorization-Expiry'?: string
-  } =
-    typeof token === 'string'
-      ? {
-          Authorization: `Bearer ${token}`,
-        }
-      : {
-          'X-Authorization-Method': 'gcp',
-          'X-Authorization-AccessToken': token.accessToken,
-          'X-Authorization-Expiry': token.expiry,
-        }
+  const headers =
+    typeof authentication === 'string'
+      ? { Authorization: `Bearer ${authentication}` }
+      : authentication.method === 'gcp'
+        ? gcpSessionHeaders
+        : {
+            'X-Authorization-Method': 'oidc',
+            'X-Authorization-AccessToken': authentication.accessToken,
+            'X-Authorization-Expiry': authentication.expiry,
+          }
 
   tokenInterceptorId = http.interceptors.request.use((config) => {
     Object.assign(config.headers, headers)
@@ -104,26 +105,3 @@ export const applyAPIAuthentication = (token: string | GCPToken) => {
 }
 
 export const resetAPIAuthentication = () => http.interceptors.request.eject(tokenInterceptorId)
-
-let nsInterceptorId: number
-
-export const applyNSParam = (ns: string) => {
-  if (nsInterceptorId !== undefined) {
-    http.interceptors.request.eject(nsInterceptorId)
-  }
-
-  nsInterceptorId = http.interceptors.request.use((config) => {
-    if (
-      config.url !== '/events' &&
-      config.url !== '/events/page' &&
-      /state|workflows|schedules|experiments|events|archives$/g.test(config.url!)
-    ) {
-      config.params = {
-        ...config.params,
-        namespace: ns === 'All' ? null : ns,
-      }
-    }
-
-    return config
-  })
-}

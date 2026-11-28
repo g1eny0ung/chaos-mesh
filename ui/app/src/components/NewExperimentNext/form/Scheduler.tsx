@@ -15,18 +15,17 @@
  *
  */
 import { useExperimentStore } from '@/zustand/experiment'
-import { Box, FormControlLabel, Link, Switch, Typography } from '@mui/material'
+import { Box, Link, Switch, Typography } from '@mui/joy'
 import { FormikErrors, FormikTouched, getIn, useFormikContext } from 'formik'
 import { useEffect, useState } from 'react'
 import { FormattedMessage } from 'react-intl'
 
 import { TextField } from '@/components/FormField'
-import { type ExperimentKind } from '@/components/NewExperiment/types'
 import i18n from '@/components/T'
 
 import { validateDuration, validateSchedule } from '@/lib/formikhelpers'
 
-function isInstant(kind: ExperimentKind | '', action: string) {
+function isInstant(kind: string, action: string) {
   if (kind === 'PodChaos' && (action === 'pod-kill' || action === 'container-kill')) {
     return true
   }
@@ -38,18 +37,24 @@ interface SchedulerProps {
   errors: FormikErrors<Record<string, any>>
   touched: FormikTouched<Record<string, any>>
   inSchedule?: boolean
+  hasDuration?: boolean
 }
 
-const Scheduler: ReactFCWithChildren<SchedulerProps> = ({ errors, touched, inSchedule = false }) => {
+const Scheduler: ReactFCWithChildren<SchedulerProps> = ({
+  errors,
+  touched,
+  inSchedule = false,
+  hasDuration = true,
+}) => {
   const { fromExternal, kindAction, basic } = useExperimentStore()
-  const { values, setFieldValue } = useFormikContext()
+  const { values, setFieldValue } = useFormikContext<Record<string, any>>()
   const [kind, action] = kindAction
   const instant = isInstant(kind, action)
 
   const [continuous, setContinuous] = useState(false)
 
   useEffect(() => {
-    if (!inSchedule && fromExternal && basic.spec.duration === '') {
+    if (!inSchedule && fromExternal && (basic.spec.duration as unknown as string) === '') {
       setContinuous(true)
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -60,24 +65,43 @@ const Scheduler: ReactFCWithChildren<SchedulerProps> = ({ errors, touched, inSch
 
     setContinuous(checked)
 
-    if (checked && getIn(values, 'spec.duration') !== '') {
+    if (checked && (getIn(values, 'spec.duration') as string) !== '') {
       setFieldValue('spec.duration', '')
     }
   }
 
   return (
     <>
-      <Box display="flex" justifyContent="space-between" alignItems="center" mb={3}>
-        <Typography fontWeight={500}>{i18n('newE.steps.run')}</Typography>
-        {!inSchedule && (
-          <FormControlLabel
-            style={{ marginRight: 0 }}
-            control={
-              <Switch name="continuous" color="primary" size="small" checked={continuous} onChange={handleChecked} />
-            }
-            label={i18n('newE.run.continuous')}
-            disabled={instant}
-          />
+      <Box
+        sx={{
+          display: 'flex',
+          justifyContent: 'space-between',
+          alignItems: 'center',
+          mb: 3,
+        }}
+      >
+        <Typography
+          sx={{
+            fontWeight: 500,
+          }}
+        >
+          {i18n('newE.sections.runSettings')}
+        </Typography>
+        {!inSchedule && hasDuration && (
+          <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+            <Typography level="body-sm" color={instant ? 'neutral' : undefined}>
+              {i18n('newE.run.continuousWithoutDuration')}
+            </Typography>
+            <Switch
+              color={continuous ? 'primary' : 'neutral'}
+              variant={continuous ? 'solid' : 'outlined'}
+              size="sm"
+              checked={continuous}
+              disabled={instant}
+              onChange={handleChecked}
+              slotProps={{ input: { name: 'continuous' } }}
+            />
+          </Box>
         )}
       </Box>
 
@@ -107,7 +131,7 @@ const Scheduler: ReactFCWithChildren<SchedulerProps> = ({ errors, touched, inSch
         />
       )}
 
-      {!continuous && (
+      {hasDuration && !continuous && (
         <TextField
           name="spec.duration"
           label={i18n('common.duration')}

@@ -15,15 +15,15 @@
  *
  */
 import { applyAPIAuthentication, resetAPIAuthentication } from '@/api/interceptors'
-import Space from '@/mui-extends/Space'
 import { getExperimentsState } from '@/openapi'
 import { useAuthActions, useAuthStore } from '@/zustand/auth'
 import { useComponentActions } from '@/zustand/component'
+import { Button, Stack } from '@mui/joy'
 import { Form, Formik, FormikHelpers } from 'formik'
 import { useIntl } from 'react-intl'
 
-import { Submit, TextField } from '@/components/FormField'
-import i18n from '@/components/T'
+import { TextField } from '@/components/FormField'
+import i18n, { T } from '@/components/T'
 
 import { validateName } from '@/lib/formikhelpers'
 
@@ -36,7 +36,7 @@ interface TokenProps {
   onSubmitCallback?: (values: TokenFormValues) => void
 }
 
-const Token: ReactFCWithChildren<TokenProps> = ({ onSubmitCallback }) => {
+const Token = ({ onSubmitCallback }: TokenProps) => {
   const intl = useIntl()
   const validateToken = (value: string) => {
     if (value === '') {
@@ -53,7 +53,7 @@ const Token: ReactFCWithChildren<TokenProps> = ({ onSubmitCallback }) => {
     setTokenName(values.name)
   }
 
-  const submitToken = (values: TokenFormValues, { setFieldError, resetForm }: FormikHelpers<TokenFormValues>) => {
+  const submitToken = async (values: TokenFormValues, { setFieldError, resetForm }: FormikHelpers<TokenFormValues>) => {
     if (tokens.some((token) => token.name === values.name)) {
       setAlert({
         type: 'warning',
@@ -76,7 +76,7 @@ const Token: ReactFCWithChildren<TokenProps> = ({ onSubmitCallback }) => {
     }
 
     // Test the validity of the token in advance
-    getExperimentsState()
+    await getExperimentsState()
       .then(restSteps)
       .catch((error) => {
         const data = error.response?.data
@@ -90,37 +90,52 @@ const Token: ReactFCWithChildren<TokenProps> = ({ onSubmitCallback }) => {
           return
         }
 
-        setFieldError('token', 'Please check the validity of the token')
+        setFieldError('token', i18n('settings.addToken.invalidToken', intl))
 
         resetAPIAuthentication()
       })
   }
 
   return (
-    <Formik initialValues={{ name: '', token: '' }} onSubmit={submitToken}>
-      {({ errors, touched }) => (
-        <Form>
-          <Space>
-            <TextField
-              name="name"
-              label={i18n('common.name')}
-              validate={validateName(i18n('settings.addToken.nameValidation', intl))}
-              helperText={errors.name && touched.name ? errors.name : i18n('settings.addToken.nameHelper')}
-              error={errors.name && touched.name ? true : false}
-            />
-            <TextField
-              name="token"
-              label={i18n('settings.addToken.token')}
-              multiline
-              rows={12}
-              validate={validateToken}
-              helperText={errors.token && touched.token ? errors.token : i18n('settings.addToken.tokenHelper')}
-              error={errors.token && touched.token ? true : false}
-            />
-          </Space>
-          <Submit fullWidth />
-        </Form>
-      )}
+    <Formik initialValues={{ name: '', token: '' }} onSubmit={submitToken} validateOnBlur={false}>
+      {({ errors, isSubmitting, touched }) => {
+        const nameError = touched.name && errors.name
+        const tokenError = touched.token && errors.token
+
+        return (
+          <Form method="post" noValidate>
+            <Stack spacing={1.5}>
+              <TextField
+                name="name"
+                label={<T id="settings.addToken.tokenName" />}
+                inputProps={{ required: true, 'aria-invalid': Boolean(nameError) }}
+                validate={validateName(i18n('settings.addToken.nameValidation', intl))}
+                helperText={nameError && <span role="alert">{nameError}</span>}
+                error={Boolean(nameError)}
+              />
+              <TextField
+                name="token"
+                label={<T id="settings.addToken.kubernetesToken" />}
+                multiline
+                rows={3}
+                inputProps={{
+                  required: true,
+                  'aria-invalid': Boolean(tokenError),
+                  autoCapitalize: 'none',
+                  autoCorrect: 'off',
+                  spellCheck: false,
+                }}
+                validate={validateToken}
+                helperText={tokenError && <span role="alert">{tokenError}</span>}
+                error={Boolean(tokenError)}
+              />
+              <Button type="submit" variant="solid" size="sm" fullWidth loading={isSubmitting}>
+                <T id="settings.addToken.signIn" />
+              </Button>
+            </Stack>
+          </Form>
+        )
+      }}
     </Formik>
   )
 }

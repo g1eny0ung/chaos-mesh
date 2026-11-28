@@ -238,6 +238,10 @@ The referenced Secret must contain a `DATABASE_DATASOURCE` key. `dashboard.env.D
 
 GCP and generic OIDC authentication are configured under `dashboard.gcpSecurityMode` and `dashboard.oidcSecurityMode`. Each supports inline credentials or an existing Secret. The existing GCP Secret must provide `GCP_CLIENT_ID` and `GCP_CLIENT_SECRET`; the OIDC Secret must provide `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET`, and `OIDC_ISSUER_URL`.
 
+For Google OAuth, keep `dashboard.securityMode` enabled and set `dashboard.rootUrl` to the Dashboard's public HTTPS URL. HTTP is supported for loopback development. Register `<rootUrl>/api/auth/gcp/callback` as the authorized redirect URI in Google Cloud.
+
+The Dashboard stores Google login sessions in its database. If you run multiple Dashboard replicas, configure them to use the same external database and Google OAuth client credentials. To retain sessions across Pod replacement with the default SQLite database, enable `dashboard.persistentVolume.enabled`. Google sessions expire after 24 hours and require a new sign-in after rotating the OAuth client secret.
+
 To keep the client ID and issuer URL in values while reading the client secret from a custom Secret key, use `dashboard.envFollowKubernetesPattern`:
 
 ```yaml

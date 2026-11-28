@@ -96,20 +96,24 @@ type JVMParameter struct {
 
 	// the return value for action 'return'
 	// +optional
+	// +ui:form:when=action=='return'
 	ReturnValue string `json:"returnValue"`
 
 	// the exception which needs to throw for action `exception`
 	// or the exception message needs to throw in action `mysql`
 	// +optional
+	// +ui:form:when=action=='exception'||action=='mysql'
 	ThrowException string `json:"exception"`
 
 	// the latency duration for action 'latency', unit ms
 	// or the latency duration in action `mysql`
 	// +optional
+	// +ui:form:when=action=='latency'||action=='mysql'
 	LatencyDuration int `json:"latency"`
 
 	// the byteman rule's data for action 'ruleData'
 	// +optional
+	// +ui:form:when=action=='ruleData'
 	RuleData string `json:"ruleData"`
 }
 
@@ -127,10 +131,12 @@ type JVMCommonSpec struct {
 type JVMClassMethodSpec struct {
 	// Java class
 	// +optional
+	// +ui:form:when=action=='latency'||action=='return'||action=='exception'
 	Class string `json:"class,omitempty"`
 
 	// the method in Java class
 	// +optional
+	// +ui:form:when=action=='latency'||action=='return'||action=='exception'
 	Method string `json:"method,omitempty"`
 }
 
@@ -138,10 +144,12 @@ type JVMClassMethodSpec struct {
 type JVMStressCfgSpec struct {
 	// the CPU core number needs to use, only set it when action is stress
 	// +optional
+	// +ui:form:when=action=='stress'
 	CPUCount int `json:"cpuCount,omitempty"`
 
 	// the memory type needs to locate, only set it when action is stress, the value can be 'stack' or 'heap'
 	// +optional
+	// +ui:form:when=action=='stress'
 	MemoryType string `json:"memType,omitempty"`
 }
 
@@ -153,19 +161,23 @@ type JVMStressCfgSpec struct {
 //	only when ((Database == "test" || Database == "") && (Table == "t1" || Table == "") && (SQLType == "select" || SQLType == "")) is true, JVMChaos will inject fault
 type JVMMySQLSpec struct {
 	// the version of mysql-connector-java, only support 5.X.X(set to "5") and 8.X.X(set to "8") now
+	// +ui:form:when=action=='mysql'
 	MySQLConnectorVersion string `json:"mysqlConnectorVersion,omitempty"`
 
 	// the match database
 	// default value is "", means match all database
+	// +ui:form:when=action=='mysql'
 	Database string `json:"database,omitempty"`
 
 	// the match table
 	// default value is "", means match all table
+	// +ui:form:when=action=='mysql'
 	Table string `json:"table,omitempty"`
 
 	// the match sql type
 	// default value is "", means match all SQL type.
 	// The value can be 'select', 'insert', 'update', 'delete', 'replace'.
+	// +ui:form:when=action=='mysql'
 	SQLType string `json:"sqlType,omitempty"`
 }
 

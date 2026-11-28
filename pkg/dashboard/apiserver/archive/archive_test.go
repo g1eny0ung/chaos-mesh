@@ -29,13 +29,17 @@ import (
 	"github.com/pkg/errors"
 	"github.com/stretchr/testify/mock"
 	"gorm.io/gorm"
+	authorizationv1 "k8s.io/api/authorization/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/runtime"
+	"k8s.io/client-go/kubernetes/fake"
+	clienttesting "k8s.io/client-go/testing"
 
 	"github.com/chaos-mesh/chaos-mesh/api/v1alpha1"
+	"github.com/chaos-mesh/chaos-mesh/pkg/clientpool"
 	config "github.com/chaos-mesh/chaos-mesh/pkg/config"
 	"github.com/chaos-mesh/chaos-mesh/pkg/dashboard/apiserver/types"
 	"github.com/chaos-mesh/chaos-mesh/pkg/dashboard/core"
-	pkgmock "github.com/chaos-mesh/chaos-mesh/pkg/mock"
 )
 
 // MockExperimentStore is a mock type for ExperimentStore
@@ -311,7 +315,13 @@ func (m *MockScheduleStore) DeleteIncompleteSchedules(context.Context) error {
 var _ = Describe("event", func() {
 	var router *gin.Engine
 	BeforeEach(func() {
-		pkgmock.With("AuthMiddleware", true)
+		kube := fake.NewClientset()
+		kube.PrependReactor("create", "selfsubjectaccessreviews", func(clienttesting.Action) (bool, runtime.Object, error) {
+			return true, &authorizationv1.SelfSubjectAccessReview{Status: authorizationv1.SubjectAccessReviewStatus{Allowed: true}}, nil
+		})
+		previous := clientpool.K8sClients
+		DeferCleanup(func() { clientpool.K8sClients = previous })
+		clientpool.K8sClients = archiveAuthPool{auth: kube.AuthorizationV1()}
 
 		mockExpStore := new(MockExperimentStore)
 		mockSchStore := new(MockScheduleStore)
@@ -325,19 +335,7 @@ var _ = Describe("event", func() {
 			},
 		}
 		router = gin.Default()
-		r := router.Group("/api")
-		endpoint := r.Group("/archives")
-
-		endpoint.GET("", s.list)
-		endpoint.GET("/:uid", s.get)
-
-		endpoint.GET("/schedules", s.listSchedule)
-		endpoint.GET("/schedules/:uid", s.detailSchedule)
-	})
-
-	AfterEach(func() {
-		// Add any setup steps that needs to be executed after each test
-		pkgmock.Reset("AuthMiddleware")
+		Register(router.Group("/api"), &s)
 	})
 
 	Context("List", func() {

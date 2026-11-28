@@ -35,7 +35,6 @@ export interface TargetsTableActions {
 
 const TargetsTable = ({ env, scope = 'scope', data }: TargetsTableProps) => {
   const originalTargets = useMemo(() => data.map((d) => `${d.namespace}:${d.name}`), [data])
-  const targetsCount = originalTargets.length
 
   const { values, setFieldValue } = useFormikContext()
   const formikTargets: string[] = getIn(values, `${scope}.${env === 'k8s' ? 'pods' : 'physicalMachines'}`) || []
@@ -48,18 +47,7 @@ const TargetsTable = ({ env, scope = 'scope', data }: TargetsTableProps) => {
   const { setAlert } = useComponentActions()
 
   const handleSelect = (name: string) => () => {
-    const selectedIndex = selected.indexOf(name)
-    let newSelected: string[] = []
-
-    if (selectedIndex === -1) {
-      newSelected = [...selected, name]
-    } else if (selectedIndex === 0) {
-      newSelected = selected.slice(1)
-    } else if (selectedIndex === selected.length - 1) {
-      newSelected = selected.slice(0, -1)
-    } else if (selectedIndex > 0) {
-      newSelected = [...selected.slice(0, selectedIndex), ...selected.slice(selectedIndex + 1)]
-    }
+    const newSelected = selected.includes(name) ? selected.filter((item) => item !== name) : [...selected, name]
 
     if (newSelected.length === 0) {
       setAlert({
@@ -70,7 +58,7 @@ const TargetsTable = ({ env, scope = 'scope', data }: TargetsTableProps) => {
       return
     }
 
-    setSelected(newSelected.length === targetsCount ? [] : newSelected)
+    setSelected(newSelected)
   }
 
   return (

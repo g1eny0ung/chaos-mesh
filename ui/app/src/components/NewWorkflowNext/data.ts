@@ -23,4 +23,5 @@ export const dndAccept = [
   ElementTypes.Suspend,
   SpecialTemplateType.Serial,
   SpecialTemplateType.Parallel,
+  SpecialTemplateType.StatusCheck,
 ]

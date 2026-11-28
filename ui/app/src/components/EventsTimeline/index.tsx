@@ -14,82 +14,97 @@
  * limitations under the License.
  *
  */
-import Paper from '@/mui-extends/Paper'
-import PaperTop from '@/mui-extends/PaperTop'
 import { type CoreEvent } from '@/openapi/index.schemas'
-import { useSettingActions, useSettingStore } from '@/zustand/setting'
+import { useSettingStore } from '@/zustand/setting'
 import { useSystemStore } from '@/zustand/system'
-import Timeline from '@mui/lab/Timeline'
-import TimelineConnector from '@mui/lab/TimelineConnector'
-import TimelineContent from '@mui/lab/TimelineContent'
-import TimelineDot from '@mui/lab/TimelineDot'
-import TimelineItem from '@mui/lab/TimelineItem'
-import TimelineOppositeContent from '@mui/lab/TimelineOppositeContent'
-import TimelineSeparator from '@mui/lab/TimelineSeparator'
-import { Box, FormControlLabel, Switch, Typography } from '@mui/material'
+import { Box, Chip, List, ListItem, ListItemContent, ListItemDecorator, Typography } from '@mui/joy'
 
-import NotFound from '@/components/NotFound'
+import PanelCard from '@/components/PanelCard'
+import PanelHeader from '@/components/PanelHeader'
 import i18n from '@/components/T'
 
 import { iconByKind } from '@/lib/byKind'
 import { format, toRelative } from '@/lib/luxon'
 
 interface EventsTimelineProps {
-  events: CoreEvent[] | undefined
-  paperProps?: React.ComponentProps<typeof Paper>
+  events?: CoreEvent[]
+  height?: number
+  paperProps?: React.ComponentProps<typeof PanelCard>
 }
 
-const EventsTimeline: ReactFCWithChildren<EventsTimelineProps> = ({ events, paperProps }) => {
+const EventsTimeline: React.FC<EventsTimelineProps> = ({ events, height, paperProps }) => {
   const lang = useSystemStore((state) => state.lang)
   const eventTimeFormat = useSettingStore((state) => state.eventTimeFormat)
-  const { setEventTimeFormat } = useSettingActions()
 
-  const handleEventTimeFormatChange = (event: React.ChangeEvent<HTMLInputElement>) => {
-    setEventTimeFormat(event.target.checked ? 'absolute' : 'relative')
+  const eventList = (
+    <Box sx={{ flex: 1, minHeight: 0, overflowY: 'auto' }}>
+      {events && events.length > 0 ? (
+        <List size="sm" sx={{ '--ListItem-paddingX': 0 }}>
+          {events.map((event) => (
+            <ListItem key={event.id} sx={{ gap: 2 }}>
+              <ListItemDecorator sx={{ '& svg': { fontSize: 18 } }}>
+                {iconByKind(event.kind!, 'inherit')}
+              </ListItemDecorator>
+              <ListItemContent>
+                <Box
+                  sx={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: 2,
+                  }}
+                >
+                  <Box sx={{ flex: 1, minWidth: 0 }}>
+                    <Typography level="body-sm" title={event.message} sx={{ overflowWrap: 'anywhere' }}>
+                      {event.message}
+                    </Typography>
+                    <Typography level="body-xs" color="neutral" title={format(event.created_at!)} sx={{ mt: 0.5 }}>
+                      {eventTimeFormat === 'absolute'
+                        ? format(event.created_at!, lang)
+                        : toRelative(event.created_at!, lang)}
+                    </Typography>
+                  </Box>
+                  <Chip size="sm">{event.reason}</Chip>
+                </Box>
+              </ListItemContent>
+            </ListItem>
+          ))}
+        </List>
+      ) : (
+        <Box
+          sx={{
+            display: 'flex',
+            justifyContent: 'center',
+            alignItems: 'center',
+            height: '100%',
+          }}
+        >
+          <Typography color="neutral">{i18n('events.notFound')}</Typography>
+        </Box>
+      )}
+    </Box>
+  )
+
+  if (paperProps) {
+    return (
+      <PanelCard {...paperProps}>
+        <PanelHeader title={paperProps.title || i18n('events.title')} />
+        {eventList}
+      </PanelCard>
+    )
   }
 
   return (
-    <Paper {...paperProps} sx={{ display: 'flex', flexDirection: 'column', ...paperProps?.sx }}>
-      <PaperTop title={paperProps?.title || i18n('events.title')} boxProps={{ mb: 3 }}>
-        <FormControlLabel
-          control={
-            <Switch size="small" checked={eventTimeFormat === 'absolute'} onChange={handleEventTimeFormatChange} />
-          }
-          label={i18n('events.absoluteTime')}
-          sx={{ mr: 0 }}
-        />
-      </PaperTop>
-      <Box flex={1} overflow="scroll">
-        {events && events.length > 0 ? (
-          <Timeline sx={{ m: 0, p: 0 }}>
-            {events.map((e) => (
-              <TimelineItem key={e.id}>
-                <TimelineOppositeContent style={{ flex: 0, padding: 0 }} />
-                <TimelineSeparator>
-                  <TimelineConnector />
-                  <TimelineDot color="primary">{iconByKind(e.kind!, 'small')}</TimelineDot>
-                </TimelineSeparator>
-                <TimelineContent>
-                  <Box display="flex" justifyContent="space-between" mt={6}>
-                    <Box flex={1} ml={3}>
-                      <Typography gutterBottom>{e.name}</Typography>
-                      <Typography variant="body2" color="textSecondary">
-                        {e.message}
-                      </Typography>
-                    </Box>
-                    <Typography variant="overline" title={format(e.created_at!)}>
-                      {eventTimeFormat === 'absolute' ? format(e.created_at!, lang) : toRelative(e.created_at!, lang)}
-                    </Typography>
-                  </Box>
-                </TimelineContent>
-              </TimelineItem>
-            ))}
-          </Timeline>
-        ) : (
-          <NotFound>{i18n('events.notFound')}</NotFound>
-        )}
-      </Box>
-    </Paper>
+    <Box
+      sx={{
+        display: 'flex',
+        flexDirection: 'column',
+        flex: height === undefined ? 1 : undefined,
+        minHeight: 0,
+        height,
+      }}
+    >
+      {eventList}
+    </Box>
   )
 }
 

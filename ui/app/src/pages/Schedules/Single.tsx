@@ -15,25 +15,21 @@
  *
  */
 import { useEventList } from '@/api/events'
-import Loading from '@/mui-extends/Loading'
-import Paper from '@/mui-extends/Paper'
-import PaperTop from '@/mui-extends/PaperTop'
-import Space from '@/mui-extends/Space'
 import { useDeleteSchedulesUid, useGetSchedulesUid, usePutSchedulesPauseUid, usePutSchedulesStartUid } from '@/openapi'
 import { useComponentActions } from '@/zustand/component'
 import ArchiveOutlinedIcon from '@mui/icons-material/ArchiveOutlined'
-import PlayCircleOutlineIcon from '@mui/icons-material/PlayCircleOutline'
-import { Box, Button, Grid, Grow } from '@mui/material'
-import yaml from 'js-yaml'
-import { lazy } from 'react'
+import PauseCircleOutlineIcon from '@mui/icons-material/PauseCircleOutlineOutlined'
+import PlayCircleOutlineIcon from '@mui/icons-material/PlayCircleOutlineOutlined'
+import { Button, Stack } from '@mui/joy'
 import { useIntl } from 'react-intl'
 import { useNavigate, useParams } from 'react-router'
 
-import EventsTimeline from '@/components/EventsTimeline'
-import ObjectConfiguration from '@/components/ObjectConfiguration'
+import HeadTitle from '@/components/HeadTitle'
+import LoadingOverlay from '@/components/LoadingOverlay'
+import ResourceOverview from '@/components/ObjectConfiguration/ResourceOverview'
+import ResourceDetailContent from '@/components/ResourceDetailContent'
+import ResourceDetailHeader from '@/components/ResourceDetailContent/Header'
 import i18n from '@/components/T'
-
-const YAMLEditor = lazy(() => import('@/components/YAMLEditor'))
 
 const Single = () => {
   const navigate = useNavigate()
@@ -44,7 +40,10 @@ const Single = () => {
   const { setConfirm, setAlert } = useComponentActions()
 
   const { data: schedule, isLoading: isLoading1, refetch } = useGetSchedulesUid(uuid!)
-  const { data: events, isLoading: isLoading2 } = useEventList({ object_id: uuid, limit: 999 })
+  const { data: events, isLoading: isLoading2 } = useEventList(
+    { object_id: uuid, limit: 999, namespace: schedule?.namespace },
+    { enabled: Boolean(schedule) },
+  )
   const loading = isLoading1 || isLoading2
   const { mutateAsync: deleteSchedules } = useDeleteSchedulesUid()
   const { mutateAsync: pauseSchedules } = usePutSchedulesPauseUid()
@@ -121,55 +120,68 @@ const Single = () => {
 
   return (
     <>
-      <Grow in={!loading} style={{ transformOrigin: '0 0 0' }}>
-        <div>
-          {schedule && <title>{`Schedule ${schedule.name}`}</title>}
-          <Space spacing={6}>
-            <Space direction="row">
+      <HeadTitle title={`${i18n('schedules.single', intl)}${schedule?.name ? ` ${schedule.name}` : ''}`} />
+      {loading ? (
+        <LoadingOverlay />
+      ) : (
+        <Stack
+          spacing={2}
+          sx={{
+            transformOrigin: '0 0',
+            '@media (prefers-reduced-motion: no-preference)': { animation: 'schedule-content-in 300ms ease-out' },
+            '@keyframes schedule-content-in': {
+              from: { opacity: 0, transform: 'scale(0.9)' },
+              to: { opacity: 1, transform: 'scale(1)' },
+            },
+          }}
+        >
+          <ResourceDetailHeader
+            kind="Schedule"
+            title={schedule?.name ?? i18n('schedules.single', intl)}
+            status={schedule ? (schedule.status ?? 'unknown') : undefined}
+          >
+            {schedule?.status === 'paused' && (
               <Button
-                variant="outlined"
-                size="small"
-                startIcon={<ArchiveOutlinedIcon />}
-                onClick={handleSelect('archive')}
+                size="sm"
+                color="primary"
+                startDecorator={<PlayCircleOutlineIcon sx={{ fontSize: 16 }} />}
+                onClick={handleSelect('start')}
               >
-                {i18n('archives.single')}
+                {i18n('common.start')}
               </Button>
-              {schedule?.status === 'paused' ? (
-                <Button
-                  variant="outlined"
-                  size="small"
-                  startIcon={<PlayCircleOutlineIcon />}
-                  onClick={handleSelect('start')}
-                >
-                  {i18n('common.start')}
-                </Button>
-              ) : null}
-            </Space>
+            )}
+            {schedule?.status === 'running' && (
+              <Button
+                size="sm"
+                variant="soft"
+                color="neutral"
+                startDecorator={<PauseCircleOutlineIcon sx={{ fontSize: 16 }} />}
+                onClick={handleSelect('pause')}
+              >
+                {i18n('common.pause')}
+              </Button>
+            )}
+            <Button
+              size="sm"
+              variant="soft"
+              color="neutral"
+              disabled={!schedule}
+              startDecorator={<ArchiveOutlinedIcon sx={{ fontSize: 16 }} />}
+              onClick={handleSelect('archive')}
+            >
+              {i18n('archives.single')}
+            </Button>
+          </ResourceDetailHeader>
 
-            <Paper>{schedule && <ObjectConfiguration config={schedule} inSchedule />}</Paper>
-
-            <Grid container>
-              <Grid item xs={12} lg={6} sx={{ pr: 3 }}>
-                <EventsTimeline events={events} paperProps={{ sx: { height: 600 } }} />
-              </Grid>
-              <Grid item xs={12} lg={6} sx={{ pl: 3 }}>
-                <Paper sx={{ height: 600, p: 0 }}>
-                  {schedule && (
-                    <Space display="flex" flexDirection="column" height="100%">
-                      <PaperTop title={i18n('common.definition')} boxProps={{ p: 4.5, pb: 0 }} />
-                      <Box flex={1}>
-                        <YAMLEditor name={schedule.name} data={yaml.dump(schedule.kube_object)} download />
-                      </Box>
-                    </Space>
-                  )}
-                </Paper>
-              </Grid>
-            </Grid>
-          </Space>
-        </div>
-      </Grow>
-
-      {loading && <Loading />}
+          <ResourceDetailContent
+            key={uuid}
+            information={schedule && <ResourceOverview type="schedule" resource={schedule} />}
+            events={events}
+            definition={schedule?.kube_object}
+            name={schedule?.name}
+          />
+        </Stack>
+      )}
     </>
   )
 }

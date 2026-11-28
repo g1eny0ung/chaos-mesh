@@ -14,51 +14,83 @@
  * limitations under the License.
  *
  */
-import { Box, Button } from '@mui/material'
-import { styled } from '@mui/material/styles'
+import ContentCopyOutlinedIcon from '@mui/icons-material/ContentCopyOutlined'
+import { Box, IconButton, Sheet, Typography } from '@mui/joy'
+import { useIntl } from 'react-intl'
 
 interface CopyableCodeBlockProps {
-  text: string
-  copyLabel: string
+  title: string
+  text?: string
   onCopy: (text: string) => void
-  height?: number
-  singleLine?: boolean
+  preview?: boolean
+  children?: React.ReactNode
 }
 
-const CodeBlock = styled('pre')(({ theme }) => ({
-  padding: theme.spacing(3),
-  background: theme.palette.background.default,
-  borderRadius: 4,
-}))
+const CopyableCodeBlock = ({ title, text, onCopy, preview = false, children }: CopyableCodeBlockProps) => {
+  const intl = useIntl()
 
-interface CopyButtonProps {
-  singleLine: boolean
-}
-
-const CopyButton = styled(Box, {
-  shouldForwardProp: (prop) => prop !== 'singleLine',
-})<CopyButtonProps>(({ theme, singleLine }) => ({
-  position: 'absolute',
-  top: singleLine ? '50%' : theme.spacing(6),
-  right: singleLine ? theme.spacing(1) : theme.spacing(3),
-  transform: singleLine ? 'translateY(-50%)' : undefined,
-}))
-
-const CopyableCodeBlock = ({ text, copyLabel, onCopy, height, singleLine = false }: CopyableCodeBlockProps) => (
-  <Box position="relative">
-    <CodeBlock
-      style={
-        singleLine
-          ? { overflowX: 'auto', whiteSpace: 'pre', paddingRight: 80 }
-          : { height, overflow: height ? 'auto' : undefined, whiteSpace: 'pre-wrap' }
-      }
+  return (
+    <Sheet
+      variant="outlined"
+      sx={{
+        display: 'grid',
+        gridTemplateColumns: 'minmax(0, 1fr) auto',
+        gridTemplateAreas: preview ? '"title copy" "code code"' : '"title title" "code copy"',
+        alignItems: 'center',
+        borderRadius: 'sm',
+        overflow: 'hidden',
+        bgcolor: 'background.level1',
+      }}
     >
-      {text}
-    </CodeBlock>
-    <CopyButton singleLine={singleLine}>
-      <Button onClick={() => onCopy(text)}>{copyLabel}</Button>
-    </CopyButton>
-  </Box>
-)
+      <Typography
+        level={preview ? 'title-sm' : 'body-xs'}
+        sx={{
+          gridArea: 'title',
+          px: 1.5,
+          pt: preview ? 0 : 1,
+          ...(preview && { fontFamily: 'var(--joy-fontFamily-code)' }),
+        }}
+      >
+        {title}
+      </Typography>
+      <IconButton
+        type="button"
+        variant="plain"
+        color="neutral"
+        size="sm"
+        aria-label={intl.formatMessage({ id: 'settings.addToken.copyItem' }, { item: title })}
+        title={intl.formatMessage({ id: 'common.copy' })}
+        disabled={!text}
+        onClick={() => text && onCopy(text)}
+        sx={{ gridArea: 'copy', m: 0.5 }}
+      >
+        <ContentCopyOutlinedIcon sx={{ fontSize: 16 }} />
+      </IconButton>
+      <Box
+        component={text ? 'pre' : 'div'}
+        sx={{
+          gridArea: 'code',
+          minWidth: 0,
+          m: 0,
+          px: 1.5,
+          py: 1,
+          overflow: 'auto',
+          fontFamily: 'var(--joy-fontFamily-code)',
+          fontSize: 'var(--joy-fontSize-xs)',
+          lineHeight: 1.6,
+          color: 'text.primary',
+          ...(preview && {
+            height: 'clamp(10rem, 30dvh, 19rem)',
+            borderTop: '1px solid',
+            borderColor: 'divider',
+            bgcolor: 'background.surface',
+          }),
+        }}
+      >
+        {text ?? children}
+      </Box>
+    </Sheet>
+  )
+}
 
 export default CopyableCodeBlock

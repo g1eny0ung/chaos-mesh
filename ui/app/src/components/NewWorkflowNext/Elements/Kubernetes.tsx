@@ -14,46 +14,72 @@
  * limitations under the License.
  *
  */
-import _actions from '@/formik/actions'
-import Space from '@/mui-extends/Space'
-import { Typography } from '@mui/material'
-import _ from 'lodash'
+import { Stale } from '@/api/queryUtils'
+import { useGetCommonConfig } from '@/openapi'
+import { Stack, Typography } from '@mui/joy'
+
+import { kubernetesActions, kubernetesKinds } from '@/components/AutoForm/kubernetesActionForm'
+
+import { iconByKind } from '@/lib/byKind'
 
 import DraggableBareNode from './DraggableBareNode'
-import { ElementTypes, ElementsProps } from './types'
+import NodeGrid from './NodeGrid'
+import { ElementTypes, SearchableElementsProps } from './types'
 
-const actions: Record<string, string[]> = _.omit(_actions, 'PhysicalMachineChaos')
+export default function Kubernetes({ onElementClick, query }: SearchableElementsProps) {
+  const { data: config } = useGetCommonConfig({ query: { enabled: false, staleTime: Stale.DAY } })
+  const groups = kubernetesKinds(config?.dns_server_create === true, 'workflowField').flatMap((kind) => {
+    const matchesKind = kind.toLowerCase().includes(query)
+    const actions = kubernetesActions(kind).filter(
+      ({ key, name }) => matchesKind || key.toLowerCase().includes(query) || name.toLowerCase().includes(query),
+    )
+    return matchesKind || actions.length ? [{ kind, actions }] : []
+  })
 
-export default function Kubernetes({ onElementClick }: ElementsProps) {
+  if (!groups.length) {
+    return <Typography level="body-sm">No matching nodes.</Typography>
+  }
+
   return (
-    <Space>
-      {Object.entries(actions).map(([kind, list]) => (
-        <Space key={kind}>
-          <Typography variant="body2" fontWeight="medium">
+    <Stack spacing={1.5}>
+      {groups.map(({ kind, actions }) => (
+        <Stack key={kind} spacing={1}>
+          <Typography
+            component="h4"
+            level="title-sm"
+            fontWeight="lg"
+            startDecorator={iconByKind(kind, 'inherit')}
+            sx={{ '& .MuiSvgIcon-root': { fontSize: '1rem' } }}
+          >
             {kind}
           </Typography>
-          {list.length > 0 ? (
-            list
-              .filter((action) => action !== 'netem') // TODO: support NetworkChaos/netem
-              .map((action) => (
-                // TODO: refactor ExperimentKind
+          <NodeGrid>
+            {actions.length > 0 ? (
+              actions.map(({ key: action }) => (
                 <DraggableBareNode
                   key={action}
                   elementType={ElementTypes.Kubernetes}
                   kind={kind}
                   act={action}
+                  startDecorator={null}
                   onNodeClick={onElementClick}
                 >
                   {action}
                 </DraggableBareNode>
               ))
-          ) : (
-            <DraggableBareNode elementType={ElementTypes.Kubernetes} kind={kind} onNodeClick={onElementClick}>
-              {kind}
-            </DraggableBareNode>
-          )}
-        </Space>
+            ) : (
+              <DraggableBareNode
+                elementType={ElementTypes.Kubernetes}
+                kind={kind}
+                startDecorator={null}
+                onNodeClick={onElementClick}
+              >
+                {kind}
+              </DraggableBareNode>
+            )}
+          </NodeGrid>
+        </Stack>
       ))}
-    </Space>
+    </Stack>
   )
 }

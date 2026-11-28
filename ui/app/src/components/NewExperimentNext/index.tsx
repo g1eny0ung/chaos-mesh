@@ -14,14 +14,11 @@
  * limitations under the License.
  *
  */
-import Space from '@/mui-extends/Space'
-import { useExperimentActions } from '@/zustand/experiment'
-import TabContext from '@mui/lab/TabContext'
-import TabList from '@mui/lab/TabList'
-import TabPanel from '@mui/lab/TabPanel'
-import { Box } from '@mui/material'
-import Tab from '@mui/material/Tab'
-import { forwardRef, useImperativeHandle, useState } from 'react'
+import { useNamespace } from '@/api/namespace'
+import { useExperimentActions, useExperimentStore } from '@/zustand/experiment'
+import { Box, Button, Stack, ToggleButtonGroup } from '@mui/joy'
+import { forwardRef, useId, useImperativeHandle, useState } from 'react'
+import { useIntl } from 'react-intl'
 
 import i18n from '@/components/T'
 
@@ -51,16 +48,17 @@ const NewExperiment: React.ForwardRefRenderFunction<NewExperimentHandles, NewExp
   ref,
 ) => {
   const { setExternalExp } = useExperimentActions()
+  const namespace = useNamespace()
+  const env = useExperimentStore((state) => state.env)
 
   const [panel, setPanel] = useState<PanelType>('initial')
+  const panelId = useId()
+  const intl = useIntl()
+  const createLabel = i18n(inSchedule ? 'newS.title' : 'newE.create', intl)
 
   useImperativeHandle(ref, () => ({
     setPanel,
   }))
-
-  const onChange = (_: any, newValue: PanelType) => {
-    setPanel(newValue)
-  }
 
   const fillExperiment = (original: any) => {
     const { env, data } = parseYAML(original)
@@ -79,30 +77,57 @@ const NewExperiment: React.ForwardRefRenderFunction<NewExperimentHandles, NewExp
   }
 
   return (
-    <TabContext value={panel}>
+    <Box>
       {loadFrom && (
-        <Box sx={{ borderBottom: 1, borderColor: 'divider' }}>
-          <TabList onChange={onChange}>
-            <Tab label={i18n(`${inSchedule ? 'newS' : 'newE'}.title`)} value="initial" />
-            <Tab label={i18n('newE.loadFrom')} value="existing" />
-            <Tab label={i18n('newE.byYAML')} value="yaml" />
-          </TabList>
-        </Box>
+        <ToggleButtonGroup
+          aria-label={createLabel}
+          size="sm"
+          variant="outlined"
+          buttonFlex="1 1 auto"
+          value={panel}
+          onChange={(_, value) => {
+            if (value !== null) setPanel(value)
+          }}
+          sx={{
+            width: 'fit-content',
+            maxWidth: '100%',
+            '& > .MuiButton-root[aria-pressed="true"]': {
+              bgcolor: 'primary.softBg',
+              color: 'primary.softColor',
+            },
+          }}
+        >
+          <Button value="initial" aria-controls={panelId}>
+            {createLabel}
+          </Button>
+          <Button value="existing" aria-controls={panelId}>
+            {i18n(inSchedule ? 'newS.loadExistingSchedule' : 'newE.loadExistingExperiment', intl)}
+          </Button>
+          <Button value="yaml" aria-controls={panelId}>
+            {i18n('newE.createFromYAML', intl)}
+          </Button>
+        </ToggleButtonGroup>
       )}
-      <TabPanel value="initial" sx={{ p: 0, pt: 6 }}>
-        <Space spacing={6}>
-          <Step1 />
-          <Step2 inWorkflow={inWorkflow} inSchedule={inSchedule} />
-          <Step3 onSubmit={onSubmit ? onSubmit : undefined} inSchedule={inSchedule} />
-        </Space>
-      </TabPanel>
-      <TabPanel value="existing" sx={{ p: 0, pt: 6 }}>
-        {loadFrom && <LoadFrom callback={fillExperiment} inSchedule={inSchedule} inWorkflow={inWorkflow} />}
-      </TabPanel>
-      <TabPanel value="yaml" sx={{ p: 0, pt: 6 }}>
-        <ByYAML callback={fillExperiment} />
-      </TabPanel>
-    </TabContext>
+      <Box id={panelId} sx={{ pt: 3 }}>
+        {panel === 'initial' && (
+          <Stack spacing={3}>
+            <Step1 inSchedule={inSchedule} />
+            <Step2 key={env} inWorkflow={inWorkflow} inSchedule={inSchedule} />
+            <Step3 onSubmit={onSubmit ? onSubmit : undefined} inSchedule={inSchedule} />
+          </Stack>
+        )}
+        {panel === 'existing' && loadFrom && (
+          <LoadFrom
+            key={namespace}
+            namespace={namespace}
+            callback={fillExperiment}
+            inSchedule={inSchedule}
+            inWorkflow={inWorkflow}
+          />
+        )}
+        {panel === 'yaml' && <ByYAML callback={fillExperiment} />}
+      </Box>
+    </Box>
   )
 }
 

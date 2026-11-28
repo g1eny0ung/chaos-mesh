@@ -14,9 +14,6 @@
  * limitations under the License.
  *
  */
-import Paper from '@/mui-extends/Paper'
-import SkeletonN from '@/mui-extends/SkeletonN'
-import Space from '@/mui-extends/Space'
 import {
   useGetArchives,
   useGetArchivesSchedules,
@@ -29,21 +26,23 @@ import {
 } from '@/openapi'
 import type { TypesArchiveDetail, TypesExperimentDetail, TypesScheduleDetail } from '@/openapi/index.schemas'
 import { useComponentActions } from '@/zustand/component'
-import { Box, Divider, FormControlLabel, Radio, RadioGroup, Typography } from '@mui/material'
+import { Box, Divider, Radio, RadioGroup, Skeleton, Stack, Typography } from '@mui/joy'
 import { useEffect, useState } from 'react'
 import { useIntl } from 'react-intl'
 
+import PanelCard from '@/components/PanelCard'
 import i18n from '@/components/T'
 
 import RadioLabel from './RadioLabel'
 
 interface LoadFromProps {
+  namespace?: string
   callback?: (data: any) => void
   inSchedule?: boolean
   inWorkflow?: boolean
 }
 
-const LoadFrom: ReactFCWithChildren<LoadFromProps> = ({ callback, inSchedule, inWorkflow }) => {
+const LoadFrom: ReactFCWithChildren<LoadFromProps> = ({ callback, inSchedule, namespace }) => {
   const intl = useIntl()
 
   const { setAlert } = useComponentActions()
@@ -57,9 +56,14 @@ const LoadFrom: ReactFCWithChildren<LoadFromProps> = ({ callback, inSchedule, in
   })
   const [radio, setRadio] = useState('')
 
-  const { data: experiments, isLoading: loading1 } = useGetExperiments()
-  const { data: schedules, isLoading: loading2 } = useGetSchedules(undefined, { query: { enabled: inSchedule } })
-  const { data: archives, isLoading: loading3 } = (inSchedule ? useGetArchivesSchedules : useGetArchives)()
+  const { data: experiments, isLoading: loading1 } = useGetExperiments(
+    { namespace },
+    { query: { enabled: !inSchedule } },
+  )
+  const { data: schedules, isLoading: loading2 } = useGetSchedules({ namespace }, { query: { enabled: inSchedule } })
+  const experimentArchivesQuery = useGetArchives({ namespace }, { query: { enabled: !inSchedule } })
+  const scheduleArchivesQuery = useGetArchivesSchedules({ namespace }, { query: { enabled: inSchedule } })
+  const { data: archives, isLoading: loading3 } = inSchedule ? scheduleArchivesQuery : experimentArchivesQuery
   const loading = loading1 || loading2 || loading3
 
   const { data: scheduleData } = useGetSchedulesUid(metaInfo.id, {
@@ -155,28 +159,34 @@ const LoadFrom: ReactFCWithChildren<LoadFromProps> = ({ callback, inSchedule, in
   }
 
   return (
-    <Paper>
+    <PanelCard>
       <RadioGroup value={radio} onChange={onRadioChange}>
-        <Space>
+        <Stack spacing={1.5}>
           {inSchedule && (
             <>
               <Typography>{i18n('schedules.title')}</Typography>
 
               {loading ? (
-                <SkeletonN n={3} />
+                Array.from({ length: 3 }, (_, index) => <Skeleton key={index} variant="text" level="body-sm" />)
               ) : schedules && schedules.length > 0 ? (
-                <Box display="flex" flexWrap="wrap">
+                <Box
+                  sx={{
+                    display: 'flex',
+                    flexWrap: 'wrap',
+                  }}
+                >
                   {schedules.map((d) => (
-                    <FormControlLabel
+                    <Radio
                       key={d.uid}
                       value={`s+${d.uid}`}
-                      control={<Radio color="primary" />}
                       label={RadioLabel(d.name!, d.uid)}
+                      color="primary"
+                      sx={{ mr: 2, mb: 1 }}
                     />
                   ))}
                 </Box>
               ) : (
-                <Typography variant="body2" color="textSecondary">
+                <Typography level="body-sm" color="neutral">
                   {i18n('schedules.notFound')}
                 </Typography>
               )}
@@ -190,20 +200,26 @@ const LoadFrom: ReactFCWithChildren<LoadFromProps> = ({ callback, inSchedule, in
               <Typography>{i18n('experiments.title')}</Typography>
 
               {loading ? (
-                <SkeletonN n={3} />
+                Array.from({ length: 3 }, (_, index) => <Skeleton key={index} variant="text" level="body-sm" />)
               ) : experiments && experiments.length > 0 ? (
-                <Box display="flex" flexWrap="wrap">
+                <Box
+                  sx={{
+                    display: 'flex',
+                    flexWrap: 'wrap',
+                  }}
+                >
                   {experiments.map((d) => (
-                    <FormControlLabel
+                    <Radio
                       key={d.uid}
                       value={`e+${d.uid}`}
-                      control={<Radio color="primary" />}
                       label={RadioLabel(d.name!, d.uid)}
+                      color="primary"
+                      sx={{ mr: 2, mb: 1 }}
                     />
                   ))}
                 </Box>
               ) : (
-                <Typography variant="body2" color="textSecondary">
+                <Typography level="body-sm" color="neutral">
                   {i18n('experiments.notFound')}
                 </Typography>
               )}
@@ -215,26 +231,32 @@ const LoadFrom: ReactFCWithChildren<LoadFromProps> = ({ callback, inSchedule, in
           <Typography>{i18n('archives.title')}</Typography>
 
           {loading ? (
-            <SkeletonN n={3} />
+            Array.from({ length: 3 }, (_, index) => <Skeleton key={index} variant="text" level="body-sm" />)
           ) : archives && archives.length > 0 ? (
-            <Box display="flex" flexWrap="wrap">
+            <Box
+              sx={{
+                display: 'flex',
+                flexWrap: 'wrap',
+              }}
+            >
               {archives.map((d) => (
-                <FormControlLabel
+                <Radio
                   key={d.uid}
                   value={`a+${d.uid}`}
-                  control={<Radio color="primary" />}
                   label={RadioLabel(d.name!, d.uid)}
+                  color="primary"
+                  sx={{ mr: 2, mb: 1 }}
                 />
               ))}
             </Box>
           ) : (
-            <Typography variant="body2" color="textSecondary">
+            <Typography level="body-sm" color="neutral">
               {i18n('archives.notFound')}
             </Typography>
           )}
-        </Space>
+        </Stack>
       </RadioGroup>
-    </Paper>
+    </PanelCard>
   )
 }
 

@@ -19,19 +19,15 @@ import { getIn, useFormikContext } from 'formik'
 import { LabelField } from '@/components/FormField'
 import i18n from '@/components/T'
 
-const DeprecatedAddress = () => {
+const DeprecatedAddress = ({ name = 'spec.address' }: { name?: string }) => {
   const { errors, touched } = useFormikContext()
 
   return (
     <LabelField
-      name={'spec.address'}
+      name={name}
       label={i18n('physic.address')}
-      helperText={
-        getIn(touched, 'spec.address') && getIn(errors, 'spec.address')
-          ? getIn(errors, 'spec.address')
-          : i18n('physic.addressHelper')
-      }
-      error={getIn(errors, 'spec.address') && getIn(touched, 'spec.address') ? true : false}
+      helperText={getIn(touched, name) && getIn(errors, name) ? getIn(errors, name) : i18n('physic.addressHelper')}
+      error={getIn(errors, name) && getIn(touched, name) ? true : false}
     />
   )
 }

@@ -1,5 +1,5 @@
 /*
- * Copyright 2022 Chaos Mesh Authors.
+ * Copyright 2021 Chaos Mesh Authors.
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -12,42 +12,30 @@
  * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
  * See the License for the specific language governing permissions and
  * limitations under the License.
- *
  */
-import { Typography } from '@mui/material'
-import type { DataGridProps, GridRenderCellParams } from '@mui/x-data-grid'
-import { DataGrid } from '@mui/x-data-grid'
+import { Box, type BoxProps, Table, type TableProps } from '@mui/joy'
 
-export default function DataTable({ columns, sx, ...rest }: DataGridProps) {
+interface DataTableProps extends TableProps {
+  label: string
+  scrollSx?: BoxProps['sx']
+}
+
+export default function DataTable({ label, scrollSx, sx, ...props }: DataTableProps) {
   return (
-    <DataGrid
-      columns={columns.map((d) => ({
-        ...d,
-        flex: d.width ? undefined : 1,
-        headerAlign: d.headerAlign || 'left',
-        ...((d.renderCell || d.type === 'actions') && {
-          renderCell: ({ value }: GridRenderCellParams) => <Typography variant="body2">{value}</Typography>,
-        }),
-      }))}
-      sx={{
-        color: 'onSurfaceVariant.main',
-        '*': {
-          '&:focus, &:focus-within': {
-            outline: 'none !important',
-          },
-        },
-        '.MuiDataGrid-columnHeaders': {
-          bgcolor: 'surfaceVariant.main',
-        },
-        '.MuiDataGrid-row:hover': {
-          cursor: 'pointer',
-        },
-        ...sx,
-      }}
-      autoHeight
-      disableColumnMenu
-      checkboxSelection={rest.rows.length > 0}
-      {...rest}
-    />
+    <Box
+      role="region"
+      aria-label={label}
+      tabIndex={0}
+      sx={[
+        { minWidth: 0, maxWidth: '100%', overflow: 'auto', '&:focus-visible': { outlineOffset: -2 } },
+        ...(Array.isArray(scrollSx) ? scrollSx : [scrollSx]),
+      ]}
+    >
+      <Table
+        {...props}
+        aria-label={label}
+        sx={[{ tableLayout: 'auto', '& :is(th, td)': { whiteSpace: 'nowrap' } }, ...(Array.isArray(sx) ? sx : [sx])]}
+      />
+    </Box>
   )
 }

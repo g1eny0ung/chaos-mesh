@@ -14,10 +14,9 @@
  * limitations under the License.
  *
  */
-import Space from '@/mui-extends/Space'
 import AddCircleTwoToneIcon from '@mui/icons-material/AddCircleTwoTone'
 import RemoveCircleTwoToneIcon from '@mui/icons-material/RemoveCircleTwoTone'
-import { Box, Button, FormHelperText, IconButton, Typography } from '@mui/material'
+import { Box, Button, FormHelperText, IconButton, Stack, Typography } from '@mui/joy'
 import { getIn, useFormikContext } from 'formik'
 import _ from 'lodash'
 
@@ -51,21 +50,26 @@ export default function TextTextField({ name, label, helperText, valueLabeled }:
   return (
     <>
       <Box>
-        <Typography variant="body2" fontWeight={500}>
+        <Typography
+          level="body-sm"
+          sx={{
+            fontWeight: 500,
+          }}
+        >
           {label}
         </Typography>
         {helperText && <FormHelperText>{helperText}</FormHelperText>}
       </Box>
       {entries.length > 0 ? (
         entries.map(([key], i) => (
-          <Space key={key} direction="row">
+          <Stack key={key} direction="row" spacing={1.5}>
             <TextField fast name={`${name}.${key}.key`} />
             {valueLabeled ? (
               <LabelField name={`${name}.${key}.value`} sx={{ width: 300 }} />
             ) : (
               <TextField fast name={`${name}.${key}.value`} />
             )}
-            <IconButton color="error" onClick={handleRemoveKV(key)}>
+            <IconButton color="danger" onClick={handleRemoveKV(key)}>
               <RemoveCircleTwoToneIcon />
             </IconButton>
             {i === entries.length - 1 && (
@@ -73,11 +77,11 @@ export default function TextTextField({ name, label, helperText, valueLabeled }:
                 <AddCircleTwoToneIcon />
               </IconButton>
             )}
-          </Space>
+          </Stack>
         ))
       ) : (
         <Box>
-          <Button variant="contained" onClick={handleAddKV(0)}>
+          <Button variant="solid" onClick={handleAddKV(0)}>
             {`Add Key/Value${valueLabeled ? 's' : ''} Pair`}
           </Button>
         </Box>

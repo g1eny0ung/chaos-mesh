@@ -116,7 +116,7 @@ make all
 
 ### UI development
 
-The current UI uses React, TypeScript, Vite, Material UI, TanStack Query, and Zustand. Run UI commands from `ui/`:
+The current UI uses React, TypeScript, Vite, Joy UI, TanStack Query, and Zustand. Run UI commands from `ui/`:
 
 ```bash
 pnpm install --frozen-lockfile
@@ -163,6 +163,10 @@ Keep API validation/defaulting in `api/v1alpha1/`, orchestration and status tran
 - Add an entry to the appropriate section under `[Unreleased]` in `CHANGELOG.md` for every user-visible change. This includes changes to APIs, UI, configuration defaults, rendered Helm manifests, and upgrade requirements.
 - Skip the entry only for internal optimizations or other changes with no user-visible effect. Use the `no-need-update-changelog` label only for those changes.
 - End each entry with a link to the PR that makes the change, using the existing `[#1234](https://github.com/chaos-mesh/chaos-mesh/pull/1234)` format. If the PR number is unavailable when drafting the entry, add the link after opening the PR and before merging it.
+
+### Temporary exception for the Dashboard UI refactor
+
+Skip `CHANGELOG.md` entries for Dashboard UI changes on `refactor/optimize-ui` while the refactor is in development. Before opening a PR from this branch, remove this temporary section and apply the regular changelog rules to the PR.
 
 ## Pull requests
 

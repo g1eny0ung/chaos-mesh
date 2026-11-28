@@ -47,6 +47,7 @@ type BlockChaosSpec struct {
 	Action BlockChaosAction `json:"action"`
 
 	// Delay defines the delay distribution.
+	// +ui:form:when=action=='delay'
 	// +optional
 	Delay *BlockDelaySpec `json:"delay,omitempty"`
 

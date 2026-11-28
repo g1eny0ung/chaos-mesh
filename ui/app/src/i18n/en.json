@@ -1,68 +1,125 @@
 {
+  "sidebar": {
+    "namespaceScope": "Namespace: {namespace}",
+    "insights": "Insights",
+    "resources": "Resources",
+    "navigation": "Main navigation",
+    "open": "Open navigation",
+    "close": "Close navigation",
+    "collapse": "Collapse sidebar",
+    "expand": "Expand sidebar"
+  },
+  "pageNotFound": {
+    "title": "Page not found",
+    "backToDashboard": "Back to dashboard"
+  },
   "dashboard": {
     "title": "Dashboard",
+    "configLoadFailed": "Failed to load the dashboard configuration.",
     "tutorial": {
-      "title": "Tutorial",
-      "desc": "📖 Take a quick look at the functions of Chaos Mesh Dashboard",
+      "welcome": "Welcome to Chaos Mesh!",
+      "open": "Open tutorial",
+      "complete": "Tutorial complete",
+      "loadFailed": "Could not load the tutorial. Refresh the page and try again.",
+      "desc": "Take a short tour of the sidebar to learn where to manage experiments and track events.",
+      "previous": "Previous",
+      "next": "Next",
+      "finish": "Finish",
+      "progress": "Step {current} of {total}",
       "steps": {
-        "dashboard": "Dashboard is an overview of Chaos Mesh, where you can observe the running status of all experiments.",
-        "workflows": "Workflows manage all workflows. Here you can organize multiple experiments to simulate more realistic failures.",
-        "schedules": "Schedules manage all schedules. Here you can run an experiment periodically.",
-        "experiments": "Experiments manage all experiments, where you can perform various operations (pause, update, archive, etc.) on the experiment.",
-        "events": "Events show all the events generated.",
-        "archives": "Archives show all archived workflows, schedules, and experiments.",
-        "newW": "You can start your first workflow from here.",
-        "newS": "You can start your first schedule from here.",
-        "newE": "You can start your first experiment from here.",
-        "search": "Search provides multiple syntaxes to help you locate workflows, schedules, and experiments quickly.",
-        "namespace": "Browse the respective objects by selecting the different namespace.",
-        "end": "🎉 Congratulations on completing all the tutorial steps! Click the blank space to exit."
+        "dashboard": "Check experiment status and review recent events.",
+        "workflows": "Arrange experiments to run in sequence or in parallel.",
+        "schedules": "Set up experiments to run on a recurring schedule.",
+        "experiments": "Create, pause, resume, or archive experiments.",
+        "events": "Read event messages and see which resources they refer to.",
+        "archives": "View the definitions of archived experiments, schedules, and workflows.",
+        "end": "Select Finish to close the tutorial."
       }
     },
-    "newbie": "Newbie",
-    "newbieDesc": "⛑ Quickly inject a fault from a simple experiment",
-    "startAWorkflow": "Start with workflow",
-    "startAWorkflowDesc": "Workflow allows you to organize multiple experiments to simulate more realistic failures",
-    "startASchedule": "Start with schedule",
-    "startAScheduleDesc": "Schedule allows you to run an experiment periodically",
     "totalStatus": "Total Experiments Status",
-    "recent": "Recent Events"
+    "totalStatusLoadFailed": "Could not load experiment status",
+    "timeline": {
+      "title": "Activity timeline",
+      "otherEvents": "Other events",
+      "object": "Resource",
+      "event": "Event",
+      "trigger": "Schedule triggered",
+      "created": "Created",
+      "started": "Started",
+      "running": "Running",
+      "execution": "Run",
+      "ongoingSince": "Started {start}",
+      "timeRange": "{start} to {end}",
+      "groupLabel": "{name}, {count, plural, one {# activity} other {# activities}}, {start} to {end}",
+      "rangeLabel": "Time range",
+      "last15Minutes": "Last 15 minutes",
+      "lastHour": "Last hour",
+      "last6Hours": "Last 6 hours",
+      "lastDay": "Last 24 hours",
+      "last3Days": "Last 3 days",
+      "last7Days": "Last 7 days",
+      "viewLabel": "Timeline view",
+      "lanes": "By resource",
+      "chronological": "By time",
+      "refresh": "Refresh",
+      "loadFailed": "Some activity could not be loaded.",
+      "empty": "No activity in this time range",
+      "loadEarlier": "Load earlier events",
+      "openObject": "View details"
+    },
+    "recentEvents": "Recent Events"
   },
   "newE": {
-    "title": "New experiment",
-    "titleStep1": "Inject into",
-    "titleStep2": "Experiment Info",
-    "steps": {
-      "basic": "Metadata",
-      "scope": "Scope",
-      "run": "Run"
+    "create": "Create experiment",
+    "sections": {
+      "injectionTarget": "Choose injection target",
+      "configuration": "Configure experiment",
+      "basicInformation": "Basic information",
+      "targetScope": "Target scope",
+      "runSettings": "Run settings"
     },
-    "loadFrom": "Load from",
-    "byYAML": "By YAML",
-    "byYAMLDesc": "Create an experiment or schedule by filling in or uploading YAML",
+    "loadExistingExperiment": "Load existing experiment",
+    "createFromYAML": "Create from YAML",
+    "createFromYAMLDescription": "Enter or upload YAML to create an experiment or schedule.",
     "basic": {
-      "nameHelper": "Fill the experiment name.",
-      "namespaceHelper": "Select the namespace"
+      "nameHelper": "Enter a name for the experiment.",
+      "resourceNamespaceHelper": "Choose the namespace where the experiment resource will be created."
     },
     "scope": {
-      "namespaceSelectorsHelper": "Specifies the namespaces to which target Pods belong.",
-      "labelSelectorsHelper": "Specifies the labels that target Pods come with.",
-      "annotationSelectorsHelper": "Specifies the annotations that target Pods come with.",
-      "phaseSelectorsHelper": "Specifies the phases of target Pods.",
-      "mode": "Mode",
-      "modeHelper": "Specifies the mode of the experiment.",
-      "modeValue": "Mode Value",
-      "modeValueHelper": "Please fill the mode value",
-      "targetPodsPreview": "Preview of Pods to be injected",
-      "targetPodsPreviewHelper": "Checking or unchecking Pods to further limit the scope.",
-      "noPodsFound": "No Pods found.",
-      "targetPhysicalMachinesPreview": "Preview of physical machines to be injected",
-      "targetPhysicalMachinesPreviewHelper": "Checking or unchecking physical machines to further limit the scope.",
-      "noPhysicalMachinesFound": "No physical machines found."
+      "namespaceSelectorsHelper": "Select the namespaces containing the targets.",
+      "mapHelper": "Select or enter key: value and press Enter. Use key: for an empty value.",
+      "targetsHelper": "Select or enter namespace:name and press Enter. Explicit targets take precedence over the other filters. Clear this list to use the filters again.",
+      "expressionKey": "Label key",
+      "expressionOperator": "Operator",
+      "expressionValues": "Values",
+      "addExpression": "Add expression",
+      "removeExpression": "Remove expression",
+      "expressionError": "Enter a label key and select an operator. In and NotIn require at least one value. Exists and DoesNotExist take no values.",
+      "targetError": "Enter a target as namespace:name.",
+      "mapError": "Enter a key followed by a colon, then the value.",
+      "namespaceError": "Select at least one namespace or specify Pods by name.",
+      "hostScopeError": "Select at least one host or specify a selector.",
+      "previewIncomplete": "Complete the selector to preview the targets.",
+      "previewLoading": "Loading targets…",
+      "previewError": "Could not load the matching targets.",
+      "phaseSelectorsHelper": "Select the phases that target Pods must be in.",
+      "injectionMode": "Injection mode",
+      "injectionModeHelper": "Choose how faults are injected into the matched targets.",
+      "countOrPercentage": "Count or percentage",
+      "countOrPercentageHelper": "Enter a fixed count or percentage for the selected injection mode.",
+      "explicitTargetsPreviewHelper": "Showing explicit targets. Clear the target list in More Options to use the filters again.",
+      "targetPodsPreview": "Target Pod preview",
+      "targetPodsPreviewHelper": "Clear Pods you do not want to affect to narrow the target scope.",
+      "noPodsFound": "No Pods match the current scope.",
+      "targetPhysicalMachinesPreview": "Target physical machine preview",
+      "targetPhysicalMachinesPreviewHelper": "Clear physical machines you do not want to affect to narrow the target scope.",
+      "noPhysicalMachinesFound": "No physical machines match the current scope."
     },
     "target": {
-      "kind": "Kind",
-      "action": "Action",
+      "hostActionGroup": "Action group",
+      "hostAction": "Action",
+      "faultType": "Fault type",
+      "faultAction": "Fault action",
       "aws": {
         "title": "AWS Fault"
       },
@@ -79,7 +136,7 @@
         "title": "GCP Fault"
       },
       "io": {
-        "title": "IO Injection"
+        "title": "I/O Fault"
       },
       "jvm": {
         "title": "JVM Fault"
@@ -90,21 +147,21 @@
       "network": {
         "title": "Network Attack",
         "target": {
-          "title": "Target",
-          "podsPreview": "Target Pods Preview"
+          "scope": "Target scope",
+          "podsPreview": "Target Pod preview"
         }
       },
       "http": {
         "title": "HTTP Fault"
       },
       "physicalmachine": {
-        "title": "Physic Fault"
+        "title": "Physical Machine Fault"
       },
       "pod": {
         "title": "Pod Fault"
       },
       "process": {
-        "title": "Process interruption"
+        "title": "Process Interruption"
       },
       "stress": {
         "title": "Stress Test"
@@ -114,15 +171,29 @@
       }
     },
     "run": {
-      "continuous": "Run continuously"
+      "continuousWithoutDuration": "Run continuously (no duration)"
     },
-    "complete": "All steps are completed"
+    "configurationComplete": "Experiment configuration is complete"
+  },
+  "resourceOverview": {
+    "cron": "Cron",
+    "actionParameters": "Action parameters",
+    "faultConfiguration": "Fault configuration",
+    "singleRun": "Single-run configuration",
+    "networkTarget": "Network peer",
+    "selector": "Selector",
+    "resourceInformation": "Resource information"
   },
   "experiments": {
     "title": "Experiments",
     "single": "Experiment",
     "notFound": "No experiments found",
     "createdAt": "Created",
+    "totalCount": "{count} experiments",
+    "selectedCount": "{count} selected",
+    "type": "Type",
+    "typeFilter": "Filter by experiment type",
+    "allTypes": "All types",
     "deleteMulti": "Archive selected experiments",
     "deleteDesc": "You can still find this experiment in the archives",
     "pauseDesc": "You can restart the experiment in the same position",
@@ -131,6 +202,9 @@
   "newW": {
     "title": "New Workflow",
     "titleBasic": "Workflow info",
+    "namespaceLoading": "Loading namespaces…",
+    "namespaceLoadFailed": "Could not load namespaces.",
+    "noNamespaces": "No namespaces are available.",
     "node": {
       "choose": "Choose task type",
       "single": "Single",
@@ -192,6 +266,7 @@
   },
   "newS": {
     "title": "New Schedule",
+    "loadExistingSchedule": "Load existing schedule",
     "titleStep2": "Fill the schedule info",
     "basic": {
       "nameHelper": "The schedule name",
@@ -210,15 +285,40 @@
     "title": "Schedules",
     "single": "Schedule",
     "notFound": "No schedules found",
+    "totalCount": "{count} schedules",
+    "selectedCount": "{count} selected",
+    "type": "Type",
+    "typeFilter": "Filter by schedule type",
+    "allTypes": "All types",
     "deleteMulti": "Archive selected schedules",
     "deleteDesc": "You can still find this schedule in the archives"
   },
   "workflows": {
     "title": "Workflows",
+    "single": "Workflow",
     "notFound": "No workflows found",
+    "totalCount": "{count, plural, one {# workflow} other {# workflows}}",
+    "selectedCount": "{count} selected",
+    "createdAt": "Created at: {time}",
+    "endedAt": "Ended at: {time}",
+    "rerun": "Re-run",
+    "rerunTitle": "Re-run {name}",
+    "rerunDesc": "This will re-create a new workflow with the same configuration.",
     "deleteDesc": "You can still find this workflow in the archives."
   },
   "workflow": {
+    "fitView": "Fit View",
+    "exportError": {
+      "unsavedNode": "Save the settings for {names} before submitting the workflow.",
+      "missingEndpoint": "The link between {names} has a missing endpoint. Remove it and reconnect the nodes.",
+      "groupLink": "Remove the link between {names}. Connect groups at the top level. Inside a group, its child list defines execution.",
+      "branch": "The connections between {names} branch or merge. Use a Parallel group for concurrent steps, or connect the nodes in a single chain.",
+      "multipleStarts": "Found multiple starting nodes ({names}). Connect them in execution order or place them in a Serial or Parallel group.",
+      "cycle": "These nodes form a cycle ({names}). Remove a connection to give the workflow a start and an end.",
+      "conflictingGroup": "Groups named {names} have different children. Give each distinct group its own name.",
+      "unreachable": "Place these nodes on the board or inside a Serial or Parallel group before submitting ({names})."
+    },
+    "templates": "Templates",
     "entry": "Entry",
     "time": "Time",
     "status": "Status",
@@ -231,6 +331,26 @@
     "notFound": "No events found",
     "eventsPerPage": "Events per page",
     "absoluteTime": "Specific Time",
+    "filters": {
+      "label": "Filter events",
+      "allNamespaces": "All namespaces",
+      "allKinds": "All kinds",
+      "matchBy": "Match by",
+      "objectName": "Object name",
+      "objectUid": "Object UID",
+      "exactMatch": "Exact match",
+      "timeRange": "Time range",
+      "allTime": "All time",
+      "lastHour": "Last hour",
+      "lastDay": "Last 24 hours",
+      "lastWeek": "Last 7 days",
+      "custom": "Custom range",
+      "start": "Start (local time)",
+      "end": "End (local time)",
+      "clear": "Clear",
+      "invalidRange": "Start must be at or before end.",
+      "noMatches": "No events match the current filters."
+    },
     "event": {
       "uuid": "UUID",
       "namespace": "Namespace",
@@ -243,6 +363,9 @@
   "archives": {
     "title": "Archives",
     "single": "Archive",
+    "loadFailed": "Could not load archives",
+    "totalCount": "{count, plural, one {# archive} other {# archives}}",
+    "selectedCount": "{count} selected",
     "notFound": "No archives found",
     "deleteMulti": "Delete selected archives",
     "deleteDesc": "The Archive will be permanently deleted"
@@ -252,7 +375,22 @@
     "single": "Hosts",
     "notFound": "No hosts found"
   },
+  "auth": {
+    "title": "Auth",
+    "account": "Account",
+    "email": "Email address",
+    "emailUnavailable": "Email address unavailable",
+    "gcp": "Google",
+    "oidc": "OIDC",
+    "sessionLoadFailed": "Failed to check your Google session.",
+    "sessionExpired": "Your Google session has expired. Sign in again to continue.",
+    "signInMethod": "Sign-in method",
+    "logoutDescription": "You will need to sign in again after logging out.",
+    "showToken": "Show token",
+    "hideToken": "Hide token"
+  },
   "settings": {
+    "updateSuccess": "Settings updated successfully.",
     "title": "Settings",
     "debugMode": {
       "title": "Debug mode",
@@ -262,13 +400,25 @@
       "title": "Allow kube-system namespace",
       "choose": "The kube-system namespace is allowed to be selected in the scope when creating an experiment."
     },
-    "useNewPhysicalMachineCRD": {
-      "title": "Use new PhysicalMachine CRD",
-      "choose": "When creating PhysicalMachineChaos, retrieve the available PhysicalMachines instead of providing the address field."
+    "useLegacyHostAddresses": {
+      "title": "Use legacy host addresses",
+      "choose": "Enter host addresses manually when creating a PhysicalMachineChaos experiment."
+    },
+    "eventTimeFormat": {
+      "title": "Specific time",
+      "choose": "Show event timestamps as specific date and time values instead of relative times."
+    },
+    "tutorialCard": {
+      "title": "Show tutorial card",
+      "choose": "Open the tutorial from the Dashboard welcome card."
+    },
+    "general": {
+      "title": "General"
     },
     "theme": {
       "title": "Theme",
       "choose": "Choose a theme.",
+      "auto": "Auto",
       "light": "Light",
       "dark": "Dark"
     },
@@ -279,27 +429,31 @@
       "zh": "Chinese"
     },
     "addToken": {
-      "prompt": "Enter the token (RBAC Authorization) to continue",
-      "prompt2": "Don't know how to get the token?",
-      "prompt3": " Click here to generate",
-      "generator": "Token generator",
-      "generatorHelper": "👇 Generate different tokens by choosing different namespaces and roles.",
-      "generatorHelper2": "1. After choosing, save below content as rbac.yaml.",
-      "generatorHelper3": "2. Then run the following command:",
-      "generatorHelperGetTokenHeader": "3. Get the token",
-      "generatorHelperGetTokenCase1": "If you are using Kubernetes 1.24+, you need to create the token manually:",
-      "generatorHelperGetTokenCase2": "Else the token is generated automatically, you can view it with:",
+      "prompt": "Sign in to Chaos Mesh",
+      "googleSignIn": "Sign in with Google",
+      "oidcSignIn": "Sign in with OIDC",
+      "or": "Or use a Kubernetes token",
+      "signIn": "Sign in",
+      "getToken": "How do I get a token?",
+      "tokenName": "Token name",
+      "kubernetesToken": "Kubernetes token",
+      "invalidToken": "Please check the validity of the token",
+      "applyConfig": "Save as rbac.yaml and apply",
+      "createToken": "Create a token",
+      "legacyToken": "View the generated token",
+      "kubernetesVersion": "Kubernetes version",
+      "previewLoading": "Loading YAML…",
+      "previewError": "Could not load the RBAC configuration.",
+      "previewEmpty": "No RBAC configuration was returned.",
+      "copyItem": "Copy {item}",
+      "viewer": "Viewer",
+      "manager": "Manager",
       "clustered": "Cluster scoped",
       "role": "Role",
-      "roleHelper": "Choose role",
-      "nameHelper": "Please fill the token name",
       "nameValidation": "The token name is required",
       "token": "Token",
-      "tokenHelper": "Please fill the secret token",
       "tokenValidation": "The token is required",
-      "duplicateDesc": "Token name can't be duplicate",
-      "or": "Or use the following authentication methods",
-      "gcp": "Currently signed in with Google"
+      "duplicateDesc": "Token name can't be duplicate"
     }
   },
   "swagger": {
@@ -318,6 +472,7 @@
     }
   },
   "common": {
+    "retry": "Retry",
     "add": "Add",
     "moreOptions": "More Options",
     "batchOperation": "Batch operation",
@@ -329,6 +484,7 @@
     "confirm": "Confirm",
     "copied": "Copied!",
     "copy": "Copy",
+    "copyFailed": "Could not copy to the clipboard.",
     "definition": "Definition",
     "delete": "Delete",
     "deleteDesc": "This operation is irreversible.",
@@ -360,6 +516,7 @@
     "tutorial": "Tutorial",
     "update": "Update",
     "upload": "Upload",
+    "yamlSyntaxError": "YAML syntax error on line {line}. {message}",
     "use": "Use",
     "using": "Using",
     "uuid": "UUID",
@@ -369,6 +526,7 @@
     "created": "Created at"
   },
   "status": {
+    "archived": "Archived",
     "injecting": "Injecting",
     "running": "Running",
     "finished": "Completed",
@@ -395,11 +553,17 @@
     "labels": "Labels",
     "annotations": "Annotations",
     "namespaceSelectors": "Namespace Selectors",
+    "fieldSelectors": "Field Selectors",
+    "expressionSelectors": "Expression Selectors",
     "labelSelectors": "Label Selectors",
     "annotationSelectors": "Annotation Selectors",
+    "nodes": "Nodes",
+    "pods": "Pods",
+    "nodeSelectors": "Node Selectors",
     "podPhaseSelectors": "Phase Selectors"
   },
   "physic": {
+    "physicalMachines": "Physical Machines",
     "address": "Address",
     "addressHelper": "Type and end with Enter to add one or more chaosd addresses."
   }

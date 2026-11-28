@@ -42,7 +42,6 @@ var handlerModule = fx.Options(
 		template.Bootstrap,
 	),
 	fx.Invoke(
-		// gcp and oidc each register an auth middleware; keep gcp first to preserve ordering
 		gcp.Register,
 		oidc.Register,
 		common.Register,

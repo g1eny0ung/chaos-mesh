@@ -15,28 +15,16 @@
  *
  */
 import type { EventPage, EventPageParams, EventSort } from '@/api/events'
-import Paper from '@/mui-extends/Paper'
-import type { CoreEvent as Event } from '@/openapi/index.schemas'
+import ArrowDownwardIcon from '@mui/icons-material/ArrowDownward'
 import FirstPageIcon from '@mui/icons-material/FirstPage'
 import KeyboardArrowLeftIcon from '@mui/icons-material/KeyboardArrowLeft'
 import KeyboardArrowRightIcon from '@mui/icons-material/KeyboardArrowRight'
 import LastPageIcon from '@mui/icons-material/LastPage'
-import {
-  Box,
-  IconButton,
-  Table,
-  TableBody,
-  TableCell,
-  TableContainer,
-  TableFooter,
-  TableHead,
-  TablePagination,
-  TableRow,
-  TableSortLabel,
-} from '@mui/material'
-import _ from 'lodash'
+import { Box, Button, FormControl, FormLabel, IconButton, Option, Select, Typography } from '@mui/joy'
 import { useIntl } from 'react-intl'
 
+import DataTable from '@/components/DataTable'
+import PanelCard from '@/components/PanelCard'
 import i18n from '@/components/T'
 
 import { format } from '@/lib/luxon'
@@ -49,105 +37,6 @@ const headCells: { id: EventSort; label: string }[] = [
   { id: 'created_at', label: 'started' },
   { id: 'message', label: 'message' },
 ]
-
-interface EventsTableHeadProps {
-  order: EventPageParams['order']
-  orderBy: EventSort
-  pending: boolean
-  onSort: (k: EventSort) => void
-}
-
-const Head: ReactFCWithChildren<EventsTableHeadProps> = ({ order, orderBy, pending, onSort }) => {
-  return (
-    <TableHead>
-      <TableRow>
-        {headCells.map((cell) => (
-          <TableCell
-            key={cell.id}
-            sortDirection={orderBy === cell.id ? order : false}
-            onClick={() => {
-              if (!pending) onSort(cell.id)
-            }}
-          >
-            <TableSortLabel
-              active={orderBy === cell.id}
-              direction={orderBy === cell.id ? order : 'desc'}
-              disabled={pending}
-              onClick={(event) => {
-                event.stopPropagation()
-                if (!pending) onSort(cell.id)
-              }}
-            >
-              {cell.label && i18n(`events.event.${cell.label}`)}
-            </TableSortLabel>
-          </TableCell>
-        ))}
-      </TableRow>
-    </TableHead>
-  )
-}
-
-interface EventsTableRowProps {
-  event: Event
-}
-
-const Row: ReactFCWithChildren<EventsTableRowProps> = ({ event: e }) => (
-  <TableRow hover>
-    <TableCell>{_.truncate(e.object_id!)}</TableCell>
-    <TableCell>{e.namespace}</TableCell>
-    <TableCell>{e.name}</TableCell>
-    <TableCell>{e.kind}</TableCell>
-    <TableCell>{format(e.created_at!)}</TableCell>
-    <TableCell>{e.message}</TableCell>
-  </TableRow>
-)
-
-interface TablePaginationActionsProps {
-  count: number
-  disabled?: boolean
-  page: number
-  rowsPerPage: number
-  onPageChange: (e: React.MouseEvent<HTMLButtonElement>, newPage: number) => void
-}
-
-const TablePaginationActions: ReactFCWithChildren<TablePaginationActionsProps> = ({
-  count,
-  disabled,
-  page,
-  rowsPerPage,
-  onPageChange,
-}) => {
-  const handleFirstPageButtonClick = (event: React.MouseEvent<HTMLButtonElement>) => onPageChange(event, 0)
-  const handleBackButtonClick = (event: React.MouseEvent<HTMLButtonElement>) => onPageChange(event, page - 1)
-  const handleNextButtonClick = (event: React.MouseEvent<HTMLButtonElement>) => onPageChange(event, page + 1)
-  const handleLastPageButtonClick = (event: React.MouseEvent<HTMLButtonElement>) =>
-    onPageChange(event, Math.max(0, Math.ceil(count / rowsPerPage) - 1))
-
-  return (
-    <Box display="flex" ml={3}>
-      <IconButton onClick={handleFirstPageButtonClick} disabled={disabled || page === 0} aria-label="first page">
-        <FirstPageIcon />
-      </IconButton>
-      <IconButton onClick={handleBackButtonClick} disabled={disabled || page === 0} aria-label="previous page">
-        <KeyboardArrowLeftIcon />
-      </IconButton>
-      <IconButton
-        onClick={handleNextButtonClick}
-        disabled={disabled || page >= Math.ceil(count / rowsPerPage) - 1}
-        aria-label="next page"
-      >
-        <KeyboardArrowRightIcon />
-      </IconButton>
-      <IconButton
-        onClick={handleLastPageButtonClick}
-        disabled={disabled || page >= Math.ceil(count / rowsPerPage) - 1}
-        aria-label="last page"
-      >
-        <LastPageIcon />
-      </IconButton>
-    </Box>
-  )
-}
 
 interface EventsTableProps {
   data: EventPage
@@ -169,50 +58,135 @@ const EventsTable: ReactFCWithChildren<EventsTableProps> = ({
   onSort,
 }) => {
   const intl = useIntl()
-  const page = data.page - 1
-  const emptyPage = data.events.length === 0
-  // Keep back navigation when concurrent deletions leave the requested page beyond the last page.
-  const paginationCount = page > 0 && data.page > data.total_pages ? -1 : data.total
+  const { events, page, limit, total, total_pages } = data
+  const lastPage = Math.ceil(total / limit)
+  const backDisabled = pending || page <= 1
+  const beyondLastPage = page > 1 && page > total_pages
+  const forwardDisabled = pending || page >= lastPage || beyondLastPage
+  const offset = (page - 1) * limit
+  const firstRow = events.length ? offset + 1 : 0
+  const lastRow = events.length ? offset + events.length : 0
+  const title = i18n('events.title', intl)
 
   return (
-    <TableContainer component={Paper} sx={{ p: 0 }} aria-busy={pending}>
-      <Table stickyHeader>
-        <Head order={order} orderBy={orderBy} pending={pending} onSort={onSort} />
+    <PanelCard aria-busy={pending} sx={{ p: 0, gap: 0, overflow: 'hidden' }}>
+      <DataTable
+        label={title}
+        scrollSx={{ maxHeight: 'max(16rem, calc(100dvh - 230px))' }}
+        stickyHeader
+        hoverRow
+        sx={{
+          '--TableCell-paddingX': '0.875rem',
+          '& thead th:not([aria-sort]) button:not(:hover, :focus-visible) svg': { opacity: 0 },
+          '& thead th[aria-sort="ascending"] svg': { transform: 'rotate(180deg)' },
+          '& tbody td': { paddingBlock: '0.75rem' },
+        }}
+      >
+        <thead>
+          <tr>
+            {headCells.map(({ id, label }) => {
+              const active = orderBy === id
 
-        <TableBody>
-          {data.events.map((event) => (
-            <Row key={event.id} event={event} />
+              return (
+                <th
+                  key={id}
+                  scope="col"
+                  aria-sort={active ? (order === 'asc' ? 'ascending' : 'descending') : undefined}
+                >
+                  <Button
+                    size="sm"
+                    color="neutral"
+                    variant="plain"
+                    disabled={pending}
+                    onClick={() => onSort(id)}
+                    type="button"
+                    sx={{ px: 0.5, '&:focus-visible': { outlineOffset: -2 } }}
+                    endDecorator={<ArrowDownwardIcon aria-hidden sx={{ fontSize: 16 }} />}
+                  >
+                    {i18n(`events.event.${label}`, intl)}
+                  </Button>
+                </th>
+              )
+            })}
+          </tr>
+        </thead>
+        <tbody>
+          {events.map((event) => (
+            <tr key={event.id}>
+              <td>{event.object_id}</td>
+              <td>{event.namespace}</td>
+              <td>{event.name}</td>
+              <td>{event.kind}</td>
+              <td>{format(event.created_at!)}</td>
+              <td>
+                <Box sx={{ minWidth: '16rem', maxWidth: '36rem', whiteSpace: 'normal', overflowWrap: 'anywhere' }}>
+                  {event.message}
+                </Box>
+              </td>
+            </tr>
           ))}
-          {emptyPage && (
-            <TableRow>
-              <TableCell colSpan={headCells.length} align="center">
-                {i18n('events.notFound')}
-              </TableCell>
-            </TableRow>
+          {events.length === 0 && (
+            <tr>
+              <td colSpan={headCells.length} style={{ textAlign: 'center' }}>
+                {i18n('events.notFound', intl)}
+              </td>
+            </tr>
           )}
-        </TableBody>
+        </tbody>
+      </DataTable>
 
-        <TableFooter>
-          <TableRow>
-            <TablePagination
-              style={{ borderBottom: 'none' }}
-              count={paginationCount}
-              page={page}
-              rowsPerPageOptions={[12, 25, 50]}
-              rowsPerPage={data.limit}
-              disabled={pending}
-              onPageChange={(_, newPage) => onPageChange(newPage + 1)}
-              onRowsPerPageChange={(event) => onRowsPerPageChange(Number(event.target.value))}
-              ActionsComponent={TablePaginationActions}
-              labelDisplayedRows={() =>
-                `${emptyPage ? 0 : page * data.limit + 1} - ${emptyPage ? 0 : page * data.limit + data.events.length} of ${data.total}`
-              }
-              labelRowsPerPage={i18n('events.eventsPerPage', intl)}
-            />
-          </TableRow>
-        </TableFooter>
-      </Table>
-    </TableContainer>
+      <Box
+        sx={{
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'flex-end',
+          flexWrap: 'wrap',
+          columnGap: 2,
+          rowGap: 1,
+          px: 2,
+          py: 1,
+          borderTop: '1px solid',
+          borderColor: 'divider',
+        }}
+      >
+        <FormControl size="sm" orientation="horizontal" disabled={pending}>
+          <FormLabel>{i18n('events.eventsPerPage', intl)}</FormLabel>
+          <Select
+            value={limit}
+            onChange={(_, value) => {
+              if (value !== null) onRowsPerPageChange(value)
+            }}
+          >
+            {[12, 25, 50].map((size) => (
+              <Option key={size} value={size}>
+                {size}
+              </Option>
+            ))}
+          </Select>
+        </FormControl>
+        <Typography level="body-sm">{`${firstRow} - ${lastRow} of ${total}`}</Typography>
+        <Box sx={{ display: 'flex' }}>
+          {[
+            { label: 'first page', page: 1, disabled: backDisabled, Icon: FirstPageIcon },
+            { label: 'previous page', page: page - 1, disabled: backDisabled, Icon: KeyboardArrowLeftIcon },
+            { label: 'next page', page: page + 1, disabled: forwardDisabled, Icon: KeyboardArrowRightIcon },
+            { label: 'last page', page: lastPage, disabled: forwardDisabled, Icon: LastPageIcon },
+          ].map(({ label, page, disabled, Icon }) => (
+            <IconButton
+              key={label}
+              size="sm"
+              variant="plain"
+              color="neutral"
+              aria-label={label}
+              disabled={disabled}
+              onClick={() => onPageChange(page)}
+            >
+              <Icon sx={{ fontSize: 16 }} />
+            </IconButton>
+          ))}
+        </Box>
+      </Box>
+    </PanelCard>
   )
 }
 

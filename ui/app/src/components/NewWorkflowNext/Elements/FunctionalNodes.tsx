@@ -14,15 +14,14 @@
  * limitations under the License.
  *
  */
-import Space from '@/mui-extends/Space'
-
 import { SpecialTemplateType } from '../utils/convert'
 import DraggableBareNode from './DraggableBareNode'
+import NodeGrid from './NodeGrid'
 import { ElementTypes, ElementsProps } from './types'
 
 export default function FunctionalNodes({ onElementClick }: ElementsProps) {
   return (
-    <Space>
+    <NodeGrid>
       <DraggableBareNode
         elementType={SpecialTemplateType.Serial}
         kind={SpecialTemplateType.Serial}
@@ -40,6 +39,13 @@ export default function FunctionalNodes({ onElementClick }: ElementsProps) {
       <DraggableBareNode elementType={ElementTypes.Suspend} kind="Suspend" onNodeClick={onElementClick}>
         Suspend
       </DraggableBareNode>
-    </Space>
+      <DraggableBareNode
+        elementType={SpecialTemplateType.StatusCheck}
+        kind={SpecialTemplateType.StatusCheck}
+        onNodeClick={onElementClick}
+      >
+        Status Check
+      </DraggableBareNode>
+    </NodeGrid>
   )
 }

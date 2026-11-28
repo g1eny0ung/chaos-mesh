@@ -16,14 +16,15 @@
  */
 import { useComponentActions } from '@/zustand/component'
 import FileOpenIcon from '@mui/icons-material/FileOpen'
-import LoadingButton, { LoadingButtonProps } from '@mui/lab/LoadingButton'
+import Button from '@mui/joy/Button'
+import type { ButtonProps as JoyButtonProps } from '@mui/joy/Button'
 import { useState } from 'react'
 
 import { T } from '@/components/T'
 
 interface YAMLProps {
   callback: (y: any) => void
-  ButtonProps?: LoadingButtonProps<'label'>
+  ButtonProps?: JoyButtonProps<'label'>
 }
 
 const YAML: ReactFCWithChildren<YAMLProps> = ({ children, callback, ButtonProps }) => {
@@ -32,9 +33,12 @@ const YAML: ReactFCWithChildren<YAMLProps> = ({ children, callback, ButtonProps 
   const { setAlert } = useComponentActions()
 
   const handleUploadYAML = (e: React.ChangeEvent<HTMLInputElement>) => {
-    setLoading(true)
+    const input = e.currentTarget
+    const f = input.files?.[0]
+    if (!f) return
 
-    const f = e.target.files![0]
+    input.value = ''
+    setLoading(true)
 
     const reader = new FileReader()
     reader.onload = function () {
@@ -53,17 +57,17 @@ const YAML: ReactFCWithChildren<YAMLProps> = ({ children, callback, ButtonProps 
   }
 
   return (
-    <LoadingButton
+    <Button
       {...ButtonProps}
       component="label"
       loading={loading}
       variant="outlined"
-      size="small"
-      startIcon={<FileOpenIcon />}
+      size="sm"
+      startDecorator={<FileOpenIcon />}
     >
       {children || <T id="common.upload" />}
       <input type="file" hidden onChange={handleUploadYAML} />
-    </LoadingButton>
+    </Button>
   )
 }
 

@@ -15,94 +15,99 @@
  *
  */
 import { useEventList } from '@/api/events'
-import Loading from '@/mui-extends/Loading'
-import Paper from '@/mui-extends/Paper'
-import PaperTop from '@/mui-extends/PaperTop'
-import Space from '@/mui-extends/Space'
 import { useGetArchivesSchedulesUid, useGetArchivesUid, useGetArchivesWorkflowsUid } from '@/openapi'
-import { Box, Grid, Grow } from '@mui/material'
-import yaml from 'js-yaml'
-import { lazy } from 'react'
-import { useParams } from 'react-router'
+import ArrowBackIcon from '@mui/icons-material/ArrowBack'
+import DownloadOutlinedIcon from '@mui/icons-material/DownloadOutlined'
+import { Box, Button, Link, Stack, Typography } from '@mui/joy'
+import fileDownload from 'js-file-download'
+import { dump } from 'js-yaml'
+import { useIntl } from 'react-intl'
+import { Link as RouterLink, useParams, useSearchParams } from 'react-router'
 
-import EventsTimeline from '@/components/EventsTimeline'
-import ObjectConfiguration from '@/components/ObjectConfiguration'
+import HeadTitle from '@/components/HeadTitle'
+import LoadingOverlay from '@/components/LoadingOverlay'
+import NotFound from '@/components/NotFound'
+import ResourceOverview from '@/components/ObjectConfiguration/ResourceOverview'
+import ResourceDetailContent from '@/components/ResourceDetailContent'
+import ResourceDetailHeader from '@/components/ResourceDetailContent/Header'
 import i18n from '@/components/T'
 
-import { useQuery } from '@/lib/hooks'
+import { getArchiveKind } from './kind'
 
-const YAMLEditor = lazy(() => import('@/components/YAMLEditor'))
-
-const Single = () => {
+export default function Single() {
   const { uuid } = useParams()
-  const query = useQuery()
-  const kind = query.get('kind') || 'experiment'
-  const useGetArchives =
-    kind === 'workflow'
-      ? useGetArchivesWorkflowsUid
-      : kind === 'schedule'
-        ? useGetArchivesSchedulesUid
-        : useGetArchivesUid
+  const intl = useIntl()
+  const [params] = useSearchParams()
+  const kind = getArchiveKind(params.get('kind'))
 
-  const { data: archive, isLoading: loadingArchives } = useGetArchives(uuid!)
+  const experiment = useGetArchivesUid(uuid!, { query: { enabled: kind === 'experiment' } })
+  const schedule = useGetArchivesSchedulesUid(uuid!, { query: { enabled: kind === 'schedule' } })
+  const workflow = useGetArchivesWorkflowsUid(uuid!, { query: { enabled: kind === 'workflow' } })
+  const { data: archive, isLoading: loadingArchive } = { experiment, schedule, workflow }[kind]
   const { data: events, isLoading: loadingEvents } = useEventList(
-    {
-      object_id: uuid,
-      limit: 999,
-    },
-    kind !== 'workflow',
+    { object_id: uuid, limit: 999, namespace: archive?.namespace },
+    { enabled: Boolean(archive) },
   )
-  const loading = kind === 'workflow' ? loadingArchives : loadingArchives && loadingEvents
-
-  const YAML = () => (
-    <Paper sx={{ height: kind === 'workflow' ? (theme) => `calc(100vh - 56px - ${theme.spacing(18)})` : 600, p: 0 }}>
-      {archive && (
-        <Space display="flex" flexDirection="column" height="100%">
-          <PaperTop title={i18n('common.definition')} boxProps={{ p: 4.5, pb: 0 }} />
-          <Box flex={1}>
-            <YAMLEditor
-              name={archive.name}
-              data={yaml.dump(archive.kube_object)}
-              download
-              aceProps={{ readOnly: true }}
-            />
-          </Box>
-        </Space>
-      )}
-    </Paper>
+  const title = i18n('archives.single', intl)
+  const backLink = (
+    <Link
+      component={RouterLink}
+      to={`/archives?kind=${kind}`}
+      level="body-sm"
+      color="neutral"
+      startDecorator={<ArrowBackIcon sx={{ fontSize: 16 }} />}
+    >
+      {i18n('archives.title', intl)}
+    </Link>
   )
 
   return (
     <>
-      <Grow in={!loading} style={{ transformOrigin: '0 0 0' }}>
-        <div>
-          {archive && <title>{`Archive ${archive.name}`}</title>}
-          {kind !== 'workflow' ? (
-            <Space spacing={6}>
-              {archive && (
-                <Paper>
-                  <ObjectConfiguration config={archive} inSchedule={kind === 'schedule'} inArchive={true} />
-                </Paper>
-              )}
+      <HeadTitle title={archive?.name ? `${title} ${archive.name}` : title} />
+      <Stack spacing={2}>
+        {archive ? (
+          <ResourceDetailHeader
+            kind={kind === 'experiment' ? (archive.kind ?? '') : kind === 'schedule' ? 'Schedule' : 'Workflow'}
+            title={archive.name ?? title}
+            status="archived"
+          >
+            {backLink}
+            {archive.kube_object && (
+              <Button
+                size="sm"
+                variant="soft"
+                color="neutral"
+                startDecorator={<DownloadOutlinedIcon sx={{ fontSize: 16 }} />}
+                onClick={() => fileDownload(dump(archive.kube_object), `${archive.name}.yaml`)}
+              >
+                {i18n('common.download', intl)}
+              </Button>
+            )}
+          </ResourceDetailHeader>
+        ) : (
+          <Box component="header">{backLink}</Box>
+        )}
 
-              <Grid container>
-                <Grid item xs={12} lg={6} sx={{ pr: 3 }}>
-                  <EventsTimeline events={events} paperProps={{ sx: { height: 600 } }} />
-                </Grid>
-                <Grid item xs={12} lg={6} sx={{ pl: 3 }}>
-                  <YAML />
-                </Grid>
-              </Grid>
-            </Space>
-          ) : (
-            <YAML />
-          )}
-        </div>
-      </Grow>
-
-      {loading && <Loading />}
+        {loadingArchive || loadingEvents ? (
+          <Box sx={{ position: 'relative', minHeight: 360 }}>
+            <LoadingOverlay contained />
+          </Box>
+        ) : archive ? (
+          <ResourceDetailContent
+            key={uuid}
+            information={<ResourceOverview type={kind} resource={archive} />}
+            events={events}
+            definition={archive.kube_object}
+            archived
+          />
+        ) : (
+          <NotFound sx={{ minHeight: 360, textAlign: 'center' }}>
+            <Typography level="body-sm" color="neutral">
+              {i18n('archives.notFound', intl)}
+            </Typography>
+          </NotFound>
+        )}
+      </Stack>
     </>
   )
 }
-
-export default Single

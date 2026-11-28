@@ -14,55 +14,78 @@
  * limitations under the License.
  *
  */
-import { type EventPageParams, useEventPage } from '@/api/events'
-import Loading from '@/mui-extends/Loading'
-import { useAuthStore } from '@/zustand/auth'
-import { Alert, Button, Grow, Typography } from '@mui/material'
+import { type EventPageFilters, type EventPageParams, useEventPage } from '@/api/events'
+import { useNamespace } from '@/api/namespace'
+import ErrorOutlineIcon from '@mui/icons-material/ErrorOutlineOutlined'
+import { Alert, Box, Button, Stack, Typography } from '@mui/joy'
 import { useState } from 'react'
 
 import EventsTable from '@/components/EventsTable'
+import LoadingOverlay from '@/components/LoadingOverlay'
 import NotFound from '@/components/NotFound'
+import PanelCard from '@/components/PanelCard'
 import i18n from '@/components/T'
 
-function EventsForNamespace() {
+import EventFilters from './EventFilters'
+
+function EventsForNamespace({ fixedNamespace }: { fixedNamespace?: string }) {
   const [params, setParams] = useState<EventPageParams>({
     page: 1,
     limit: 12,
     sort: 'created_at',
     order: 'desc',
   })
-  const { data, isPending, isFetching, isError, refetch } = useEventPage(params)
+  const { data, isPending, isFetching, isError, refetch } = useEventPage({
+    ...params,
+    namespace: fixedNamespace ? [fixedNamespace] : params.namespace,
+  })
 
-  if (isPending) {
-    return <Loading />
-  }
+  const hasFilters = Boolean(
+    params.namespace || params.kind || params.name || params.object_id || params.start || params.end,
+  )
 
-  if (isError) {
-    return (
-      <Alert
-        severity="error"
-        action={
-          <Button color="inherit" disabled={isFetching} onClick={() => void refetch()}>
-            {i18n('events.retry')}
-          </Button>
-        }
-      >
-        {i18n('events.loadFailed')}
-      </Alert>
-    )
-  }
-
-  if (data.total === 0 && params.page === 1) {
-    return (
-      <NotFound illustrated textAlign="center">
-        <Typography>{i18n('events.notFound')}</Typography>
-      </NotFound>
-    )
+  const updateFilters = (filters: EventPageFilters) => {
+    setParams(({ limit, sort, order }) => ({ ...filters, page: 1, limit, sort, order }))
   }
 
   return (
-    <Grow in style={{ transformOrigin: '0 0 0' }}>
-      <div>
+    <Stack
+      spacing={2}
+      sx={{
+        transformOrigin: '0 0',
+        '@media (prefers-reduced-motion: no-preference)': { animation: 'events-content-in 300ms ease-out' },
+        '@keyframes events-content-in': {
+          from: { opacity: 0, transform: 'scale(0.9)' },
+          to: { opacity: 1, transform: 'scale(1)' },
+        },
+      }}
+    >
+      <EventFilters fixedNamespace={fixedNamespace} onFiltersChange={updateFilters} />
+      {isPending ? (
+        <Box sx={{ position: 'relative', minHeight: '12rem' }}>
+          <LoadingOverlay contained />
+        </Box>
+      ) : isError ? (
+        <Alert
+          role="alert"
+          color="danger"
+          variant="soft"
+          startDecorator={<ErrorOutlineIcon sx={{ fontSize: 20 }} />}
+          endDecorator={
+            <Button size="sm" color="neutral" variant="soft" disabled={isFetching} onClick={() => void refetch()}>
+              {i18n('events.retry')}
+            </Button>
+          }
+        >
+          {i18n('events.loadFailed')}
+        </Alert>
+      ) : data.total === 0 && params.page === 1 ? (
+        <PanelCard>
+          <NotFound illustrated>
+            <Typography>{i18n(hasFilters ? 'events.filters.noMatches' : 'events.notFound')}</Typography>
+          </NotFound>
+        </PanelCard>
+      ) : (
         <EventsTable
           data={data}
           order={params.order}
@@ -79,13 +102,13 @@ function EventsForNamespace() {
             }))
           }
         />
-      </div>
-    </Grow>
+      )}
+    </Stack>
   )
 }
 
 export default function Events() {
-  const namespace = useAuthStore((state) => state.namespace)
+  const fixedNamespace = useNamespace()
 
-  return <EventsForNamespace key={namespace} />
+  return <EventsForNamespace key={fixedNamespace} fixedNamespace={fixedNamespace} />
 }

@@ -14,92 +14,99 @@
  * limitations under the License.
  *
  */
+import { useNamespace } from '@/api/namespace'
 import { useGetExperimentsState } from '@/openapi'
-import type { StatusAllChaosStatus } from '@/openapi/index.schemas'
-import { Box, BoxProps } from '@mui/material'
-import { useTheme } from '@mui/material/styles'
-import { PropertyAccessor } from '@nivo/core'
-import { ComputedDatum, PieTooltipProps, ResponsivePie } from '@nivo/pie'
-import { type IntlShape, useIntl } from 'react-intl'
+import { StatusChaosStatus } from '@/openapi/index.schemas'
+import { Alert, Box, Button, Stack, Typography } from '@mui/joy'
+import { useIntl } from 'react-intl'
 
-import NotFound from '@/components/NotFound'
+import LoadingOverlay from '@/components/LoadingOverlay'
 import i18n from '@/components/T'
 
-interface SingleData {
-  id: keyof StatusAllChaosStatus
-  label: string
-  value: number
-}
+const statuses = [
+  { id: StatusChaosStatus.Running, color: 'primary.500' },
+  { id: StatusChaosStatus.Injecting, color: 'neutral.400' },
+  { id: StatusChaosStatus.Paused, color: 'warning.500' },
+  { id: StatusChaosStatus.Finished, color: 'success.500' },
+  { id: StatusChaosStatus.Deleting, color: 'neutral.600' },
+]
 
-function useGetState(intl: IntlShape) {
-  const { data } = useGetExperimentsState()
-
-  return {
-    data: (Object.entries(data ?? {}) as [keyof StatusAllChaosStatus, number][]).map(([k, v]) => ({
-      id: k,
-      label: i18n(`status.${k}`, intl),
-      value: v === 0 ? 0.01 : v,
-    })),
-  }
-}
-
-const TotalStatus: ReactFCWithChildren<BoxProps> = (props) => {
+export default function TotalStatus({ height }: { height: number }) {
   const intl = useIntl()
-  const theme = useTheme()
+  const namespace = useNamespace()
+  const { data, isPending, isFetching, refetch } = useGetExperimentsState({ namespace })
+  const counts = statuses.map((status) => ({ ...status, count: data?.[status.id] ?? 0 }))
+  const visibleSegments = counts.filter(({ count }) => count > 0)
+  const minHeight = { xs: 248, md: height }
 
-  const arcLinkLabel: PropertyAccessor<ComputedDatum<SingleData>, string> = (d) =>
-    d.value + ' ' + i18n(`status.${d.id}`, intl)
-
-  const tooltip = ({ datum }: PieTooltipProps<SingleData>) => (
-    <Box
-      display="flex"
-      alignItems="center"
-      p={1.5}
-      style={{ background: theme.palette.background.default, fontSize: theme.typography.caption.fontSize }}
-    >
-      <Box mr={1.5} style={{ width: 12, height: 12, background: datum.color }} />
-      {(datum.value < 1 ? 0 : datum.value) + ' ' + i18n(`status.${datum.id}`, intl)}
-    </Box>
-  )
-
-  const { data } = useGetState(intl)
+  if (!data || visibleSegments.length === 0) {
+    return (
+      <Box sx={{ minHeight, position: 'relative', display: 'grid', alignItems: 'center' }}>
+        {isPending ? (
+          <LoadingOverlay contained />
+        ) : !data ? (
+          <Alert
+            color="danger"
+            variant="soft"
+            endDecorator={
+              <Button size="sm" color="danger" variant="soft" disabled={isFetching} onClick={() => void refetch()}>
+                {i18n('common.retry', intl)}
+              </Button>
+            }
+          >
+            {i18n('dashboard.totalStatusLoadFailed', intl)}
+          </Alert>
+        ) : (
+          <Typography color="neutral" sx={{ textAlign: 'center' }}>
+            {i18n('experiments.notFound', intl)}
+          </Typography>
+        )}
+      </Box>
+    )
+  }
 
   return (
-    <Box {...props}>
-      {data.some((d) => d.value >= 1) ? (
-        <ResponsivePie
-          data={data}
-          margin={{ top: 15, bottom: 60 }}
-          innerRadius={0.75}
-          padAngle={0.25}
-          cornerRadius={4}
-          enableArcLabels={false}
-          arcLinkLabel={arcLinkLabel}
-          arcLinkLabelsSkipAngle={4}
-          arcLinkLabelsDiagonalLength={8}
-          arcLinkLabelsStraightLength={12}
-          arcLinkLabelsColor={{
-            from: 'color',
-          }}
-          arcLinkLabelsTextColor={theme.palette.text.primary}
-          tooltip={tooltip}
-          activeInnerRadiusOffset={2}
-          activeOuterRadiusOffset={2}
-          legends={[
-            {
-              anchor: 'bottom',
-              direction: 'row',
-              itemWidth: 75,
-              itemHeight: 30,
-              translateY: 60,
-            },
-          ]}
-        />
-      ) : (
-        <NotFound>{i18n('experiments.notFound')}</NotFound>
-      )}
-    </Box>
+    <Stack spacing={2} sx={{ minHeight, pt: 1 }}>
+      <Box aria-hidden="true" sx={{ display: 'flex', gap: '2px', height: 14, borderRadius: 'sm', overflow: 'hidden' }}>
+        {visibleSegments.map(({ id, count, color }) => (
+          <Box key={id} sx={{ flex: `${count} 1 0px`, bgcolor: color }} />
+        ))}
+      </Box>
+      <Box component="dl" sx={{ m: 0, '& > div + div': { borderTop: '1px solid', borderColor: 'divider' } }}>
+        {counts.map(({ id, count, color }) => (
+          <Box
+            key={id}
+            sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 2, py: 1.25 }}
+          >
+            <Typography
+              component="dt"
+              level="body-sm"
+              startDecorator={
+                <Box
+                  component="span"
+                  aria-hidden="true"
+                  sx={{
+                    width: 8,
+                    height: 8,
+                    flexShrink: 0,
+                    borderRadius: '50%',
+                    bgcolor: count > 0 ? color : 'neutral.softActiveBg',
+                  }}
+                />
+              }
+            >
+              {i18n(`status.${id}`, intl)}
+            </Typography>
+            <Typography
+              component="dd"
+              level="title-sm"
+              sx={{ m: 0, color: count > 0 ? 'text.primary' : 'text.tertiary', fontVariantNumeric: 'tabular-nums' }}
+            >
+              {intl.formatNumber(count)}
+            </Typography>
+          </Box>
+        ))}
+      </Box>
+    </Stack>
   )
 }
-
-export default TotalStatus

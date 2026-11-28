@@ -16,44 +16,97 @@
 package gcp
 
 import (
-	"time"
+	"context"
+	"encoding/json"
+	"errors"
+	"io"
+	"net/http"
 
 	"github.com/gin-gonic/gin"
 	"golang.org/x/oauth2"
-
-	"github.com/chaos-mesh/chaos-mesh/pkg/dashboard/apiserver/utils"
 )
 
-func (s *Service) Middleware(c *gin.Context) {
-	ctx := c.Request.Context()
+const googleUserInfoURL = "https://www.googleapis.com/oauth2/v2/userinfo"
 
-	s.logger.Info("handling gcp middleware")
-	if c.Request.Header.Get("X-Authorization-Method") != "gcp" {
+func (s *Service) Middleware(c *gin.Context) {
+	if c.GetHeader("X-Authorization-Method") != "gcp" {
 		c.Next()
 		return
 	}
 
-	expiry, err := time.Parse(time.RFC3339, c.Request.Header.Get("X-Authorization-Expiry"))
+	c.Header("Cache-Control", "no-store")
+	if token := s.requireToken(c); token != nil {
+		token.SetAuthHeader(c.Request)
+		c.Next()
+	}
+}
+
+func (s *Service) requireToken(c *gin.Context) *oauth2.Token {
+	sessionID, _ := c.Cookie(s.sessionCookie)
+	token, err := s.activeToken(c.Request.Context(), sessionID)
+	if errors.Is(err, errNoSession) {
+		c.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{
+			"type":    "error.api.gcp_session_expired",
+			"message": http.StatusText(http.StatusUnauthorized),
+		})
+		return nil
+	}
 	if err != nil {
-		utils.SetAPIError(c, utils.ErrInternalServer.WrapWithNoMessage(err))
+		authError(c, http.StatusServiceUnavailable)
+		return nil
+	}
+	return token
+}
+
+func (s *Service) sessionStatus(c *gin.Context) {
+	if c.GetHeader("X-Authorization-Method") != "gcp" {
+		authError(c, http.StatusForbidden)
 		return
 	}
-	oauth := s.getOauthConfig(c)
-	token, err := oauth.TokenSource(ctx, &oauth2.Token{
-		AccessToken:  c.Request.Header.Get("X-Authorization-AccessToken"),
-		RefreshToken: c.Request.Header.Get("X-Authorization-RefreshToken"),
-		Expiry:       expiry,
-	}).Token()
+	sessionID, _ := c.Cookie(s.sessionCookie)
+	_, err := s.activeToken(c.Request.Context(), sessionID)
+	if err != nil && !errors.Is(err, errNoSession) {
+		authError(c, http.StatusServiceUnavailable)
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"authenticated": err == nil})
+}
 
-	if err != nil {
-		utils.SetAPIError(c, utils.ErrInternalServer.WrapWithNoMessage(err))
+func (s *Service) account(c *gin.Context) {
+	if c.GetHeader("X-Authorization-Method") != "gcp" {
+		authError(c, http.StatusForbidden)
+		return
+	}
+	token := s.requireToken(c)
+	if token == nil {
 		return
 	}
 
-	s.logger.Info("setting request header")
-	token.SetAuthHeader(c.Request)
-	s.logger.Info("setting request header", "header", c.Request.Header)
-	setCookie(c, token)
+	ctx, cancel := context.WithTimeout(c.Request.Context(), providerTimeout)
+	defer cancel()
+	request, err := http.NewRequestWithContext(ctx, http.MethodGet, googleUserInfoURL, nil)
+	if err != nil {
+		authError(c, http.StatusInternalServerError)
+		return
+	}
+	token.SetAuthHeader(request)
+	response, err := oauth2.NewClient(ctx, nil).Do(request)
+	if err != nil {
+		authError(c, http.StatusBadGateway)
+		return
+	}
+	defer response.Body.Close()
 
-	c.Next()
+	var account struct {
+		Email string `json:"email"`
+	}
+	if response.StatusCode != http.StatusOK || json.NewDecoder(io.LimitReader(response.Body, 8<<10)).Decode(&account) != nil {
+		authError(c, http.StatusBadGateway)
+		return
+	}
+	c.JSON(http.StatusOK, account)
+}
+
+func authError(c *gin.Context, status int) {
+	c.AbortWithStatusJSON(status, gin.H{"message": http.StatusText(status)})
 }

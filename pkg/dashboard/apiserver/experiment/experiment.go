@@ -601,6 +601,8 @@ func (s *Service) state(c *gin.Context) {
 					allChaosStatus.Finished++
 				case status.Paused:
 					allChaosStatus.Paused++
+				case status.Deleting:
+					allChaosStatus.Deleting++
 				}
 			}
 

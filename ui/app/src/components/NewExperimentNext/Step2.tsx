@@ -15,24 +15,25 @@
  *
  */
 import { Stale } from '@/api/queryUtils'
-import Paper from '@/mui-extends/Paper'
-import SkeletonN from '@/mui-extends/SkeletonN'
-import Space from '@/mui-extends/Space'
 import { useGetCommonChaosAvailableNamespaces } from '@/openapi'
 import { useExperimentActions, useExperimentStore } from '@/zustand/experiment'
-import CheckIcon from '@mui/icons-material/Check'
-import PublishIcon from '@mui/icons-material/Publish'
-import UndoIcon from '@mui/icons-material/Undo'
-import { Box, Button, Divider, Grid, MenuItem, Typography } from '@mui/material'
+import { useSettingStore } from '@/zustand/setting'
+import CheckCircleRoundedIcon from '@mui/icons-material/CheckCircleRounded'
+import EditOutlinedIcon from '@mui/icons-material/EditOutlined'
+import { Box, Button, Divider, Grid, Option, Skeleton, Stack, Typography } from '@mui/joy'
 import { Form, Formik } from 'formik'
 import _ from 'lodash'
-import { useEffect, useMemo, useState } from 'react'
+import { useMemo } from 'react'
 
 import { LabelField, SelectField, TextField } from '@/components/FormField'
 import MoreOptions from '@/components/MoreOptions'
+import PanelCard from '@/components/PanelCard'
 import { Fields as ScheduleSpecificFields, data as scheduleSpecificData } from '@/components/Schedule/types'
 import Scope from '@/components/Scope'
 import i18n from '@/components/T'
+
+import { experimentDefinition } from '@/lib/experimentCatalog'
+import { usesPhysicalMachineSelector } from '@/lib/physicalMachineSpec'
 
 import basicData, { schema as basicSchema } from './data/basic'
 import Scheduler from './form/Scheduler'
@@ -50,48 +51,31 @@ const Step2: ReactFCWithChildren<Step2Props> = ({ inWorkflow = false, inSchedule
     basic,
   } = useExperimentStore()
   const { setBasic, setStep2 } = useExperimentActions()
-  const scopeDisabled = kind === 'AWSChaos' || kind === 'GCPChaos'
-  const schema = basicSchema({ env, scopeDisabled, scheduled: inSchedule, needDeadline: inWorkflow })
-  const originalInit = useMemo(
-    () =>
-      inSchedule
-        ? {
-            metadata: basicData.metadata,
-            spec: {
-              ...basicData.spec,
-              ...scheduleSpecificData,
-            },
-          }
-        : basicData,
-    [inSchedule],
-  )
-  const [init, setInit] = useState(originalInit)
+  const definition = experimentDefinition(kind)
+  const scopeDisabled = definition?.hasSelector === false
+  const useNewPhysicalMachine = useSettingStore((state) => state.useNewPhysicalMachine)
+  const useHostSelector = usesPhysicalMachineSelector(basic.spec ?? {}, useNewPhysicalMachine)
+  const schema = basicSchema({ env, scopeDisabled, useHostSelector, scheduled: inSchedule, needDeadline: inWorkflow })
+  const init = useMemo<{ metadata: typeof basicData.metadata; spec: Partial<typeof basicData.spec> }>(() => {
+    const baseSpec = scopeDisabled ? _.omit(basicData.spec, ['selector', 'mode', 'value']) : basicData.spec
+    return {
+      metadata: { ...basicData.metadata, ...basic.metadata },
+      spec: {
+        ...baseSpec,
+        ...(inSchedule && scheduleSpecificData),
+        ...(scopeDisabled ? _.omit(basic.spec, ['selector', 'mode', 'value']) : basic.spec),
+        ...(!scopeDisabled && {
+          selector: { ...basicData.spec.selector, ...basic.spec?.selector },
+        }),
+      },
+    }
+  }, [basic, inSchedule, scopeDisabled])
 
   const { data: namespaces } = useGetCommonChaosAvailableNamespaces({
     query: {
-      enabled: false,
       staleTime: Stale.DAY,
     },
   })
-
-  useEffect(() => {
-    if (!_.isEmpty(basic)) {
-      setInit({
-        metadata: {
-          ...originalInit.metadata,
-          ...basic.metadata,
-        },
-        spec: {
-          ...originalInit.spec,
-          ...basic.spec,
-          selector: {
-            ...originalInit.spec.selector,
-            ...basic.spec.selector,
-          },
-        },
-      })
-    }
-  }, [originalInit, basic])
 
   const handleOnSubmitStep2 = (_values: Record<string, any>) => {
     const values = schema.cast(_values) as Record<string, any>
@@ -104,22 +88,48 @@ const Step2: ReactFCWithChildren<Step2Props> = ({ inWorkflow = false, inSchedule
     setStep2(true)
   }
 
-  const handleUndo = () => setStep2(false)
+  const handleEdit = () => setStep2(false)
 
   return (
-    <Paper sx={{ borderColor: step2 ? 'success.main' : undefined }}>
-      <Box display="flex" justifyContent="space-between" mb={step2 ? 0 : 6}>
-        <Box display="flex" alignItems="center">
-          {step2 && (
-            <Box display="flex" mr={3}>
-              <CheckIcon sx={{ color: 'success.main' }} />
-            </Box>
-          )}
-          <Typography>{i18n(`${inSchedule ? 'newS' : 'newE'}.titleStep2`)}</Typography>
+    <PanelCard sx={{ p: step2 ? 1.5 : undefined }}>
+      <Box
+        sx={{
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          mb: step2 ? 0 : 2,
+        }}
+      >
+        <Box
+          sx={{
+            display: 'flex',
+            alignItems: 'center',
+            gap: 1,
+          }}
+        >
+          {step2 && <CheckCircleRoundedIcon sx={{ color: 'var(--joy-palette-success-500)' }} />}
+          <Typography level="title-md" component="div">
+            {i18n(inSchedule ? 'newS.titleStep2' : 'newE.sections.configuration')}
+          </Typography>
         </Box>
-        {step2 && <UndoIcon onClick={handleUndo} sx={{ cursor: 'pointer' }} />}
+        {step2 && (
+          <Button
+            size="sm"
+            variant="plain"
+            color="neutral"
+            startDecorator={<EditOutlinedIcon sx={{ fontSize: 18 }} />}
+            onClick={handleEdit}
+          >
+            {i18n('common.edit')}
+          </Button>
+        )}
       </Box>
-      <Box position="relative" hidden={step2}>
+      <Box
+        hidden={step2}
+        sx={{
+          position: 'relative',
+        }}
+      >
         <Formik
           enableReinitialize
           initialValues={init}
@@ -129,20 +139,40 @@ const Step2: ReactFCWithChildren<Step2Props> = ({ inWorkflow = false, inSchedule
         >
           {({ errors, touched }) => (
             <Form>
-              <Grid container spacing={6}>
-                <Grid item xs={6}>
-                  <Space>
-                    <Typography fontWeight={500}>{i18n('newE.steps.scope')}</Typography>
+              <Grid container spacing={3}>
+                <Grid xs={12} md={6}>
+                  <Stack spacing={1.5}>
+                    <Typography
+                      sx={{
+                        fontWeight: 500,
+                      }}
+                    >
+                      {i18n('newE.sections.targetScope')}
+                    </Typography>
                     {namespaces ? (
-                      <Scope env={env} kind={kind} namespaces={namespaces} scope="spec.selector" modeScope="spec" />
+                      <Scope
+                        env={env}
+                        kind={kind}
+                        namespaces={namespaces}
+                        scope="spec.selector"
+                        modeScope="spec"
+                        useHostSelector={useHostSelector}
+                        autoSelectNamespace={env !== 'physic' || !basic.spec}
+                      />
                     ) : (
-                      <SkeletonN n={6} />
+                      Array.from({ length: 6 }, (_, index) => <Skeleton key={index} variant="text" level="body-sm" />)
                     )}
-                  </Space>
+                  </Stack>
                 </Grid>
-                <Grid item xs={6}>
-                  <Space>
-                    <Typography fontWeight={500}>{i18n('newE.steps.basic')}</Typography>
+                <Grid xs={12} md={6}>
+                  <Stack spacing={1.5}>
+                    <Typography
+                      sx={{
+                        fontWeight: 500,
+                      }}
+                    >
+                      {i18n('newE.sections.basicInformation')}
+                    </Typography>
                     <TextField
                       fast
                       name="metadata.name"
@@ -173,12 +203,12 @@ const Step2: ReactFCWithChildren<Step2Props> = ({ inWorkflow = false, inSchedule
                         <SelectField
                           name="metadata.namespace"
                           label={i18n('k8s.namespace')}
-                          helperText={i18n('newE.basic.namespaceHelper')}
+                          helperText={i18n('newE.basic.resourceNamespaceHelper')}
                         >
                           {namespaces.map((n) => (
-                            <MenuItem key={n} value={n}>
+                            <Option key={n} value={n}>
                               {n}
-                            </MenuItem>
+                            </Option>
                           ))}
                         </SelectField>
                       )}
@@ -193,15 +223,25 @@ const Step2: ReactFCWithChildren<Step2Props> = ({ inWorkflow = false, inSchedule
                         helperText={i18n('common.isKVHelperText')}
                       />
                     </MoreOptions>
-                    {!inWorkflow && (
+                    {!inWorkflow && (inSchedule || definition?.hasDuration !== false) && (
                       <>
                         <Divider />
-                        <Scheduler errors={errors} touched={touched} inSchedule={inSchedule} />
+                        <Scheduler
+                          errors={errors}
+                          touched={touched}
+                          inSchedule={inSchedule}
+                          hasDuration={definition?.hasDuration}
+                        />
                       </>
                     )}
-                  </Space>
-                  <Box mt={6} textAlign="right">
-                    <Button type="submit" variant="contained" color="primary" startIcon={<PublishIcon />}>
+                  </Stack>
+                  <Box
+                    sx={{
+                      mt: 6,
+                      textAlign: 'right',
+                    }}
+                  >
+                    <Button type="submit" variant="solid" color="primary">
                       {i18n('common.submit')}
                     </Button>
                   </Box>
@@ -211,7 +251,7 @@ const Step2: ReactFCWithChildren<Step2Props> = ({ inWorkflow = false, inSchedule
           )}
         </Formik>
       </Box>
-    </Paper>
+    </PanelCard>
   )
 }
 

@@ -1,0 +1,172 @@
+/*
+ * Copyright 2026 Chaos Mesh Authors.
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ * http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ *
+ */
+.driver-popover.dashboard-tutorial {
+  --driver-popover-font-family: var(--joy-fontFamily-body);
+  box-sizing: border-box;
+  width: min(360px, calc(100vw - 32px));
+  min-width: 0;
+  max-width: none;
+  padding: 16px;
+  border: 1px solid var(--joy-palette-divider);
+  border-radius: var(--joy-radius-lg);
+  background: var(--joy-palette-background-surface);
+  color: var(--joy-palette-text-primary);
+  box-shadow: var(--joy-shadow-sm);
+}
+
+.dashboard-tutorial .driver-popover-arrow {
+  display: none;
+}
+
+.dashboard-tutorial .driver-popover-title {
+  display: flex;
+  align-items: center;
+  min-height: 36px;
+  margin: 0;
+  padding-inline: 48px 36px;
+  font-size: var(--joy-fontSize-lg);
+  font-weight: var(--joy-fontWeight-lg);
+}
+
+.dashboard-tutorial-number {
+  position: absolute;
+  inset-block-start: 16px;
+  inset-inline-start: 16px;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: var(--joy-radius-sm);
+  background: var(--joy-palette-primary-softBg);
+  color: var(--joy-palette-primary-softColor);
+  font-variant-numeric: tabular-nums;
+}
+
+.driver-popover.dashboard-tutorial .driver-popover-title + .driver-popover-description {
+  margin: 16px 0 16px;
+  color: var(--joy-palette-text-secondary);
+  font-size: var(--joy-fontSize-sm);
+  line-height: var(--joy-lineHeight-md);
+}
+
+.dashboard-tutorial-progress {
+  display: block;
+  appearance: none;
+  width: 100%;
+  height: 4px;
+  overflow: clip;
+  border: 0;
+  border-radius: 99px;
+  background: var(--joy-palette-neutral-softBg);
+}
+
+.dashboard-tutorial-progress::-webkit-progress-bar {
+  background: transparent;
+}
+
+.dashboard-tutorial-progress::-webkit-progress-value {
+  border-radius: 99px;
+  background: var(--joy-palette-primary-solidBg);
+}
+
+.dashboard-tutorial-progress::-moz-progress-bar {
+  border-radius: 99px;
+  background: var(--joy-palette-primary-solidBg);
+}
+
+.dashboard-tutorial .driver-popover-footer {
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  margin-top: 12px;
+}
+
+.dashboard-tutorial .driver-popover-progress-text {
+  color: var(--joy-palette-text-tertiary);
+  font-size: var(--joy-fontSize-xs);
+  font-variant-numeric: tabular-nums;
+}
+
+.dashboard-tutorial .driver-popover-navigation-btns {
+  gap: 8px;
+  margin-inline-start: auto;
+}
+
+.dashboard-tutorial .driver-popover-footer-btn,
+.dashboard-tutorial .driver-popover-close-btn {
+  border: 1px solid var(--joy-palette-neutral-outlinedBorder);
+  border-radius: var(--joy-radius-sm);
+  background: transparent;
+  color: var(--joy-palette-neutral-outlinedColor);
+  font-family: inherit;
+  font-weight: var(--joy-fontWeight-lg);
+  text-shadow: none;
+}
+
+.dashboard-tutorial .driver-popover-footer-btn {
+  min-height: 32px;
+  padding: 4px 10px;
+  font-size: var(--joy-fontSize-sm);
+}
+
+.dashboard-tutorial .driver-popover-close-btn {
+  top: 20px;
+  inset-inline-end: 16px;
+  display: grid;
+  box-sizing: border-box;
+  width: 28px;
+  height: 28px;
+  place-items: center;
+  padding: 0;
+  font-size: var(--joy-fontSize-xl);
+  line-height: 1;
+}
+
+@media (pointer: coarse) {
+  .dashboard-tutorial .driver-popover-close-btn::after {
+    position: absolute;
+    inset: -9px;
+    content: '';
+  }
+}
+
+.dashboard-tutorial .driver-popover-prev-btn:not(:disabled):hover,
+.dashboard-tutorial .driver-popover-close-btn:hover {
+  background: var(--joy-palette-neutral-outlinedHoverBg);
+  color: var(--joy-palette-neutral-outlinedColor);
+}
+
+.dashboard-tutorial .driver-popover-prev-btn:disabled {
+  border-color: var(--joy-palette-neutral-outlinedDisabledBorder);
+  color: var(--joy-palette-neutral-outlinedDisabledColor);
+}
+
+.dashboard-tutorial .driver-popover-next-btn {
+  border-color: transparent;
+  background: var(--joy-palette-primary-solidBg);
+  color: var(--joy-palette-primary-solidColor);
+}
+
+.dashboard-tutorial .driver-popover-next-btn:hover {
+  border-color: transparent;
+  background: var(--joy-palette-primary-solidHoverBg);
+  color: var(--joy-palette-primary-solidColor);
+}
+
+.dashboard-tutorial button:focus-visible {
+  outline: 2px solid var(--joy-palette-focusVisible);
+  outline-offset: 2px;
+}

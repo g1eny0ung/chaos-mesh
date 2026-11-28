@@ -14,51 +14,29 @@
  * limitations under the License.
  *
  */
-import Paper from '@/mui-extends/Paper'
-import PaperTop from '@/mui-extends/PaperTop'
-import Space from '@/mui-extends/Space'
+import { resourceDetailRefetchInterval } from '@/api/queryUtils'
 import { useDeleteWorkflowsUid, useGetEventsWorkflowUid, useGetWorkflowsUid } from '@/openapi'
-import type { CoreWorkflowDetail } from '@/openapi/index.schemas'
+import type { CoreWorkflowDetail, V1alpha1WorkflowSpec } from '@/openapi/index.schemas'
 import { useComponentActions } from '@/zustand/component'
 import ArchiveOutlinedIcon from '@mui/icons-material/ArchiveOutlined'
-import { Box, Button, Grid, Grow, Modal, useTheme } from '@mui/material'
-import { styled } from '@mui/material/styles'
-import { EventHandler } from 'cytoscape'
-import yaml from 'js-yaml'
-import { lazy, useEffect, useRef, useState } from 'react'
+import { Box, Button, Stack } from '@mui/joy'
+import * as yaml from 'js-yaml'
+import { lazy, useRef, useState } from 'react'
 import { useIntl } from 'react-intl'
 import { useNavigate, useParams } from 'react-router'
 
+import AppDialog from '@/components/AppDialog'
 import EventsTimeline from '@/components/EventsTimeline'
+import HeadTitle from '@/components/HeadTitle'
 import NodeConfiguration from '@/components/ObjectConfiguration/Node'
+import PanelCard from '@/components/PanelCard'
+import PanelHeader from '@/components/PanelHeader'
+import ResourceDetailHeader from '@/components/ResourceDetailContent/Header'
 import i18n from '@/components/T'
+import type { YAMLEditorHandle } from '@/components/YAMLEditor'
+import YAMLActions from '@/components/YAMLEditor/Actions'
 
-import { constructWorkflowTopology } from '@/lib/cytoscape'
-
-const PREFIX = 'Single'
-
-const classes = {
-  root: `${PREFIX}-root`,
-  configPaper: `${PREFIX}-configPaper`,
-}
-
-// TODO jss-to-styled codemod: The Fragment root was replaced by div. Change the tag if needed.
-const Root = styled('div')(({ theme }) => ({
-  [`& .${classes.root}`]: {},
-
-  [`& .${classes.configPaper}`]: {
-    position: 'absolute',
-    top: '50%',
-    left: '50%',
-    width: '75vw',
-    height: '90vh',
-    padding: 0,
-    transform: 'translate(-50%, -50%)',
-    [theme.breakpoints.down('lg')]: {
-      width: '90vw',
-    },
-  },
-}))
+import WorkflowTopology from './WorkflowTopology'
 
 const YAMLEditor = lazy(() => import('@/components/YAMLEditor'))
 
@@ -70,172 +48,137 @@ function transformWorkflow(data: CoreWorkflowDetail) {
   return data
 }
 
-const Single = () => {
+export default function Single() {
   const intl = useIntl()
   const navigate = useNavigate()
-  const theme = useTheme()
   const { uuid } = useParams()
-
   const { setAlert, setConfirm } = useComponentActions()
 
-  const [data, setData] = useState<any>()
-  const [selected, setSelected] = useState<'workflow' | 'node'>('workflow')
-  const [configOpen, setConfigOpen] = useState(false)
-  const topologyRef = useRef<any>(null)
-
-  const { data: workflow } = useGetWorkflowsUid(uuid!, {
-    query: {
-      select: transformWorkflow,
-    },
+  const [selectedName, setSelectedName] = useState<string>()
+  const workflowEditor = useRef<YAMLEditorHandle>(null)
+  const nodeEditor = useRef<YAMLEditorHandle>(null)
+  const { data: workflow, isSuccess } = useGetWorkflowsUid(uuid!, {
+    query: { select: transformWorkflow, refetchInterval: resourceDetailRefetchInterval },
   })
-  const modalTitle = selected === 'workflow' ? workflow?.name : selected === 'node' ? data.name : ''
-  const { data: events } = useGetEventsWorkflowUid(uuid!, { limit: 999 })
+  const { data: events } = useGetEventsWorkflowUid(
+    uuid!,
+    { limit: 999, namespace: workflow?.namespace },
+    { query: { enabled: isSuccess, refetchInterval: resourceDetailRefetchInterval } },
+  )
   const { mutateAsync: deleteWorkflows } = useDeleteWorkflowsUid()
 
-  useEffect(() => {
-    if (workflow) {
-      const topology = topologyRef.current!
+  const workflowLabel = i18n('workflows.single', intl)
+  const spec = workflow?.kube_object?.spec as V1alpha1WorkflowSpec | undefined
+  const selected = selectedName ? spec?.templates?.find((template) => template.name === selectedName) : undefined
+  const workflowYAML =
+    workflow &&
+    yaml.dump({
+      apiVersion: 'chaos-mesh.org/v1alpha1',
+      kind: 'Workflow',
+      ...workflow.kube_object,
+    })
+  const nodeYAML = selected && yaml.dump(selected)
 
-      if (typeof topology === 'function') {
-        topology(workflow)
-
-        return
-      }
-
-      const { updateElements } = constructWorkflowTopology(
-        topologyRef.current!,
-        workflow as any,
-        theme,
-        handleNodeClick,
-      )
-
-      topologyRef.current = updateElements
-    }
-
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [workflow])
-
-  const onModalOpen = () => setConfigOpen(true)
-  const onModalClose = () => setConfigOpen(false)
-
-  const handleAction = (action: string) => () => {
-    let actionFunc
-
-    switch (action) {
-      case 'archive':
-        actionFunc = deleteWorkflows
-
-        break
-      default:
-        break
-    }
-
-    if (actionFunc) {
-      actionFunc({ uid: uuid! })
-        .then(() => {
-          setAlert({
-            type: 'success',
-            message: i18n(`confirm.success.${action}`, intl),
-          })
-
-          if (action === 'archive') {
+  const handleArchive = () =>
+    setConfirm({
+      title: `${i18n('archives.single', intl)} ${workflow?.name}`,
+      description: i18n('workflows.deleteDesc', intl),
+      handle: () => {
+        deleteWorkflows({ uid: uuid! })
+          .then(() => {
+            setAlert({ type: 'success', message: i18n('confirm.success.archive', intl) })
             navigate('/workflows')
-          }
-        })
-        .catch(console.error)
-    }
-  }
-
-  const handleNodeClick: EventHandler = (e) => {
-    const node = e.target
-    const { template: nodeTemplate } = node.data()
-    const template = (workflow?.kube_object!.spec as any).templates.find((t: any) => t.name === nodeTemplate)
-
-    setData(template)
-    setSelected('node')
-
-    onModalOpen()
-  }
+          })
+          .catch(console.error)
+      },
+    })
 
   return (
-    <Root>
-      <Grow in={true} style={{ transformOrigin: '0 0 0' }}>
-        <div style={{ height: '100%' }}>
-          {workflow && <title>{`Workflow ${workflow.name}`}</title>}
-          <Space spacing={6} className={classes.root}>
-            <Space direction="row">
-              <Button
-                variant="outlined"
-                size="small"
-                startIcon={<ArchiveOutlinedIcon />}
-                onClick={() =>
-                  setConfirm({
-                    title: `${i18n('archives.single', intl)} ${workflow?.name}`,
-                    description: i18n('workflows.deleteDesc', intl),
-                    handle: handleAction('archive'),
-                  })
-                }
-              >
-                {i18n('archives.single')}
-              </Button>
-            </Space>
-            <Paper sx={{ display: 'flex', flexDirection: 'column', height: 450 }}>
-              <PaperTop title={i18n('workflow.topology')} />
-              <div ref={topologyRef} style={{ flex: 1 }} />
-            </Paper>
-
-            <Grid container>
-              <Grid item xs={12} lg={6} sx={{ pr: 3 }}>
-                <EventsTimeline events={events} paperProps={{ sx: { height: 600 } }} />
-              </Grid>
-              <Grid item xs={12} lg={6} sx={{ pl: 3 }}>
-                <Paper sx={{ height: 600, p: 0 }}>
-                  {workflow && (
-                    <Space display="flex" flexDirection="column" height="100%">
-                      <PaperTop title={i18n('common.definition')} boxProps={{ p: 4.5, pb: 0 }} />
-                      <Box flex={1}>
-                        <YAMLEditor
-                          name={workflow.name}
-                          data={yaml.dump({
-                            apiVersion: 'chaos-mesh.org/v1alpha1',
-                            kind: 'Workflow',
-                            ...workflow.kube_object,
-                          })}
-                          download
-                        />
-                      </Box>
-                    </Space>
-                  )}
-                </Paper>
-              </Grid>
-            </Grid>
-          </Space>
-        </div>
-      </Grow>
-      <Modal open={configOpen} onClose={onModalClose}>
-        <div>
-          <Paper
-            className={classes.configPaper}
-            sx={{ width: selected === 'workflow' ? '50vw' : selected === 'node' ? '70vw' : '50vw' }}
+    <>
+      <HeadTitle title={workflow?.name ? `${workflowLabel} ${workflow.name}` : workflowLabel} />
+      <Stack
+        spacing={2}
+        sx={{
+          transformOrigin: '0 0',
+          '@media (prefers-reduced-motion: no-preference)': { animation: 'workflow-detail-in 300ms ease-out' },
+          '@keyframes workflow-detail-in': {
+            from: { opacity: 0, transform: 'scale(0.9)' },
+            to: { opacity: 1, transform: 'scale(1)' },
+          },
+        }}
+      >
+        <ResourceDetailHeader
+          kind="Workflow"
+          title={workflow?.name ?? workflowLabel}
+          status={workflow ? (workflow.status ?? 'unknown') : undefined}
+        >
+          <Button
+            size="sm"
+            variant="soft"
+            color="neutral"
+            startDecorator={<ArchiveOutlinedIcon sx={{ fontSize: 16 }} />}
+            disabled={!workflow}
+            onClick={handleArchive}
           >
-            {workflow && configOpen && (
-              <Space display="flex" flexDirection="column" height="100%">
-                <PaperTop title={modalTitle} boxProps={{ p: 4.5, pb: 0 }} />
-                <Box display="flex" flex={1}>
-                  {selected === 'node' && (
-                    <Box width="50%">
-                      <NodeConfiguration template={data} />
-                    </Box>
-                  )}
-                  <YAMLEditor name={modalTitle} data={yaml.dump(data)} />
+            {i18n('archives.single')}
+          </Button>
+        </ResourceDetailHeader>
+        <WorkflowTopology key={uuid} spec={spec} runtimeNodes={workflow?.topology?.nodes} onSelect={setSelectedName} />
+        <Box
+          sx={{
+            display: 'grid',
+            gridTemplateColumns: { xs: 'minmax(0, 1fr)', lg: 'repeat(2, minmax(0, 1fr))' },
+            gap: 2,
+          }}
+        >
+          <EventsTimeline events={events} paperProps={{ sx: { height: { xs: 320, lg: 600 } } }} />
+          <PanelCard sx={{ height: { xs: 480, lg: 600 }, px: 3, pt: 0, pb: 2, gap: 0, overflow: 'hidden' }}>
+            {workflow && (
+              <>
+                <PanelHeader title={i18n('common.definition')} boxProps={{ sx: { pt: 3, pb: 2, gap: 1 } }}>
+                  <YAMLActions
+                    getValue={() => workflowEditor.current?.getValue() ?? workflowYAML ?? ''}
+                    downloadName={workflow.name ?? 'workflow'}
+                  />
+                </PanelHeader>
+                <Box sx={{ flex: 1, minHeight: 0 }}>
+                  <YAMLEditor ref={workflowEditor} data={workflowYAML} />
                 </Box>
-              </Space>
+              </>
             )}
-          </Paper>
-        </div>
-      </Modal>
-    </Root>
+          </PanelCard>
+        </Box>
+      </Stack>
+
+      <AppDialog
+        open={Boolean(selected)}
+        title={selected?.name}
+        onClose={() => setSelectedName(undefined)}
+        modalDialogProps={{ sx: { width: { xs: '90vw', lg: '70vw' }, height: '90dvh' } }}
+      >
+        {selected && (
+          <Box
+            sx={{
+              display: 'grid',
+              flex: 1,
+              minHeight: 0,
+              gridTemplateColumns: { sm: 'repeat(2, minmax(0, 1fr))' },
+              gridTemplateRows: { xs: 'repeat(2, minmax(0, 1fr))', sm: 'minmax(0, 1fr)' },
+              gap: 2,
+            }}
+          >
+            <Box sx={{ overflow: 'auto' }}>
+              <NodeConfiguration template={selected} />
+            </Box>
+            <Stack spacing={1} sx={{ minWidth: 0, minHeight: 0 }}>
+              <YAMLActions getValue={() => nodeEditor.current?.getValue() ?? nodeYAML ?? ''} />
+              <Box sx={{ flex: 1, minHeight: 0 }}>
+                <YAMLEditor ref={nodeEditor} data={nodeYAML} />
+              </Box>
+            </Stack>
+          </Box>
+        )}
+      </AppDialog>
+    </>
   )
 }
-
-export default Single

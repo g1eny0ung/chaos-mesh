@@ -92,6 +92,7 @@ type DNSChaosSpec struct {
 	// Names are case-insensitive and may end with a dot. Each name must be unique.
 	// Patterns also filter static responses. Unmapped names use normal DNS resolution.
 	// +optional
+	// +ui:form:when=action=='static'
 	DomainIPMappingList []string `json:"domainIpMapping,omitempty"`
 }
 

@@ -14,29 +14,39 @@
  * limitations under the License.
  *
  */
-import { Box, useTheme } from '@mui/material'
-import type { BoxProps } from '@mui/material'
+import { Box } from '@mui/joy'
+import type { BoxProps } from '@mui/joy'
 
-import EmptyStreetDark from '@/images/assets/undraw_empty_street-dark.svg'
-import undrawNotFound from '@/images/assets/undraw_not_found.svg'
+import notFoundIllustration from '@/images/assets/chaos-mesh-not-found.png'
 
 interface NotFoundProps extends BoxProps {
   illustrated?: boolean
 }
 
 const NotFound: ReactFCWithChildren<NotFoundProps> = ({ illustrated = false, children, ...rest }) => {
-  const theme = useTheme()
-
   return (
-    <Box display="flex" flexDirection="column" justifyContent="center" alignItems="center" height="100%" {...rest}>
+    <Box
+      {...rest}
+      sx={[
+        {
+          display: 'flex',
+          flexDirection: 'column',
+          justifyContent: 'center',
+          alignItems: 'center',
+          ...(illustrated ? { flexGrow: 1, gap: 2, p: 2, textAlign: 'center' } : { height: '100%' }),
+        },
+        ...(Array.isArray(rest.sx) ? rest.sx : [rest.sx]),
+      ]}
+    >
       {illustrated && (
-        <Box mb={3}>
-          <img
-            style={{ width: 450 }}
-            src={theme.palette.mode === 'light' ? undrawNotFound : EmptyStreetDark}
-            alt="Not found"
-          />
-        </Box>
+        <Box
+          component="img"
+          width={1536}
+          height={1024}
+          src={notFoundIllustration}
+          alt=""
+          sx={{ width: 320, maxWidth: '100%', height: 'auto' }}
+        />
       )}
       {children}
     </Box>

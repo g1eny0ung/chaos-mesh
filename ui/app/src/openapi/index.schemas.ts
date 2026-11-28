@@ -147,6 +147,7 @@ export interface V1alpha1AzureChaosSpec {
   /**
    * DiskName indicates the name of the disk.
    * Needed in disk-detach.
+   * +ui:form:when=action=='disk-detach'
    * +optional
    */
   diskName?: string
@@ -158,6 +159,7 @@ export interface V1alpha1AzureChaosSpec {
   /**
    * LUN indicates the Logical Unit Number of the data disk.
    * Needed in disk-detach.
+   * +ui:form:when=action=='disk-detach'
    * +optional
    */
   lun?: number
@@ -375,6 +377,7 @@ export interface V1alpha1BlockChaosSpec {
   containerNames?: string[]
   /**
    * Delay defines the delay distribution.
+   * +ui:form:when=action=='delay'
    * +optional
    */
   delay?: V1alpha1BlockDelaySpec
@@ -457,6 +460,7 @@ export interface V1alpha1DNSChaosSpec {
    * Names are case-insensitive and may end with a dot. Each name must be unique.
    * Patterns also filter static responses. Unmapped names use normal DNS resolution.
    * +optional
+   * +ui:form:when=action=='static'
    */
   domainIpMapping?: string[]
   /** Duration represents the duration of the chaos action */
@@ -938,6 +942,7 @@ export interface V1alpha1JVMChaosSpec {
   /**
    * Java class
    * +optional
+   * +ui:form:when=action=='latency'||action=='return'||action=='exception'
    */
   class?: string
   /**
@@ -949,11 +954,13 @@ export interface V1alpha1JVMChaosSpec {
   /**
    * the CPU core number needs to use, only set it when action is stress
    * +optional
+   * +ui:form:when=action=='stress'
    */
   cpuCount?: number
   /**
    * the match database
    * default value is "", means match all database
+   * +ui:form:when=action=='mysql'
    */
   database?: string
   /**
@@ -965,22 +972,26 @@ export interface V1alpha1JVMChaosSpec {
    * the exception which needs to throw for action `exception`
    * or the exception message needs to throw in action `mysql`
    * +optional
+   * +ui:form:when=action=='exception'||action=='mysql'
    */
   exception?: string
   /**
    * the latency duration for action 'latency', unit ms
    * or the latency duration in action `mysql`
    * +optional
+   * +ui:form:when=action=='latency'||action=='mysql'
    */
   latency?: number
   /**
    * the memory type needs to locate, only set it when action is stress, the value can be 'stack' or 'heap'
    * +optional
+   * +ui:form:when=action=='stress'
    */
   memType?: string
   /**
    * the method in Java class
    * +optional
+   * +ui:form:when=action=='latency'||action=='return'||action=='exception'
    */
   method?: string
   /**
@@ -989,7 +1000,10 @@ export interface V1alpha1JVMChaosSpec {
    * +kubebuilder:validation:Enum=one;all;fixed;fixed-percent;random-max-percent
    */
   mode?: V1alpha1SelectorMode
-  /** the version of mysql-connector-java, only support 5.X.X(set to "5") and 8.X.X(set to "8") now */
+  /**
+   * the version of mysql-connector-java, only support 5.X.X(set to "5") and 8.X.X(set to "8") now
+   * +ui:form:when=action=='mysql'
+   */
   mysqlConnectorVersion?: string
   /**
    * byteman rule name, should be unique, and will generate one if not set
@@ -1011,11 +1025,13 @@ export interface V1alpha1JVMChaosSpec {
   /**
    * the return value for action 'return'
    * +optional
+   * +ui:form:when=action=='return'
    */
   returnValue?: string
   /**
    * the byteman rule's data for action 'ruleData'
    * +optional
+   * +ui:form:when=action=='ruleData'
    */
   ruleData?: string
   /** Selector is used to select pods that are used to inject chaos action. */
@@ -1024,11 +1040,13 @@ export interface V1alpha1JVMChaosSpec {
    * the match sql type
    * default value is "", means match all SQL type.
    * The value can be 'select', 'insert', 'update', 'delete', 'replace'.
+   * +ui:form:when=action=='mysql'
    */
   sqlType?: string
   /**
    * the match table
    * default value is "", means match all table
+   * +ui:form:when=action=='mysql'
    */
   table?: string
   /**
@@ -1478,6 +1496,7 @@ export interface V1alpha1JVMExceptionSpec {
   /**
    * Java class
    * +optional
+   * +ui:form:when=action=='latency'||action=='return'||action=='exception'
    */
   class?: string
   /** the exception which needs to throw for action `exception` */
@@ -1485,6 +1504,7 @@ export interface V1alpha1JVMExceptionSpec {
   /**
    * the method in Java class
    * +optional
+   * +ui:form:when=action=='latency'||action=='return'||action=='exception'
    */
   method?: string
   /** the pid of Java process which needs to attach */
@@ -1510,6 +1530,7 @@ export interface V1alpha1JVMLatencySpec {
   /**
    * Java class
    * +optional
+   * +ui:form:when=action=='latency'||action=='return'||action=='exception'
    */
   class?: string
   /** the latency duration for action 'latency', unit ms */
@@ -1517,6 +1538,7 @@ export interface V1alpha1JVMLatencySpec {
   /**
    * the method in Java class
    * +optional
+   * +ui:form:when=action=='latency'||action=='return'||action=='exception'
    */
   method?: string
   /** the pid of Java process which needs to attach */
@@ -1532,6 +1554,7 @@ export interface V1alpha1PMJVMMySQLSpec {
   /**
    * the match database
    * default value is "", means match all database
+   * +ui:form:when=action=='mysql'
    */
   database?: string
   /**
@@ -1544,7 +1567,10 @@ export interface V1alpha1PMJVMMySQLSpec {
    * or the latency duration in action `mysql`
    */
   latency?: number
-  /** the version of mysql-connector-java, only support 5.X.X(set to "5") and 8.X.X(set to "8") now */
+  /**
+   * the version of mysql-connector-java, only support 5.X.X(set to "5") and 8.X.X(set to "8") now
+   * +ui:form:when=action=='mysql'
+   */
   mysqlConnectorVersion?: string
   /** the pid of Java process which needs to attach */
   pid?: number
@@ -1557,11 +1583,13 @@ export interface V1alpha1PMJVMMySQLSpec {
    * the match sql type
    * default value is "", means match all SQL type.
    * The value can be 'select', 'insert', 'update', 'delete', 'replace'.
+   * +ui:form:when=action=='mysql'
    */
   sqlType?: string
   /**
    * the match table
    * default value is "", means match all table
+   * +ui:form:when=action=='mysql'
    */
   table?: string
 }
@@ -1570,11 +1598,13 @@ export interface V1alpha1JVMReturnSpec {
   /**
    * Java class
    * +optional
+   * +ui:form:when=action=='latency'||action=='return'||action=='exception'
    */
   class?: string
   /**
    * the method in Java class
    * +optional
+   * +ui:form:when=action=='latency'||action=='return'||action=='exception'
    */
   method?: string
   /** the pid of Java process which needs to attach */
@@ -2071,7 +2101,7 @@ export interface V1alpha1PhysicalMachineChaosSpec {
    */
   'file-modify'?: V1alpha1FileModifyPrivilegeSpec
   /**
-   * +ui:form:when=action=='file-create'
+   * +ui:form:when=action=='file-rename'
    * +optional
    */
   'file-rename'?: V1alpha1FileRenameSpec
@@ -2308,6 +2338,7 @@ export interface V1alpha1PodChaosSpec {
    * Value must be non-negative integer. The default value is zero that indicates delete immediately.
    * +optional
    * +kubebuilder:validation:Minimum=0
+   * +ui:form:when=action=='pod-kill'
    */
   gracePeriod?: number
   /**

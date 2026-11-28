@@ -25,13 +25,16 @@ export const useAuthStore = create(
   combine(
     {
       authOpen: false,
-      namespace: 'All',
+      initialized: false,
+      namespace: LS.get('global-namespace') || 'All',
       tokens: [] as TokenFormValues[],
       tokenName: '',
+      oauthProvider: null as 'gcp' | 'oidc' | null,
     },
     (set) => ({
       actions: {
         setAuthOpen: (authOpen: boolean) => set({ authOpen }),
+        finishInitialization: () => set({ initialized: true }),
         setNameSpace: (namespace: string) => {
           set({ namespace })
           LS.set('global-namespace', namespace)
@@ -44,8 +47,9 @@ export const useAuthStore = create(
           set({ tokenName })
           LS.set('token-name', tokenName)
         },
+        setOAuthProvider: (oauthProvider: 'gcp' | 'oidc') => set({ oauthProvider, authOpen: false }),
         removeToken: () => {
-          set({ authOpen: true, tokens: [], tokenName: '' })
+          set({ authOpen: true, tokens: [], tokenName: '', oauthProvider: null })
           LS.remove('token')
           LS.remove('token-name')
         },

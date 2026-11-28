@@ -15,12 +15,14 @@
  *
  */
 import { Branch } from '@/zustand/workflow'
-import { Box, Table, TableBody, TableRow, Typography } from '@mui/material'
+import { Box, Stack } from '@mui/joy'
 
 import i18n from '@/components/T'
 
-import ObjectConfiguration from '.'
-import { TableCell } from './common'
+import { experimentDefinition } from '@/lib/experimentCatalog'
+
+import { FaultOverview, TargetScopeDetails } from './ResourceOverview'
+import { Table, TableBody, TableCell, TableRow, Typography } from './common'
 
 interface NodeConfigurationProps {
   template: any
@@ -38,7 +40,7 @@ const SimpleNode = ({ template: t }: NodeConfigurationProps) => (
         </TableCell>
       </TableRow>
       <TableRow>
-        <TableCell>{i18n('newE.target.kind')}</TableCell>
+        <TableCell>{i18n('newE.target.faultType')}</TableCell>
         <TableCell>
           <Typography variant="body2" color="textSecondary">
             {t.templateType}
@@ -65,7 +67,7 @@ const Custom = ({ template: t }: NodeConfigurationProps) => {
   return (
     <>
       <Typography variant="subtitle2" gutterBottom>
-        {i18n('newE.steps.basic')}
+        {i18n('newE.sections.basicInformation')}
       </Typography>
       <Table size="small">
         <TableBody>
@@ -83,34 +85,36 @@ const Custom = ({ template: t }: NodeConfigurationProps) => {
         {i18n('newW.node.container.title')}
       </Typography>
       <Table size="small">
-        <TableRow>
-          <TableCell>{i18n('common.name')}</TableCell>
-          <TableCell>
-            <Typography variant="body2" color="textSecondary">
-              {container.name}
-            </Typography>
-          </TableCell>
-        </TableRow>
-        <TableRow>
-          <TableCell>{i18n('newW.node.container.image')}</TableCell>
-          <TableCell>
-            <Typography variant="body2" color="textSecondary">
-              {container.image}
-            </Typography>
-          </TableCell>
-        </TableRow>
-        {container.command && (
+        <TableBody>
           <TableRow>
-            <TableCell>{i18n('newW.node.container.command')}</TableCell>
+            <TableCell>{i18n('common.name')}</TableCell>
             <TableCell>
-              {container.command.map((d: string, i: number) => (
-                <Typography key={i} variant="body2" color="textSecondary">
-                  - {d}
-                </Typography>
-              ))}
+              <Typography variant="body2" color="textSecondary">
+                {container.name}
+              </Typography>
             </TableCell>
           </TableRow>
-        )}
+          <TableRow>
+            <TableCell>{i18n('newW.node.container.image')}</TableCell>
+            <TableCell>
+              <Typography variant="body2" color="textSecondary">
+                {container.image}
+              </Typography>
+            </TableCell>
+          </TableRow>
+          {container.command && (
+            <TableRow>
+              <TableCell>{i18n('newW.node.container.command')}</TableCell>
+              <TableCell>
+                {container.command.map((d: string, i: number) => (
+                  <Typography key={i} variant="body2" color="textSecondary">
+                    - {d}
+                  </Typography>
+                ))}
+              </TableCell>
+            </TableRow>
+          )}
+        </TableBody>
       </Table>
       <Typography variant="subtitle2" gutterBottom>
         {i18n('newW.node.conditionalBranches.title')}
@@ -122,22 +126,24 @@ const Custom = ({ template: t }: NodeConfigurationProps) => {
               {i18n('newW.node.conditionalBranches.branch')} {i + 1}
             </Typography>
             <Table size="small">
-              <TableRow>
-                <TableCell>{i18n('newW.node.conditionalBranches.target')}</TableCell>
-                <TableCell>
-                  <Typography variant="body2" color="textSecondary">
-                    {d.target}
-                  </Typography>
-                </TableCell>
-              </TableRow>
-              <TableRow>
-                <TableCell>{i18n('newW.node.conditionalBranches.expression')}</TableCell>
-                <TableCell>
-                  <Typography variant="body2" color="textSecondary">
-                    {d.expression}
-                  </Typography>
-                </TableCell>
-              </TableRow>
+              <TableBody>
+                <TableRow>
+                  <TableCell>{i18n('newW.node.conditionalBranches.target')}</TableCell>
+                  <TableCell>
+                    <Typography variant="body2" color="textSecondary">
+                      {d.target}
+                    </Typography>
+                  </TableCell>
+                </TableRow>
+                <TableRow>
+                  <TableCell>{i18n('newW.node.conditionalBranches.expression')}</TableCell>
+                  <TableCell>
+                    <Typography variant="body2" color="textSecondary">
+                      {d.expression}
+                    </Typography>
+                  </TableCell>
+                </TableRow>
+              </TableBody>
             </Table>
           </Box>
         ))}
@@ -148,18 +154,50 @@ const Custom = ({ template: t }: NodeConfigurationProps) => {
 const NodeConfiguration: ReactFCWithChildren<NodeConfigurationProps> = ({ template: t }) => {
   const rendered = () => {
     switch (t.templateType) {
+      case 'Serial':
+      case 'Parallel':
       case 'Suspend':
       case 'StatusCheck':
-      case 'Schedule':
         return <SimpleNode template={t} />
-      case 'Task':
-        return <Custom template={t} />
-      default:
+      case 'Schedule': {
+        const field = experimentDefinition(t.schedule?.type)?.scheduledNodeField
+        const spec = field && t.schedule[field]
         return (
-          <Box p={4.5}>
-            <ObjectConfiguration config={t} inNode vertical />
-          </Box>
+          <>
+            <SimpleNode template={t} />
+            {spec && <TargetScopeDetails kind={t.schedule.type} spec={spec} />}
+          </>
         )
+      }
+      case 'Task':
+        return t.task?.container ? <Custom template={t} /> : <SimpleNode template={t} />
+      default: {
+        const kind = t.templateType
+        const field = experimentDefinition(kind)?.workflowField
+        const spec = field ? t[field] : undefined
+        return (
+          <Stack spacing={2} sx={{ p: 4.5 }}>
+            <FaultOverview resourceKind={kind} spec={spec ?? {}} type="workflowNode" />
+            <Box>
+              <Typography variant="subtitle2" gutterBottom>
+                {i18n('newE.sections.runSettings')}
+              </Typography>
+              <Table size="small">
+                <TableBody>
+                  <TableRow>
+                    <TableCell>{i18n('newW.node.deadline')}</TableCell>
+                    <TableCell>
+                      <Typography variant="body2" color="textSecondary">
+                        {t.deadline}
+                      </Typography>
+                    </TableCell>
+                  </TableRow>
+                </TableBody>
+              </Table>
+            </Box>
+          </Stack>
+        )
+      }
     }
   }
 

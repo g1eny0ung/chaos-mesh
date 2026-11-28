@@ -125,11 +125,11 @@ func TestOIDCCallback(t *testing.T) {
 				t.Fatalf("status %d, body %s", w.Code, w.Body)
 			}
 			if tc.status == 302 {
-				if cookies["access_token"] != "identity" || cookies["refresh_token"] != "refresh" || w.Header().Get("Location") != "/" {
+				if cookies["oidc_access_token"] != "identity" || cookies["oidc_refresh_token"] != "refresh" || w.Header().Get("Location") != "/" {
 					t.Fatalf("cookies %v, location %q", cookies, w.Header().Get("Location"))
 				}
-				if expiry, err := time.Parse(time.RFC3339, cookies["expiry"]); err != nil || !expiry.After(time.Now()) {
-					t.Fatalf("expiry %q error %v", cookies["expiry"], err)
+				if expiry, err := time.Parse(time.RFC3339, cookies["oidc_expiry"]); err != nil || !expiry.After(time.Now()) {
+					t.Fatalf("expiry %q error %v", cookies["oidc_expiry"], err)
 				}
 			} else if len(cookies) != 0 {
 				t.Fatalf("failed authentication set cookies %v", cookies)
@@ -144,12 +144,12 @@ func TestOIDCMiddleware(t *testing.T) {
 		status                                                 int
 	}{
 		{"other authentication", "", "", "", "", "", 204},
-		{"invalid expiry", "gcp", "invalid", "", "", "", 500},
-		{"valid identity", "gcp", time.Now().Add(time.Hour).Format(time.RFC3339), "", "Bearer existing-identity", "refresh", 204},
-		{"refresh identity", "gcp", time.Now().Add(-time.Hour).Format(time.RFC3339), `{"access_token":"oauth-access","id_token":"new-identity","refresh_token":"new-refresh","expires_in":3600,"token_type":"Bearer"}`, "Bearer new-identity", "new-refresh", 204},
-		{"refresh without rotation", "gcp", time.Now().Add(-time.Hour).Format(time.RFC3339), `{"access_token":"oauth-access","id_token":"new-identity","expires_in":3600,"token_type":"Bearer"}`, "Bearer new-identity", "refresh", 204},
-		{"refresh missing identity", "gcp", time.Now().Add(-time.Hour).Format(time.RFC3339), `{"access_token":"oauth-access","expires_in":3600,"token_type":"Bearer"}`, "", "", 500},
-		{"refresh empty identity", "gcp", time.Now().Add(-time.Hour).Format(time.RFC3339), `{"access_token":"oauth-access","id_token":"","expires_in":3600,"token_type":"Bearer"}`, "", "", 500},
+		{"invalid expiry", "oidc", "invalid", "", "", "", 500},
+		{"valid identity", "oidc", time.Now().Add(time.Hour).Format(time.RFC3339), "", "Bearer existing-identity", "refresh", 204},
+		{"refresh identity", "oidc", time.Now().Add(-time.Hour).Format(time.RFC3339), `{"access_token":"oauth-access","id_token":"new-identity","refresh_token":"new-refresh","expires_in":3600,"token_type":"Bearer"}`, "Bearer new-identity", "new-refresh", 204},
+		{"refresh without rotation", "oidc", time.Now().Add(-time.Hour).Format(time.RFC3339), `{"access_token":"oauth-access","id_token":"new-identity","expires_in":3600,"token_type":"Bearer"}`, "Bearer new-identity", "refresh", 204},
+		{"refresh missing identity", "oidc", time.Now().Add(-time.Hour).Format(time.RFC3339), `{"access_token":"oauth-access","expires_in":3600,"token_type":"Bearer"}`, "", "", 500},
+		{"refresh empty identity", "oidc", time.Now().Add(-time.Hour).Format(time.RFC3339), `{"access_token":"oauth-access","id_token":"","expires_in":3600,"token_type":"Bearer"}`, "", "", 500},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			s := newTestService(t)
@@ -173,17 +173,17 @@ func TestOIDCMiddleware(t *testing.T) {
 			if w.Code != tc.status || continued != (tc.status == 204) {
 				t.Fatalf("status %d, continued %v, body %s", w.Code, continued, w.Body)
 			}
-			if tc.wantToken != "" && responseCookies(w)["access_token"] != strings.TrimPrefix(tc.wantToken, "Bearer ") {
+			if tc.wantToken != "" && responseCookies(w)["oidc_access_token"] != strings.TrimPrefix(tc.wantToken, "Bearer ") {
 				t.Fatalf("cookies %v", responseCookies(w))
 			}
 			if tc.wantRefresh != "" {
 				got := responseCookies(w)
-				if got["refresh_token"] != tc.wantRefresh {
-					t.Errorf("refresh cookie %q, want %q", got["refresh_token"], tc.wantRefresh)
+				if got["oidc_refresh_token"] != tc.wantRefresh {
+					t.Errorf("refresh cookie %q, want %q", got["oidc_refresh_token"], tc.wantRefresh)
 				}
-				expiry, err := time.Parse(time.RFC3339, got["expiry"])
+				expiry, err := time.Parse(time.RFC3339, got["oidc_expiry"])
 				if err != nil || !expiry.After(time.Now().Add(30*time.Minute)) || expiry.After(time.Now().Add(2*time.Hour)) {
-					t.Errorf("expiry cookie %q, error %v", got["expiry"], err)
+					t.Errorf("expiry cookie %q, error %v", got["oidc_expiry"], err)
 				}
 			}
 			if tc.status == 500 && len(responseCookies(w)) != 0 {
@@ -258,13 +258,13 @@ func TestOIDCCustomCARefresh(t *testing.T) {
 		c.Status(204)
 	})
 	req := httptest.NewRequest(http.MethodGet, "/", nil)
-	req.Header.Set("X-Authorization-Method", "gcp")
+	req.Header.Set("X-Authorization-Method", "oidc")
 	req.Header.Set("X-Authorization-AccessToken", "expired-identity")
 	req.Header.Set("X-Authorization-RefreshToken", "refresh")
 	req.Header.Set("X-Authorization-Expiry", time.Now().Add(-time.Hour).Format(time.RFC3339))
 	w := httptest.NewRecorder()
 	router.ServeHTTP(w, req)
-	if w.Code != 204 || responseCookies(w)["access_token"] != "trusted-identity" {
+	if w.Code != 204 || responseCookies(w)["oidc_access_token"] != "trusted-identity" {
 		t.Fatalf("status %d, body %s, cookies %v", w.Code, w.Body, responseCookies(w))
 	}
 	untrusted, err := NewService(&config.ChaosDashboardConfig{RootURL: "https://dashboard.test", OidcIssuerURL: issuer}, logr.Discard())
@@ -296,7 +296,7 @@ func TestOIDCCustomCARefresh(t *testing.T) {
 	}
 	callback := httptest.NewRecorder()
 	router.ServeHTTP(callback, httptest.NewRequest(http.MethodGet, "/callback?code=test-code", nil))
-	if callback.Code != http.StatusFound || responseCookies(callback)["access_token"] != "trusted-identity" {
+	if callback.Code != http.StatusFound || responseCookies(callback)["oidc_access_token"] != "trusted-identity" {
 		t.Fatalf("callback status %d, body %s, cookies %v", callback.Code, callback.Body, responseCookies(callback))
 	}
 }

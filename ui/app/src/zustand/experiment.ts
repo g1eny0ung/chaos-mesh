@@ -14,17 +14,16 @@
  * limitations under the License.
  *
  */
+import type { FormikValues } from 'formik'
 import { create } from 'zustand'
 import { combine } from 'zustand/middleware'
 
-import { Kind } from '@/components/NewExperimentNext/data/types'
+import type { KubernetesKind } from '@/components/AutoForm/kubernetesActionForm'
 
 export type Env = 'k8s' | 'physic'
-export type KindAction = [Kind | '', string]
+export type KindAction = [KubernetesKind | 'PhysicalMachineChaos' | '', string]
 
-export interface AnyObject {
-  [key: string]: AnyObject
-}
+type AnyObject = FormikValues
 
 export const useExperimentStore = create(
   combine(
@@ -46,7 +45,15 @@ export const useExperimentStore = create(
           set({ step2 })
         },
         setEnv: (env: Env) => {
-          set({ env })
+          set({
+            env,
+            kindAction: [env === 'physic' ? 'PhysicalMachineChaos' : '', ''],
+            spec: {},
+            basic: {},
+            fromExternal: false,
+            step1: false,
+            step2: false,
+          })
         },
         setKindAction: (kindAction: KindAction) => {
           set({ kindAction })
@@ -70,6 +77,8 @@ export const useExperimentStore = create(
         }) => {
           set({
             fromExternal: true,
+            step1: false,
+            step2: false,
             env,
             kindAction,
             spec,

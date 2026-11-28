@@ -16,41 +16,41 @@
  */
 import { useGetEvents, useGetEventsPage } from '@/openapi'
 import type { EventPageResponse, GetEventsPageParams, GetEventsPageSort } from '@/openapi/index.schemas'
-import { useAuthStore } from '@/zustand/auth'
+import { keepPreviousData } from '@tanstack/react-query'
+
+import { resourceDetailRefetchInterval } from './queryUtils'
 
 interface EventListParams {
+  namespace?: string
   object_id?: string
   limit?: number
 }
 
-function useEventNamespace() {
-  const namespace = useAuthStore((state) => state.namespace)
-  return namespace === 'All' ? undefined : [namespace]
-}
-
-export function useEventList(params?: EventListParams, enabled = true) {
-  const namespace = useEventNamespace()
-  const objectID = params?.object_id
-
+export function useEventList(
+  { namespace, object_id, limit }: EventListParams,
+  { enabled = true, refresh = false } = {},
+) {
   return useGetEvents(
-    { limit: params?.limit, object_id: objectID ? [objectID] : undefined, namespace },
-    { query: { enabled } },
+    { limit, object_id: object_id ? [object_id] : undefined, namespace: namespace ? [namespace] : undefined },
+    { query: { enabled, refetchInterval: refresh ? resourceDetailRefetchInterval : undefined } },
   )
 }
 
 export type EventSort = Exclude<GetEventsPageSort, 'id'>
 
-export type EventPageParams = Required<Pick<GetEventsPageParams, 'page' | 'limit' | 'order'>> & { sort: EventSort }
+export type EventPageFilters = Pick<GetEventsPageParams, 'namespace' | 'kind' | 'name' | 'object_id' | 'start' | 'end'>
+
+export type EventPageParams = EventPageFilters &
+  Required<Pick<GetEventsPageParams, 'page' | 'limit' | 'order'>> & { sort: EventSort }
 
 export type EventPage = EventPageResponse & Required<Pick<EventPageResponse, 'total' | 'total_pages'>>
 
 export function useEventPage(params: EventPageParams) {
-  const namespace = useEventNamespace()
-
   return useGetEventsPage(
-    { ...params, namespace, include_total: true },
+    { ...params, include_total: true },
     {
       query: {
+        placeholderData: keepPreviousData,
         select: (page): EventPage => {
           const { total, total_pages } = page
           if (total === undefined || total_pages === undefined) {

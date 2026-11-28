@@ -1,22 +1,39 @@
 {
+  "sidebar": {
+    "namespaceScope": "命名空间：{namespace}",
+    "insights": "概览",
+    "resources": "资源",
+    "navigation": "主导航",
+    "open": "打开导航",
+    "close": "关闭导航",
+    "collapse": "折叠侧边栏",
+    "expand": "展开侧边栏"
+  },
+  "pageNotFound": {
+    "title": "页面不存在",
+    "backToDashboard": "返回仪表盘"
+  },
   "dashboard": {
     "title": "仪表盘",
+    "configLoadFailed": "无法加载仪表盘配置。",
     "tutorial": {
-      "title": "教程",
-      "desc": "📖 快速浏览 Chaos Mesh Dashboard 的各项功能",
+      "welcome": "欢迎使用 Chaos Mesh！",
+      "open": "打开教程",
+      "complete": "教程完成",
+      "loadFailed": "无法加载教程，请刷新页面后重试。",
+      "desc": "跟随教程了解侧栏各页面的用途，找到管理实验和查看事件的入口。",
+      "previous": "上一步",
+      "next": "下一步",
+      "finish": "完成",
+      "progress": "第 {current} 步，共 {total} 步",
       "steps": {
-        "dashboard": "仪表盘是对 Chaos Mesh 的概览，这里你可以观察到所有实验的运行状态。",
-        "workflows": "工作流页面管理着所有的工作流。这里允许你编排多个实验来模拟更加真实的故障。",
-        "schedules": "计划页面管理着所有的计划。这里允许你周期性地运行一个实验。",
-        "experiments": "实验页面管理着所有的实验，这里你可以对实验进行多种操作（暂停，更新，归档等）。",
-        "events": "事件页面展示了所有产生的事件。",
-        "archives": "归档页面展示了所有已归档的工作流，计划和实验。",
-        "newW": "你可以在这里开始你的第一个工作流。",
-        "newS": "你可以在这里开始你的第一个计划。",
-        "newE": "你可以在这里开始你的第一个实验。",
-        "search": "搜索提供了多种语法来帮助你快速地定位工作流，计划和实验。",
-        "namespace": "通过选择不同的命名空间来浏览各自的对象。",
-        "end": "🎉 恭喜你完成了所有的教程步骤！点击空白处即可退出。"
+        "dashboard": "查看实验的运行状态和最近发生的事件。",
+        "workflows": "编排多个实验，让它们按顺序运行或并行运行。",
+        "schedules": "设置实验的运行周期，让实验定时执行。",
+        "experiments": "创建、暂停、恢复或归档实验。",
+        "events": "查看事件消息及其对应的资源。",
+        "archives": "查看已归档的实验、计划和工作流的定义。",
+        "end": "点击「完成」结束教程。"
       }
     },
     "newbie": "新手",
@@ -26,43 +43,89 @@
     "startASchedule": "从计划开始",
     "startAScheduleDesc": "计划允许你周期性地运行一个实验",
     "totalStatus": "当前实验状态",
-    "recent": "最近事件"
+    "totalStatusLoadFailed": "无法加载实验状态",
+    "timeline": {
+      "title": "活动时间轴",
+      "otherEvents": "其他事件",
+      "object": "资源",
+      "event": "事件",
+      "trigger": "计划触发",
+      "created": "创建",
+      "started": "开始运行",
+      "running": "运行中",
+      "execution": "运行时段",
+      "ongoingSince": "开始于 {start}",
+      "timeRange": "{start} 至 {end}",
+      "groupLabel": "{name}，{start} 至 {end}，共 {count} 条记录",
+      "rangeLabel": "时间范围",
+      "last15Minutes": "最近 15 分钟",
+      "lastHour": "最近 1 小时",
+      "last6Hours": "最近 6 小时",
+      "lastDay": "最近 24 小时",
+      "last3Days": "最近 3 天",
+      "last7Days": "最近 7 天",
+      "viewLabel": "排列方式",
+      "lanes": "按资源",
+      "chronological": "按时间",
+      "refresh": "刷新",
+      "loadFailed": "部分记录加载失败。",
+      "empty": "所选时间范围内没有记录",
+      "loadEarlier": "加载更早的事件",
+      "openObject": "查看详情"
+    },
+    "recentEvents": "最近事件"
   },
   "newE": {
-    "title": "新的实验",
-    "titleStep1": "注入到",
-    "titleStep2": "实验信息",
-    "steps": {
-      "basic": "元信息",
-      "scope": "范围",
-      "run": "运行"
+    "create": "创建实验",
+    "sections": {
+      "injectionTarget": "选择注入目标",
+      "configuration": "配置实验",
+      "basicInformation": "基本信息",
+      "targetScope": "作用范围",
+      "runSettings": "运行设置"
     },
-    "loadFrom": "加载自",
-    "byYAML": "通过 YAML",
-    "byYAMLDesc": "通过填写或上传 YAML 的方式创建实验或计划",
+    "loadExistingExperiment": "从已有实验加载",
+    "createFromYAML": "通过 YAML 创建",
+    "createFromYAMLDescription": "填写或上传 YAML，以创建实验或定时任务。",
     "basic": {
-      "nameHelper": "实验的名称",
-      "namespaceHelper": "选择命名空间"
+      "nameHelper": "填写实验名称。",
+      "resourceNamespaceHelper": "选择用于创建实验资源的命名空间。"
     },
     "scope": {
-      "namespaceSelectorsHelper": "指定目标 Pod 所属的命名空间（namespace）。",
-      "labelSelectorsHelper": "指定目标 Pod 带有的标签（label）。",
-      "annotationSelectorsHelper": "指定目标 Pod 带有的注解（annotation）。",
-      "phaseSelectorsHelper": "指定目标 Pod 所处的阶段（phase）。",
-      "mode": "模式",
-      "modeHelper": "选择实验模式",
-      "modeValue": "模式值",
-      "modeValueHelper": "请填写模式值",
-      "targetPodsPreview": "预览目标 Pod",
-      "targetPodsPreviewHelper": "通过勾选 Pod 来进一步限制范围",
-      "noPodsFound": "未发现 Pod",
-      "targetPhysicalMachinesPreview": "预览目标物理机",
-      "targetPhysicalMachinesPreviewHelper": "通过勾选物理机来进一步限制范围",
-      "noPhysicalMachinesFound": "未发现物理机"
+      "namespaceSelectorsHelper": "选择目标所在的命名空间。",
+      "mapHelper": "选择或输入“键: 值”，然后按 Enter。输入“键:”可匹配空值。",
+      "targetsHelper": "选择或输入“命名空间:名称”，然后按 Enter。指定目标优先于其他筛选条件。清空此列表后将按筛选条件选择目标。",
+      "expressionKey": "标签键",
+      "expressionOperator": "运算符",
+      "expressionValues": "标签值",
+      "addExpression": "添加表达式",
+      "removeExpression": "移除表达式",
+      "expressionError": "请填写标签键并选择运算符。In 和 NotIn 至少需要一个值，Exists 和 DoesNotExist 无需填写值。",
+      "targetError": "请按“命名空间:名称”填写目标。",
+      "mapError": "请输入键、英文冒号和值。",
+      "namespaceError": "请选择至少一个命名空间，或指定 Pod 名称。",
+      "hostScopeError": "请选择至少一台物理机，或填写筛选条件。",
+      "previewIncomplete": "填写完整的筛选条件后可预览目标。",
+      "previewLoading": "正在加载目标…",
+      "previewError": "无法加载匹配的目标。",
+      "phaseSelectorsHelper": "选择目标 Pod 必须处于的运行阶段。",
+      "injectionMode": "注入模式",
+      "injectionModeHelper": "选择如何从匹配的对象中注入故障。",
+      "countOrPercentage": "数量或百分比",
+      "countOrPercentageHelper": "根据注入模式填写固定数量或百分比。",
+      "explicitTargetsPreviewHelper": "当前预览仅显示显式指定的目标。清空「更多选项」中的目标名单后，将重新使用筛选条件。",
+      "targetPodsPreview": "目标 Pod 预览",
+      "targetPodsPreviewHelper": "取消勾选不希望注入故障的 Pod，以进一步缩小作用范围。",
+      "noPodsFound": "没有找到符合当前条件的 Pod。",
+      "targetPhysicalMachinesPreview": "目标物理机预览",
+      "targetPhysicalMachinesPreviewHelper": "取消勾选不希望注入故障的物理机，以进一步缩小作用范围。",
+      "noPhysicalMachinesFound": "没有找到符合当前条件的物理机。"
     },
     "target": {
-      "kind": "类别",
-      "action": "行为",
+      "hostActionGroup": "动作分组",
+      "hostAction": "动作",
+      "faultType": "故障类型",
+      "faultAction": "故障动作",
       "aws": {
         "title": "AWS 故障"
       },
@@ -76,7 +139,7 @@
         "title": "GCP 故障"
       },
       "io": {
-        "title": "文件系统注入"
+        "title": "I/O 故障"
       },
       "jvm": {
         "title": "JVM 故障"
@@ -90,8 +153,8 @@
       "network": {
         "title": "网络攻击",
         "target": {
-          "title": "目标",
-          "podsPreview": "预览目标 Pod"
+          "scope": "目标作用范围",
+          "podsPreview": "目标 Pod 预览"
         }
       },
       "http": {
@@ -114,14 +177,28 @@
       }
     },
     "run": {
-      "continuous": "持续运行"
+      "continuousWithoutDuration": "持续运行（不设时长）"
     },
-    "complete": "所有步骤已完成"
+    "configurationComplete": "实验配置已完成"
+  },
+  "resourceOverview": {
+    "cron": "Cron 表达式",
+    "actionParameters": "动作参数",
+    "faultConfiguration": "故障配置",
+    "singleRun": "单次运行配置",
+    "networkTarget": "网络对端",
+    "selector": "选择器",
+    "resourceInformation": "资源信息"
   },
   "experiments": {
     "title": "实验",
     "single": "实验",
     "notFound": "未发现实验",
+    "totalCount": "共 {count} 个实验",
+    "selectedCount": "已选择 {count} 个",
+    "type": "类型",
+    "typeFilter": "按实验类型筛选",
+    "allTypes": "全部类型",
     "deleteMulti": "归档所选实验",
     "deleteDesc": "你仍然可以在归档中找到此实验",
     "pauseDesc": "你可以在同一位置重启这个实验",
@@ -129,6 +206,7 @@
   },
   "newS": {
     "title": "新的计划",
+    "loadExistingSchedule": "从已有计划加载",
     "titleStep2": "填写计划信息",
     "basic": {
       "nameHelper": "计划的名称",
@@ -147,12 +225,20 @@
     "title": "计划",
     "single": "计划",
     "notFound": "未发现计划",
+    "totalCount": "共 {count} 个计划",
+    "selectedCount": "已选择 {count} 个",
+    "type": "类型",
+    "typeFilter": "按计划类型筛选",
+    "allTypes": "全部类型",
     "deleteMulti": "归档所选计划",
     "deleteDesc": "你仍然可以在归档中找到此计划"
   },
   "newW": {
     "title": "新的工作流",
     "titleBasic": "工作流信息",
+    "namespaceLoading": "正在加载命名空间…",
+    "namespaceLoadFailed": "无法加载命名空间。",
+    "noNamespaces": "没有可用的命名空间。",
     "node": {
       "choose": "选择任务类型",
       "single": "单一",
@@ -214,10 +300,30 @@
   },
   "workflows": {
     "title": "工作流",
+    "single": "工作流",
     "notFound": "未发现工作流",
+    "totalCount": "共 {count} 个工作流",
+    "selectedCount": "已选择 {count} 个",
+    "createdAt": "创建于：{time}",
+    "endedAt": "结束于：{time}",
+    "rerun": "重新运行",
+    "rerunTitle": "重新运行 {name}",
+    "rerunDesc": "这将使用相同的配置重新创建一个工作流。",
     "deleteDesc": "你仍然可以在归档中找到此工作流"
   },
   "workflow": {
+    "fitView": "适应视图",
+    "exportError": {
+      "unsavedNode": "请先保存节点 {names} 的设置，再提交工作流。",
+      "missingEndpoint": "连接 {names} 的线缺少端点。请删除这条线并重新连接节点。",
+      "groupLink": "请删除节点 {names} 之间的连线。在顶层连接分组，组内按子节点列表执行。",
+      "branch": "节点 {names} 的连线出现分支或汇合。请将并发步骤放入 Parallel 分组，或将节点连成一条链。",
+      "multipleStarts": "发现多个起始节点（{names}）。请按执行顺序连接节点，或将它们放入 Serial 或 Parallel 分组。",
+      "cycle": "这些节点形成了环（{names}）。请移除一条连线，为工作流指定起点和终点。",
+      "conflictingGroup": "名为 {names} 的分组包含不同的子节点。请为这些分组分别命名。",
+      "unreachable": "请将这些节点放在画布顶层或 Serial、Parallel 分组中，再提交工作流（{names}）。"
+    },
+    "templates": "模板数",
     "entry": "入口",
     "time": "时间",
     "status": {
@@ -232,6 +338,26 @@
     "notFound": "未发现事件",
     "eventsPerPage": "每页事件数",
     "absoluteTime": "具体时间",
+    "filters": {
+      "label": "筛选事件",
+      "allNamespaces": "所有命名空间",
+      "allKinds": "所有类型",
+      "matchBy": "匹配方式",
+      "objectName": "对象名称",
+      "objectUid": "对象 UID",
+      "exactMatch": "精确匹配",
+      "timeRange": "时间范围",
+      "allTime": "不限时间",
+      "lastHour": "最近 1 小时",
+      "lastDay": "最近 24 小时",
+      "lastWeek": "最近 7 天",
+      "custom": "自定义时间",
+      "start": "开始时间（本地时间）",
+      "end": "结束时间（本地时间）",
+      "clear": "清除",
+      "invalidRange": "开始时间必须早于或等于结束时间。",
+      "noMatches": "没有符合当前筛选条件的事件。"
+    },
     "event": {
       "uuid": "UUID",
       "namespace": "命名空间",
@@ -244,6 +370,9 @@
   "archives": {
     "title": "归档",
     "single": "归档",
+    "loadFailed": "无法加载归档",
+    "totalCount": "共 {count} 条归档",
+    "selectedCount": "已选择 {count} 条",
     "notFound": "未发现归档",
     "deleteMulti": "删除所选归档",
     "deleteDesc": "归档将被永久删除"
@@ -253,7 +382,22 @@
     "single": "物理机",
     "notFound": "未发现物理机"
   },
+  "auth": {
+    "title": "认证",
+    "account": "账号",
+    "email": "邮箱地址",
+    "emailUnavailable": "暂时无法获取邮箱地址",
+    "gcp": "Google",
+    "oidc": "OIDC",
+    "sessionLoadFailed": "无法检查 Google 登录会话。",
+    "sessionExpired": "Google 登录会话已过期，请重新登录。",
+    "signInMethod": "登录方式",
+    "logoutDescription": "退出后需要重新登录。",
+    "showToken": "显示令牌",
+    "hideToken": "隐藏令牌"
+  },
   "settings": {
+    "updateSuccess": "设置已更新。",
     "title": "设置",
     "debugMode": {
       "title": "调试模式",
@@ -263,13 +407,25 @@
       "title": "允许 kube-system 命名空间",
       "choose": "在创建实验时允许在范围内选择 kube-system 命名空间。"
     },
-    "useNewPhysicalMachineCRD": {
-      "title": "使用新的 PhysicalMachine CRD",
-      "choose": "创建 PhysicalMachineChaos 时，检索可用的 PhysicalMachines 而不是提供地址字段。"
+    "useLegacyHostAddresses": {
+      "title": "使用旧版主机地址",
+      "choose": "创建 PhysicalMachineChaos 实验时手动输入主机地址。"
+    },
+    "eventTimeFormat": {
+      "title": "具体时间",
+      "choose": "使用具体的日期和时间显示事件时间，而不是相对时间。"
+    },
+    "tutorialCard": {
+      "title": "显示教程卡片",
+      "choose": "通过仪表盘上的欢迎卡片打开教程。"
+    },
+    "general": {
+      "title": "通用"
     },
     "theme": {
       "title": "主题",
       "choose": "选择主题。",
+      "auto": "跟随系统",
       "light": "浅色",
       "dark": "暗色"
     },
@@ -280,27 +436,31 @@
       "zh": "简体中文"
     },
     "addToken": {
-      "prompt": "输入令牌（RBAC 鉴权）以继续",
-      "prompt2": "不知道如何获取令牌？",
-      "prompt3": "点击这里生成",
-      "generator": "令牌辅助生成器",
-      "generatorHelper": "👇 通过选择不同的命名空间和角色生成不同的令牌。",
-      "generatorHelper2": "1. 选择后，将以下内容另存为 rbac.yaml。",
-      "generatorHelper3": "2. 然后运行如下命令：",
-      "generatorHelperGetTokenHeader": "3. 获取令牌",
-      "generatorHelperGetTokenCase1": "如果您使用的 Kubernetes 版本高于 1.24，您需要手动生成令牌：",
-      "generatorHelperGetTokenCase2": "否则令牌已经自动生成，请通过如下命令查看：",
+      "prompt": "登录 Chaos Mesh",
+      "googleSignIn": "使用 Google 登录",
+      "oidcSignIn": "使用 OIDC 登录",
+      "or": "或使用 Kubernetes 令牌",
+      "signIn": "登录",
+      "getToken": "如何获取令牌？",
+      "tokenName": "令牌名称",
+      "kubernetesToken": "Kubernetes 令牌",
+      "invalidToken": "请检查令牌是否有效",
+      "applyConfig": "保存为 rbac.yaml 后应用配置",
+      "createToken": "创建令牌",
+      "legacyToken": "查看自动生成的令牌",
+      "kubernetesVersion": "Kubernetes 版本",
+      "previewLoading": "正在加载 YAML…",
+      "previewError": "无法加载 RBAC 配置。",
+      "previewEmpty": "未返回 RBAC 配置。",
+      "copyItem": "复制{item}",
+      "viewer": "查看者",
+      "manager": "管理者",
       "clustered": "集群范围",
       "role": "角色",
-      "roleHelper": "选择角色",
-      "nameHelper": "请输入令牌名称",
       "nameValidation": "令牌名称不能为空",
       "token": "令牌",
-      "tokenHelper": "请输入令牌",
       "tokenValidation": "令牌不能为空",
-      "duplicateDesc": "令牌名称不能重复",
-      "or": "或者使用以下方式鉴权",
-      "gcp": "当前使用 Google 登录"
+      "duplicateDesc": "令牌名称不能重复"
     }
   },
   "swagger": {
@@ -319,6 +479,7 @@
     }
   },
   "common": {
+    "retry": "重试",
     "add": "添加",
     "moreOptions": "更多选项",
     "batchOperation": "批量操作",
@@ -330,6 +491,7 @@
     "confirm": "确认",
     "copied": "已复制！",
     "copy": "复制",
+    "copyFailed": "无法复制到剪贴板。",
     "definition": "定义",
     "delete": "删除",
     "deleteDesc": "此操作不可逆",
@@ -361,6 +523,7 @@
     "tutorial": "教程",
     "update": "更新",
     "upload": "上传",
+    "yamlSyntaxError": "YAML 第 {line} 行有语法错误。{message}",
     "use": "使用",
     "using": "使用中",
     "uuid": "UUID",
@@ -370,6 +533,7 @@
     "created": "创建于"
   },
   "status": {
+    "archived": "已归档",
     "injecting": "注入中",
     "running": "运行中",
     "finished": "完成",
@@ -396,11 +560,17 @@
     "labels": "标签",
     "annotations": "注解",
     "namespaceSelectors": "命名空间选择器",
+    "fieldSelectors": "字段选择器",
+    "expressionSelectors": "表达式选择器",
     "labelSelectors": "标签选择器",
     "annotationSelectors": "注解选择器",
+    "nodes": "节点",
+    "pods": "Pod",
+    "nodeSelectors": "节点选择器",
     "podPhaseSelectors": "阶段选择器"
   },
   "physic": {
+    "physicalMachines": "物理机",
     "address": "地址",
     "addressHelper": "键入并以回车结束来添加一个或多个 chaosd 地址"
   }

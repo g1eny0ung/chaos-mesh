@@ -16,7 +16,7 @@
  */
 import messages from '@/i18n/messages'
 import { flatten } from 'flat'
-import { useMemo } from 'react'
+import { useEffect, useMemo } from 'react'
 import { IntlProvider as ReactIntlProvider } from 'react-intl'
 
 import { useSystemStore } from './zustand/system'
@@ -24,6 +24,10 @@ import { useSystemStore } from './zustand/system'
 const IntlProvider: ReactFCWithChildren = ({ children }) => {
   const lang = useSystemStore((state) => state.lang)
   const intlMessages = useMemo<Record<string, string>>(() => flatten(messages[lang]), [lang])
+
+  useEffect(() => {
+    document.documentElement.lang = lang
+  }, [lang])
 
   return (
     <ReactIntlProvider messages={intlMessages} locale={lang} defaultLocale="en">

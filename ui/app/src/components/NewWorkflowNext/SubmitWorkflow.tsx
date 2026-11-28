@@ -15,22 +15,23 @@
  *
  */
 import { Stale } from '@/api/queryUtils'
-import ConfirmDialog from '@/mui-extends/ConfirmDialog'
-import Paper from '@/mui-extends/Paper'
-import Space from '@/mui-extends/Space'
 import { useGetCommonChaosAvailableNamespaces, usePostWorkflows } from '@/openapi'
+import type { V1alpha1Workflow } from '@/openapi/index.schemas'
 import { useSettingStore } from '@/zustand/setting'
 import { useWorkflowActions } from '@/zustand/workflow'
-import { Box, Divider, MenuItem, Typography } from '@mui/material'
+import { Box, Button, Divider, Option, Stack, Typography } from '@mui/joy'
 import { Form, Formik } from 'formik'
-import yaml from 'js-yaml'
-import { lazy, useEffect, useState } from 'react'
+import * as yaml from 'js-yaml'
+import { lazy, useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router'
 import * as Yup from 'yup'
 
+import AppDialog from '@/components/AppDialog'
 import { SelectField, Submit, TextField } from '@/components/FormField'
 import FormikEffect from '@/components/FormikEffect'
 import { T } from '@/components/T'
+
+import { loadYaml } from '@/lib/yaml'
 
 const YAMLEditor = lazy(() => import('@/components/YAMLEditor'))
 
@@ -54,6 +55,10 @@ interface SubmitWorkflowProps {
 
 export default function SubmitWorkflow({ open, setOpen, workflow }: SubmitWorkflowProps) {
   const navigate = useNavigate()
+  const entryDeadline = useMemo(() => {
+    const { spec } = loadYaml(workflow) as V1alpha1Workflow
+    return spec?.templates?.find((template) => template.name === spec.entry)?.deadline ?? ''
+  }, [workflow])
 
   const [data, setData] = useState(workflow)
   const [workflowBasic, setWorkflowBasic] = useState<WorkflowBasic>({
@@ -71,28 +76,36 @@ export default function SubmitWorkflow({ open, setOpen, workflow }: SubmitWorkfl
 
   useEffect(() => {
     setData((oldData) => {
-      let { metadata, spec, ...rest }: any = yaml.load(oldData)
+      const { metadata, spec, ...rest } = loadYaml(oldData) as V1alpha1Workflow
       const { name, namespace, deadline } = workflowBasic
-      metadata = { ...metadata, name, namespace }
+      const entry = spec?.templates?.find((template) => template.name === spec.entry)
 
-      if (deadline) {
-        spec.templates[0].deadline = deadline
+      if (deadline && entry) {
+        entry.deadline = deadline
       }
 
-      return yaml.dump({ ...rest, metadata, spec })
+      return yaml.dump({ ...rest, metadata: { ...metadata, name, namespace }, spec })
     })
   }, [workflowBasic])
 
-  const { data: namespaces } = useGetCommonChaosAvailableNamespaces({
-    query: {
-      enabled: false,
-      staleTime: Stale.DAY,
-    },
+  const {
+    data: namespaces = [],
+    isFetching: fetchingNamespaces,
+    isError: namespaceLoadFailed,
+    refetch: refetchNamespaces,
+  } = useGetCommonChaosAvailableNamespaces({
+    query: { enabled: open, staleTime: Stale.DAY },
   })
+  const noNamespaces = namespaces.length === 0
+  const namespaceMessage = fetchingNamespaces
+    ? 'newW.namespaceLoading'
+    : namespaceLoadFailed
+      ? 'newW.namespaceLoadFailed'
+      : 'newW.noNamespaces'
   const { mutateAsync } = usePostWorkflows()
 
   const submitWorkflow = () => {
-    const payload: any = yaml.load(data)
+    const payload: any = loadYaml(data)
 
     if (debugMode) {
       console.info('submitWorkflow => payload', payload)
@@ -112,23 +125,26 @@ export default function SubmitWorkflow({ open, setOpen, workflow }: SubmitWorkfl
   }
 
   return (
-    <ConfirmDialog
+    <AppDialog
       open={open}
-      close={() => setOpen(false)}
+      onClose={() => setOpen(false)}
       title="Fill in the basic information and submit"
-      dialogProps={{
-        PaperProps: {
-          style: { width: 1024, height: 768, maxWidth: 'unset' },
-        },
-      }}
+      modalDialogProps={{ sx: { width: 1024, height: 'min(768px, calc(100dvh - 32px))' } }}
     >
-      <Space spacing={6} direction="row" height="100%">
-        <Box flexGrow={0} flexShrink={0} flexBasis="45%">
+      <Stack spacing={3} direction={{ xs: 'column', md: 'row' }} sx={{ height: '100%', minHeight: 0 }}>
+        <Box
+          sx={{
+            flexGrow: 0,
+            flexShrink: 0,
+            flexBasis: '45%',
+          }}
+        >
           <Formik
+            enableReinitialize
             initialValues={{
               name: '',
               namespace: '',
-              deadline: '',
+              deadline: entryDeadline,
             }}
             validationSchema={validationSchema}
             onSubmit={submitWorkflow}
@@ -137,7 +153,7 @@ export default function SubmitWorkflow({ open, setOpen, workflow }: SubmitWorkfl
               <>
                 <FormikEffect didUpdate={setWorkflowBasic} />
                 <Form>
-                  <Space>
+                  <Stack spacing={1.5}>
                     <TextField
                       name="name"
                       label={<T id="common.name" />}
@@ -147,17 +163,39 @@ export default function SubmitWorkflow({ open, setOpen, workflow }: SubmitWorkfl
                     <SelectField
                       name="namespace"
                       label={<T id="k8s.namespace" />}
+                      disabled={noNamespaces}
                       helperText={
-                        errors.namespace && touched.namespace ? errors.namespace : <T id="newE.basic.namespaceHelper" />
+                        noNamespaces ? (
+                          <span role="status">
+                            <T id={namespaceMessage} />
+                          </span>
+                        ) : errors.namespace && touched.namespace ? (
+                          errors.namespace
+                        ) : (
+                          <T id="newE.basic.resourceNamespaceHelper" />
+                        )
                       }
                       error={errors.namespace && touched.namespace ? true : false}
                     >
-                      {namespaces!.map((n) => (
-                        <MenuItem key={n} value={n}>
+                      {namespaces.map((n) => (
+                        <Option key={n} value={n}>
                           {n}
-                        </MenuItem>
+                        </Option>
                       ))}
                     </SelectField>
+                    {noNamespaces && namespaceLoadFailed && (
+                      <Box>
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outlined"
+                          loading={fetchingNamespaces}
+                          onClick={() => void refetchNamespaces()}
+                        >
+                          <T id="common.retry" />
+                        </Button>
+                      </Box>
+                    )}
                     <TextField
                       name="deadline"
                       label={<T id="newW.node.deadline" />}
@@ -166,23 +204,28 @@ export default function SubmitWorkflow({ open, setOpen, workflow }: SubmitWorkfl
                       }
                       error={errors.deadline && touched.deadline ? true : false}
                     />
-                    <Submit />
-                  </Space>
+                    <Submit disabled={noNamespaces} />
+                  </Stack>
                 </Form>
               </>
             )}
           </Formik>
         </Box>
-        <Divider orientation="vertical" flexItem />
-        <Space spacing={1.5} flex={1}>
-          <Typography variant="body2" fontWeight={500}>
+        <Divider orientation="vertical" sx={{ display: { xs: 'none', md: 'block' } }} />
+        <Stack spacing={0.75} sx={{ flex: 1, minHeight: 0 }}>
+          <Typography
+            level="body-sm"
+            sx={{
+              fontWeight: 500,
+            }}
+          >
             Preview
           </Typography>
-          <Paper sx={{ width: '100%', p: 0 }}>
+          <Box sx={{ width: '100%', flex: 1, minHeight: 0 }}>
             <YAMLEditor data={data} />
-          </Paper>
-        </Space>
-      </Space>
-    </ConfirmDialog>
+          </Box>
+        </Stack>
+      </Stack>
+    </AppDialog>
   )
 }

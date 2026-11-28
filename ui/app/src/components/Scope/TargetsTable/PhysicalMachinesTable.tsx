@@ -14,10 +14,11 @@
  * limitations under the License.
  *
  */
-import PaperContainer from '@/mui-extends/PaperContainer'
 import type { TypesPhysicalMachine } from '@/openapi/index.schemas'
-import { Checkbox, Table, TableBody, TableCell, TableContainer, TableHead, TableRow } from '@mui/material'
+import { Checkbox } from '@mui/joy'
+import { useIntl } from 'react-intl'
 
+import DataTable from '@/components/DataTable'
 import { T } from '@/components/T'
 
 import { TargetsTableActions } from '.'
@@ -27,40 +28,51 @@ interface PhysicalMachinesTableProps extends TargetsTableActions {
 }
 
 export default function PhysicalMachinesTable({ data, handleSelect, isSelected }: PhysicalMachinesTableProps) {
-  return (
-    <TableContainer component={PaperContainer}>
-      <Table>
-        <TableHead>
-          <TableRow>
-            <TableCell />
-            <TableCell>
-              <T id="common.name" />
-            </TableCell>
-            <TableCell>
-              <T id="k8s.namespace" />
-            </TableCell>
-            <TableCell>
-              <T id="physic.address" />
-            </TableCell>
-          </TableRow>
-        </TableHead>
-        <TableBody>
-          {data.map((d) => {
-            const key = `${d.namespace}:${d.name}`
+  const intl = useIntl()
 
-            return (
-              <TableRow key={key} onClick={handleSelect(key)}>
-                <TableCell padding="checkbox">
-                  <Checkbox checked={isSelected(key)} />
-                </TableCell>
-                <TableCell>{d.name}</TableCell>
-                <TableCell>{d.namespace}</TableCell>
-                <TableCell>{d.address}</TableCell>
-              </TableRow>
-            )
-          })}
-        </TableBody>
-      </Table>
-    </TableContainer>
+  return (
+    <DataTable
+      label={intl.formatMessage({ id: 'newE.scope.targetPhysicalMachinesPreview' })}
+      hoverRow
+      stickyHeader
+      size="sm"
+      scrollSx={{ maxHeight: 768, border: '1px solid', borderColor: 'divider', borderRadius: 'sm' }}
+    >
+      <thead>
+        <tr>
+          <th style={{ width: 40 }} />
+          <th>
+            <T id="common.name" />
+          </th>
+          <th>
+            <T id="k8s.namespace" />
+          </th>
+          <th>
+            <T id="physic.address" />
+          </th>
+        </tr>
+      </thead>
+      <tbody>
+        {data.map((machine) => {
+          const key = `${machine.namespace}:${machine.name}`
+
+          return (
+            <tr key={key} onClick={handleSelect(key)} style={{ cursor: 'pointer' }}>
+              <td>
+                <Checkbox
+                  checked={isSelected(key)}
+                  readOnly
+                  color="primary"
+                  slotProps={{ input: { 'aria-label': `Select ${machine.name}` } }}
+                />
+              </td>
+              <td>{machine.name}</td>
+              <td>{machine.namespace}</td>
+              <td>{machine.address}</td>
+            </tr>
+          )
+        })}
+      </tbody>
+    </DataTable>
   )
 }

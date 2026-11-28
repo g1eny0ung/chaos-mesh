@@ -158,7 +158,7 @@ export const actions = ['latency', 'fault', 'attrOverride', 'mistake'],
           field: 'select',
           label: 'filling',
           value: '',
-          items: ['zero', 'random'],
+          items: ['random', 'zero'],
           helperText: 'Optional. Filling determines what is filled in the mistake data.',
         },
         {

@@ -82,11 +82,13 @@ type AzureSelector struct {
 
 	// DiskName indicates the name of the disk.
 	// Needed in disk-detach.
+	// +ui:form:when=action=='disk-detach'
 	// +optional
 	DiskName *string `json:"diskName,omitempty" webhook:"DiskName,nilable"`
 
 	// LUN indicates the Logical Unit Number of the data disk.
 	// Needed in disk-detach.
+	// +ui:form:when=action=='disk-detach'
 	// +optional
 	LUN *int `json:"lun,omitempty" webhook:"LUN,nilable"`
 

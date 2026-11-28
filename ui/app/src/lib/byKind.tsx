@@ -14,61 +14,84 @@
  * limitations under the License.
  *
  */
+import AccountTreeOutlinedIcon from '@mui/icons-material/AccountTreeOutlined'
+import CheckCircleRoundedIcon from '@mui/icons-material/CheckCircleRounded'
+import FolderOutlinedIcon from '@mui/icons-material/FolderOutlined'
+import HttpOutlinedIcon from '@mui/icons-material/HttpOutlined'
+import HubOutlinedIcon from '@mui/icons-material/HubOutlined'
+import LanguageOutlinedIcon from '@mui/icons-material/LanguageOutlined'
 import LinearScaleIcon from '@mui/icons-material/LinearScale'
+import MemoryOutlinedIcon from '@mui/icons-material/MemoryOutlined'
+import ScheduleOutlinedIcon from '@mui/icons-material/ScheduleOutlined'
+import ScienceOutlinedIcon from '@mui/icons-material/ScienceOutlined'
+import StorageOutlinedIcon from '@mui/icons-material/StorageOutlined'
+import TerminalOutlinedIcon from '@mui/icons-material/TerminalOutlined'
 import TimelapseIcon from '@mui/icons-material/Timelapse'
-import { SvgIcon } from '@mui/material'
+import { SvgIcon } from '@mui/joy'
+import AWSIcon from '@thesvg/react/aws'
+import GCPIcon from '@thesvg/react/google-cloud'
+import KubernetesIcon from '@thesvg/react/kubernetes'
 
-import { type ExperimentKind } from '@/components/NewExperiment/types'
-import i18n from '@/components/T'
+import { T } from '@/components/T'
 
-import AWSIcon from '@/images/chaos/aws.svg?react'
 import DiskIcon from '@/images/chaos/disk.svg?react'
-import DNSIcon from '@/images/chaos/dns.svg?react'
-import GCPIcon from '@/images/chaos/gcp.svg?react'
-import HTTPIcon from '@/images/chaos/http.svg?react'
-import FileSystemIOIcon from '@/images/chaos/io.svg?react'
+import BlockDeviceIcon from '@/images/chaos/io.svg?react'
 import JavaIcon from '@/images/chaos/java.svg?react'
 import LinuxKernelIcon from '@/images/chaos/kernel.svg?react'
-import NetworkIcon from '@/images/chaos/network.svg?react'
 import PodLifecycleIcon from '@/images/chaos/pod.svg?react'
-import ProcessIcon from '@/images/chaos/process.svg?react'
-import StressIcon from '@/images/chaos/stress.svg?react'
-import ClockIcon from '@/images/chaos/time.svg?react'
-import K8SIcon from '@/images/k8s.svg?react'
-import PhysicIcon from '@/images/physic.svg?react'
+
+import { experimentDefinition } from './experimentCatalog'
+
+const materialIcons = new Map([
+  ['physic', StorageOutlinedIcon],
+  ['PhysicalMachineChaos', StorageOutlinedIcon],
+  ['DNSChaos', LanguageOutlinedIcon],
+  ['IOChaos', FolderOutlinedIcon],
+  ['HTTPChaos', HttpOutlinedIcon],
+  ['NetworkChaos', HubOutlinedIcon],
+  ['ProcessChaos', TerminalOutlinedIcon],
+  ['StressChaos', MemoryOutlinedIcon],
+  ['TimeChaos', ScheduleOutlinedIcon],
+  ['Schedule', ScheduleOutlinedIcon],
+  ['Workflow', AccountTreeOutlinedIcon],
+])
+
+const kindIconFontSize = {
+  small: 'var(--joy-fontSize-xl)',
+  medium: 'var(--joy-fontSize-xl2)',
+  large: 'var(--joy-fontSize-xl3)',
+  inherit: 'var(--Icon-fontSize, var(--joy-fontSize-xl2))',
+}
+const workflowIconFontSize = { small: '1.25rem', medium: '1.5rem', large: '2.1875rem', inherit: 'inherit' }
 
 export function iconByKind(kind: string, size: 'small' | 'inherit' | 'medium' | 'large' = 'medium') {
+  const MaterialIcon = materialIcons.get(kind)
+
+  if (MaterialIcon) {
+    return (
+      <MaterialIcon
+        sx={{ color: 'var(--Icon-color, var(--joy-palette-text-icon))', fontSize: kindIconFontSize[size] }}
+      />
+    )
+  }
+
   let icon
 
   switch (kind) {
     case 'k8s':
-      icon = <K8SIcon />
-      break
-    case 'physic':
-    case 'PhysicalMachineChaos':
-      icon = <PhysicIcon />
+      icon = <KubernetesIcon variant="mono" />
       break
     case 'AWSChaos':
-      icon = <AWSIcon />
+      icon = <AWSIcon variant="mono" />
       break
     case 'BlockChaos':
-      // TODO: add icon for BlockChaos
-      icon = <FileSystemIOIcon />
+      icon = <BlockDeviceIcon />
       break
     case 'DiskChaos':
       icon = <DiskIcon />
       break
-    case 'DNSChaos':
-      icon = <DNSIcon />
-      break
     case 'GCPChaos':
-      icon = <GCPIcon />
-      break
-    case 'IOChaos':
-      icon = <FileSystemIOIcon />
-      break
-    case 'HTTPChaos':
-      icon = <HTTPIcon />
+      icon = <GCPIcon variant="mono" />
       break
     case 'JVMChaos':
       icon = <JavaIcon />
@@ -76,34 +99,38 @@ export function iconByKind(kind: string, size: 'small' | 'inherit' | 'medium' | 
     case 'KernelChaos':
       icon = <LinuxKernelIcon />
       break
-    case 'NetworkChaos':
-      icon = <NetworkIcon />
-      break
     case 'PodChaos':
       icon = <PodLifecycleIcon />
       break
-    case 'ProcessChaos':
-      icon = <ProcessIcon />
-      break
-    case 'StressChaos':
-      icon = <StressIcon />
-      break
-    case 'TimeChaos':
-    case 'Schedule':
-      icon = <ClockIcon />
-      break
     case 'Serial':
-      return <LinearScaleIcon fontSize={size} />
+      return <LinearScaleIcon sx={{ fontSize: workflowIconFontSize[size] }} />
     case 'Parallel':
-      return <LinearScaleIcon fontSize={size} sx={{ transform: 'rotate(90deg)', transformOrigin: 'center' }} />
+      return (
+        <LinearScaleIcon
+          sx={{ fontSize: workflowIconFontSize[size], transform: 'rotate(90deg)', transformOrigin: 'center' }}
+        />
+      )
+    case 'StatusCheck':
+      return <CheckCircleRoundedIcon sx={{ fontSize: workflowIconFontSize[size] }} />
     case 'Suspend':
-      return <TimelapseIcon fontSize={size} />
+      return <TimelapseIcon sx={{ fontSize: workflowIconFontSize[size] }} />
   }
 
-  return <SvgIcon fontSize={size}>{icon}</SvgIcon>
+  if (!icon && experimentDefinition(kind)) {
+    return <ScienceOutlinedIcon sx={{ fontSize: kindIconFontSize[size] }} />
+  }
+
+  return (
+    <SvgIcon
+      size={size === 'small' ? 'sm' : size === 'large' ? 'lg' : 'md'}
+      fontSize={size === 'inherit' ? 'inherit' : undefined}
+    >
+      {icon}
+    </SvgIcon>
+  )
 }
 
-export function transByKind(kind: ExperimentKind | 'Workflow' | 'Schedule') {
+export function transByKind(kind: string) {
   let id: string
 
   if (kind === 'Workflow') {
@@ -114,5 +141,5 @@ export function transByKind(kind: ExperimentKind | 'Workflow' | 'Schedule') {
     id = `newE.target.${kind.replace('Chaos', '').toLowerCase()}.title`
   }
 
-  return i18n(id)
+  return <T id={id} defaultMessage={kind} />
 }

@@ -14,10 +14,9 @@
  * limitations under the License.
  *
  */
-import Space from '@/mui-extends/Space'
 import ArrowDropDownIcon from '@mui/icons-material/ArrowDropDown'
 import ArrowDropUpIcon from '@mui/icons-material/ArrowDropUp'
-import { Box, Button } from '@mui/material'
+import { Box, Button, Stack } from '@mui/joy'
 import { useState } from 'react'
 
 import { T } from '@/components/T'
@@ -26,7 +25,7 @@ interface MoreOptionsProps {
   isOpen?: boolean
   beforeOpen?: () => void
   afterClose?: () => void
-  title?: string | JSX.Element
+  title?: string | React.JSX.Element
 }
 
 const MoreOptions: ReactFCWithChildren<MoreOptionsProps> = ({
@@ -49,14 +48,25 @@ const MoreOptions: ReactFCWithChildren<MoreOptionsProps> = ({
   }
 
   return (
-    <Space>
-      <Box textAlign="right">
-        <Button color="primary" startIcon={open ? <ArrowDropUpIcon /> : <ArrowDropDownIcon />} onClick={setOpen}>
+    <Stack spacing={1.5}>
+      <Box
+        sx={{
+          textAlign: 'right',
+        }}
+      >
+        <Button
+          color="primary"
+          variant="plain"
+          startDecorator={open ? <ArrowDropUpIcon /> : <ArrowDropDownIcon />}
+          onClick={setOpen}
+        >
           {title ? title : <T id="common.moreOptions" />}
         </Button>
       </Box>
-      <Space sx={{ display: open ? 'flex' : 'none' }}>{children}</Space>
-    </Space>
+      <Stack spacing={1.5} sx={{ display: open ? 'flex' : 'none' }}>
+        {children}
+      </Stack>
+    </Stack>
   )
 }
 

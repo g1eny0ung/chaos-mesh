@@ -47,7 +47,7 @@ export const actions = [
     'http-config',
     'http-request',
     'user_defined',
-  ],
+  ] as const,
   data = [
     {
       field: 'label',
@@ -262,7 +262,7 @@ export const actions = [
           helperText: 'SourceFile is the name need to be renamed.',
         },
       ],
-      when: "action=='file-create'",
+      when: "action=='file-rename'",
     },
     {
       field: 'ref',
@@ -437,6 +437,7 @@ export const actions = [
           label: 'class',
           value: '',
           helperText: 'Optional. Java class',
+          when: "action=='latency'||action=='return'||action=='exception'",
         },
         {
           field: 'text',
@@ -449,6 +450,7 @@ export const actions = [
           label: 'method',
           value: '',
           helperText: 'Optional. the method in Java class',
+          when: "action=='latency'||action=='return'||action=='exception'",
         },
         {
           field: 'number',
@@ -493,6 +495,7 @@ export const actions = [
           label: 'class',
           value: '',
           helperText: 'Optional. Java class',
+          when: "action=='latency'||action=='return'||action=='exception'",
         },
         {
           field: 'number',
@@ -505,6 +508,7 @@ export const actions = [
           label: 'method',
           value: '',
           helperText: 'Optional. the method in Java class',
+          when: "action=='latency'||action=='return'||action=='exception'",
         },
         {
           field: 'number',
@@ -530,6 +534,7 @@ export const actions = [
           label: 'database',
           value: '',
           helperText: 'the match database default value is "", means match all database',
+          when: "action=='mysql'",
         },
         {
           field: 'text',
@@ -549,6 +554,7 @@ export const actions = [
           label: 'mysqlConnectorVersion',
           value: '',
           helperText: 'the version of mysql-connector-java, only support 5.X.X(set to "5") and 8.X.X(set to "8") now',
+          when: "action=='mysql'",
         },
         {
           field: 'number',
@@ -568,12 +574,14 @@ export const actions = [
           value: '',
           helperText:
             "the match sql type default value is \"\", means match all SQL type. The value can be 'select', 'insert', 'update', 'delete', 'replace'.",
+          when: "action=='mysql'",
         },
         {
           field: 'text',
           label: 'table',
           value: '',
           helperText: 'the match table default value is "", means match all table',
+          when: "action=='mysql'",
         },
       ],
       when: "action=='jvm-mysql'",
@@ -587,12 +595,14 @@ export const actions = [
           label: 'class',
           value: '',
           helperText: 'Optional. Java class',
+          when: "action=='latency'||action=='return'||action=='exception'",
         },
         {
           field: 'text',
           label: 'method',
           value: '',
           helperText: 'Optional. the method in Java class',
+          when: "action=='latency'||action=='return'||action=='exception'",
         },
         {
           field: 'number',

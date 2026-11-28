@@ -14,19 +14,17 @@
  * limitations under the License.
  *
  */
-import Paper from '@/mui-extends/Paper'
-import Space from '@/mui-extends/Space'
+import { Stale } from '@/api/queryUtils'
+import { useGetCommonChaosAvailableNamespaces } from '@/openapi'
+import { useComponentActions } from '@/zustand/component'
 import { useWorkflowStore } from '@/zustand/workflow'
-import { Tab as BaseTab } from '@mui/base/Tab'
-import { TabPanel as BaseTabPanel } from '@mui/base/TabPanel'
-import { Tabs as BaseTabs } from '@mui/base/Tabs'
-import { TabsList as BaseTabsList } from '@mui/base/TabsList'
-import { Box, Button, Grow, Typography } from '@mui/material'
-import { styled } from '@mui/material/styles'
+import { Box, Button, Input, Stack, ToggleButtonGroup, Typography } from '@mui/joy'
+import type { ReactFlowInstance } from '@xyflow/react'
 import _ from 'lodash'
 import { useRef, useState } from 'react'
-import type { ReactFlowInstance } from 'react-flow-renderer'
 
+import PanelCard from '@/components/PanelCard'
+import { T } from '@/components/T'
 import YAML from '@/components/YAML'
 
 import FunctionalNodesElements from './Elements/FunctionalNodes'
@@ -34,145 +32,183 @@ import KubernetesElements from './Elements/Kubernetes'
 import PhysicalNodesElements from './Elements/PhysicalNodes'
 import SubmitWorkflow from './SubmitWorkflow'
 import Whiteboard from './Whiteboard'
+import type { WhiteboardActions } from './Whiteboard'
 import { flowToWorkflow } from './utils/convert'
-
-const Tabs = styled(BaseTabs)`
-  display: flex;
-  flex-direction: column;
-`
-const TabsList = styled(BaseTabsList)`
-  display: flex;
-  height: 36px;
-`
-const Tab = styled(BaseTab)(
-  ({ theme }) => `
-  flex: 1;
-  padding: 8px 12px;
-  background-color: transparent;
-  color: ${theme.palette.onSurfaceVariant.main};
-  font-family: "Roboto";
-  font-weight: 500;
-  border: 1px solid ${theme.palette.outline.main};
-  transition: all 0.3s ease;
-  cursor: pointer;
-
-  &:hover,
-  &.Mui-selected {
-    background-color: ${theme.palette.secondaryContainer.main};
-    color: ${theme.palette.onSecondaryContainer.main};
-  }
-
-  &:first-child {
-    border-top-left-radius: 4px;
-    border-bottom-left-radius: 4px;
-  }
-
-  &:not(:first-child) {
-    margin-left: -1px;
-  }
-
-  &:last-child {
-    border-top-right-radius: 4px;
-    border-bottom-right-radius: 4px;
-  }
-  `,
-)
-const TabPanel = styled(BaseTabPanel)`
-  flex-grow: 1;
-  flex-basis: 0;
-  overflow-y: auto;
-`
+import { View } from './utils/layout'
 
 export default function NewWorkflow() {
   const [openSubmitDialog, setOpenSubmitDialog] = useState(false)
   const [workflow, setWorkflow] = useState('')
 
-  const nodes = useWorkflowStore((state) => state.nodes)
+  const [chaosSource, setChaosSource] = useState<'kubernetes' | 'hosts'>('kubernetes')
+  const [search, setSearch] = useState('')
+  const query = search.trim().toLowerCase()
 
-  const flowRef = useRef<ReactFlowInstance>(null)
+  const { setAlert } = useComponentActions()
+  const nodes = useWorkflowStore((state) => state.nodes)
+  const { isLoading: isLoadingNamespaces } = useGetCommonChaosAvailableNamespaces({
+    query: { staleTime: Stale.DAY },
+  })
+
+  const flowRef = useRef<ReactFlowInstance<any, any>>(null)
+  const actionsRef = useRef<WhiteboardActions>(null)
 
   const handleClickElement = (kind: string, act?: string) => {
-    ;(flowRef.current as any).initNode({ kind, act }, undefined, { x: 100, y: 100 }) // TODO: calculate the appropriate coordinates automatically
+    const flow = flowRef.current
+    if (!flow) return
+
+    const canvasNodes = flow.getNodes()
+    const bounds = flow.getNodesBounds(canvasNodes)
+    const position = canvasNodes.length
+      ? { x: bounds.x + bounds.width + View.PaddingX, y: bounds.y }
+      : { x: 100, y: 100 }
+
+    actionsRef.current?.initNode({ kind, act }, position)
   }
 
   const handleImportWorkflow = (workflow: string) => {
-    ;(flowRef.current as any).importWorkflow(workflow)
+    actionsRef.current?.importWorkflow(workflow)
   }
 
   const onFinishWorkflow = () => {
-    const nds = flowRef.current?.getNodes()!
-    const eds = flowRef.current?.getEdges()!
+    const flow = flowRef.current
+    if (!flow) return
 
-    const workflow = flowToWorkflow(nds, eds, nodes)
+    const result = flowToWorkflow(flow.getNodes(), flow.getEdges(), nodes)
+    if (typeof result !== 'string') {
+      setAlert({
+        type: 'error',
+        message: <T id={`workflow.exportError.${result.error}`} values={{ names: result.names }} />,
+      })
+      return
+    }
 
-    setWorkflow(workflow)
+    setWorkflow(result)
     setOpenSubmitDialog(true)
   }
 
   return (
-    <Grow in={true} style={{ transformOrigin: '0 0 0' }}>
-      <div style={{ height: '100%' }}>
-        <Space sx={{ height: '100%' }}>
-          <Box display="flex" justifyContent="space-between" alignItems="center">
-            <Box>
-              <Typography variant="h5" component="h1" fontWeight="bold">
-                New Workflow
-              </Typography>
-              <Typography variant="body2">Use flowchart to create a new workflow.</Typography>
-            </Box>
-            <Space direction="row">
-              <YAML callback={handleImportWorkflow}>Import Workflow</YAML>
-              {!_.isEmpty(nodes) && (
-                <Button variant="contained" size="small" onClick={onFinishWorkflow}>
-                  Submit Workflow
-                </Button>
-              )}
-            </Space>
+    <Box
+      sx={{
+        height: '100%',
+        transformOrigin: '0 0',
+        '@media (prefers-reduced-motion: no-preference)': { animation: 'workflow-content-in 300ms ease-out' },
+        '@keyframes workflow-content-in': {
+          from: { opacity: 0, transform: 'scale(0.9)' },
+          to: { opacity: 1, transform: 'scale(1)' },
+        },
+      }}
+    >
+      <Stack spacing={1.5} sx={{ height: '100%' }}>
+        <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+          <Box>
+            <Typography level="h3" component="h1">
+              New Workflow
+            </Typography>
+            <Typography level="body-sm">Use flowchart to create a new workflow.</Typography>
           </Box>
-          <Paper sx={{ display: 'flex', flex: 1 }}>
-            <Space sx={{ width: 300, pr: 4, borderRight: (theme) => `1px solid ${theme.palette.divider}` }}>
-              <Typography variant="h6" component="div" fontWeight="bold">
+          <Stack direction="row" spacing={1.5}>
+            <YAML callback={handleImportWorkflow}>Import Workflow</YAML>
+            {!_.isEmpty(nodes) && (
+              <Button color="primary" size="sm" disabled={isLoadingNamespaces} onClick={onFinishWorkflow}>
+                Submit Workflow
+              </Button>
+            )}
+          </Stack>
+        </Box>
+        <PanelCard sx={{ display: 'flex', flexDirection: 'row', flex: 1, minHeight: 0, gap: 0 }}>
+          <Stack spacing={1.5} sx={{ width: 300, pr: 2, borderRight: '1px solid', borderColor: 'divider' }}>
+            <Box>
+              <Typography level="h4" component="h2">
                 Elements
               </Typography>
-              <Box>
-                <Typography fontWeight="medium">Functional Nodes</Typography>
-                <Typography variant="body2" color="secondary" fontSize={12}>
-                  Drag or click items below into the board to create a functional node.
-                </Typography>
-              </Box>
+              <Typography level="body-xs">Drag nodes onto the board or click to add them.</Typography>
+            </Box>
+            <Stack spacing={1}>
+              <Typography component="h3" level="title-md" fontWeight="lg">
+                Functional Nodes
+              </Typography>
               <FunctionalNodesElements onElementClick={handleClickElement} />
-
-              <Box>
-                <Typography fontWeight="medium">Chaos Nodes</Typography>
-                <Typography variant="body2" color="secondary" fontSize={12}>
-                  Drag or click items below into the board to create a Chaos node.
-                </Typography>
+            </Stack>
+            <Stack spacing={1} sx={{ flex: 1, minHeight: 0 }}>
+              <Typography component="h3" level="title-md" fontWeight="lg" id="workflow-chaos-nodes">
+                Chaos Nodes
+              </Typography>
+              <ToggleButtonGroup
+                aria-labelledby="workflow-chaos-nodes"
+                size="sm"
+                variant="outlined"
+                buttonFlex="1 1 0"
+                value={chaosSource}
+                onChange={(_, value) => {
+                  if (value !== null) setChaosSource(value)
+                }}
+                sx={{
+                  '& > .MuiButton-root[aria-pressed="true"]': {
+                    bgcolor: 'primary.softBg',
+                    color: 'primary.softColor',
+                  },
+                }}
+              >
+                <Button value="kubernetes" aria-controls="workflow-chaos-node-list">
+                  Kubernetes
+                </Button>
+                <Button value="hosts" aria-controls="workflow-chaos-node-list">
+                  Hosts
+                </Button>
+              </ToggleButtonGroup>
+              <search aria-label="Chaos Nodes">
+                <Input
+                  type="search"
+                  size="sm"
+                  placeholder="Search chaos nodes"
+                  value={search}
+                  onChange={(event) => setSearch(event.target.value)}
+                  slotProps={{
+                    input: {
+                      'aria-label': 'Search chaos nodes',
+                      autoCapitalize: 'none',
+                      autoComplete: 'off',
+                      autoCorrect: 'off',
+                      spellCheck: false,
+                    },
+                  }}
+                />
+              </search>
+              <Box
+                key={chaosSource}
+                id="workflow-chaos-node-list"
+                sx={(theme) => ({
+                  flex: 1,
+                  minHeight: 0,
+                  overflowY: 'auto',
+                  '--focus-outline-offset': `calc(-1 * ${theme.vars.focus.thickness})`,
+                })}
+              >
+                {chaosSource === 'kubernetes' ? (
+                  <KubernetesElements query={query} onElementClick={handleClickElement} />
+                ) : (
+                  <PhysicalNodesElements query={query} onElementClick={handleClickElement} />
+                )}
               </Box>
-              <Tabs sx={{ flex: 1 }} defaultValue={0}>
-                <TabsList sx={{ mb: 3 }}>
-                  <Tab>Kubernetes</Tab>
-                  <Tab>Hosts</Tab>
-                </TabsList>
-                <TabPanel value={0}>
-                  <KubernetesElements onElementClick={handleClickElement} />
-                </TabPanel>
-                <TabPanel value={1}>
-                  <PhysicalNodesElements onElementClick={handleClickElement} />
-                </TabPanel>
-              </Tabs>
-            </Space>
-            <Space sx={{ flex: 1, px: 4 }}>
-              <Typography variant="h6" component="div" fontWeight="bold">
+            </Stack>
+          </Stack>
+          <Stack spacing={1.5} sx={{ flex: 1, minWidth: 0, px: 2 }}>
+            <Stack direction="row" spacing={1.5} sx={{ alignItems: 'center' }}>
+              <Typography level="h4" component="h2">
                 Pipeline Board
               </Typography>
-              <Box flex={1}>
-                <Whiteboard flowRef={flowRef} />
-              </Box>
-            </Space>
-          </Paper>
-        </Space>
-        {workflow && <SubmitWorkflow open={openSubmitDialog} setOpen={setOpenSubmitDialog} workflow={workflow} />}
-      </div>
-    </Grow>
+              <Button size="sm" variant="soft" color="neutral" onClick={() => flowRef.current?.fitView()}>
+                <T id="workflow.fitView" />
+              </Button>
+            </Stack>
+            <Box sx={{ flex: 1 }}>
+              <Whiteboard flowRef={flowRef} actionsRef={actionsRef} />
+            </Box>
+          </Stack>
+        </PanelCard>
+      </Stack>
+      {workflow && <SubmitWorkflow open={openSubmitDialog} setOpen={setOpenSubmitDialog} workflow={workflow} />}
+    </Box>
   )
 }

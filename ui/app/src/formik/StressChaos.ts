@@ -81,6 +81,13 @@ export const actions = [],
                 'Optional. Size specifies N bytes consumed per vm worker, default is the total available memory. One can specify the size as % of total available memory or in units of B, KB/KiB, MB/MiB, GB/GiB, TB/TiB.',
             },
             {
+              field: 'text',
+              label: 'time',
+              value: '',
+              helperText:
+                "Optional. Time specifies how long it takes for the workers' total memory usage to grow linearly to Size. The workers then hold that memory until the experiment ends. Duration controls how long the experiment runs. By default, memory is allocated immediately.",
+            },
+            {
               field: 'number',
               label: 'workers',
               value: 0,

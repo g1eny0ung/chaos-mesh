@@ -14,19 +14,18 @@
  * limitations under the License.
  *
  */
-import Menu from '@/mui-extends/Menu'
-import Paper from '@/mui-extends/Paper'
 import { useComponentActions } from '@/zustand/component'
 import { useWorkflowActions, useWorkflowStore } from '@/zustand/workflow'
 import ContentCopyIcon from '@mui/icons-material/ContentCopy'
 import DeleteIcon from '@mui/icons-material/Delete'
-import { Drawer, IconButton, ListItemIcon, ListItemText, MenuItem } from '@mui/material'
+import MoreVertIcon from '@mui/icons-material/MoreVert'
+import { Drawer, Dropdown, IconButton, ListItemDecorator, Menu, MenuButton, MenuItem } from '@mui/joy'
+import { Background, MarkerType, MiniMap, ReactFlow, addEdge, useEdgesState, useNodesState } from '@xyflow/react'
+import type { Connection, Edge, Node, ReactFlowInstance, XYPosition } from '@xyflow/react'
 import _ from 'lodash'
-import React, { useCallback, useMemo, useRef, useState } from 'react'
-import type { DropTargetMonitor, XYCoord } from 'react-dnd'
+import React, { useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react'
+import type { DropTargetMonitor } from 'react-dnd'
 import { useDrop } from 'react-dnd'
-import { MarkerType, Node, ReactFlowInstance, XYPosition } from 'react-flow-renderer'
-import ReactFlow, { Background, Controls, MiniMap, addEdge, useEdgesState, useNodesState } from 'react-flow-renderer'
 import { useIntl } from 'react-intl'
 import { v4 as uuidv4 } from 'uuid'
 
@@ -58,66 +57,76 @@ interface ControlProps {
 }
 
 interface NodeControlProps extends ControlProps {
-  type: 'flowNode' | 'groupNode'
   onCopy: (id: uuid) => void
 }
 
-const NodeControl = ({ id, type, onDelete, onCopy }: NodeControlProps) => {
+const NodeControl = ({ id, onDelete, onCopy }: NodeControlProps) => {
+  const menuButtonId = `workflow-node-actions-${id}`
   const intl = useIntl()
   const { setConfirm } = useComponentActions()
 
-  const onNode = (type: 'copy' | 'delete', onClose: any) => (e: React.SyntheticEvent) => {
+  const onCopyClick = (e: React.SyntheticEvent) => {
     e.stopPropagation()
+    onCopy(id)
+  }
 
-    let action: typeof onDelete
-    switch (type) {
-      case 'copy':
-        action = onCopy
-        break
-      case 'delete':
-        action = onDelete
-        break
-      default:
-        break
-    }
-
+  const onDeleteClick = (e: React.SyntheticEvent) => {
+    e.stopPropagation()
     setConfirm({
-      title: `${i18n(`common.${type}`, intl)} node ${id}`,
+      title: `${i18n('common.delete', intl)} node ${id}`,
       description: <T id="common.deleteDesc" />,
-      handle: () => {
-        action(id)
-
-        onClose()
-      },
+      handle: () => onDelete(id),
     })
   }
+
   return (
-    <Menu
-      IconButtonProps={{
-        size: 'small',
-        sx: type === 'flowNode' ? { position: 'absolute', top: 1, right: 4 } : undefined,
-      }}
-      IconProps={{ fontSize: 'inherit' }}
-    >
-      {({ onClose }: any) => [
-        <MenuItem key={'copy-' + id} onClick={onNode('copy', onClose)}>
-          <ListItemIcon sx={{ fontSize: 18 }}>
-            <ContentCopyIcon fontSize="inherit" />
-          </ListItemIcon>
-          <ListItemText primaryTypographyProps={{ variant: 'button', color: 'secondary' }}>
-            <T id="common.copy" />
-          </ListItemText>
-        </MenuItem>,
-        <MenuItem key={'delete-' + id} onClick={onNode('delete', onClose)}>
-          <ListItemIcon sx={{ fontSize: 18 }}>
-            <DeleteIcon fontSize="inherit" />
-          </ListItemIcon>
-          <ListItemText primaryTypographyProps={{ variant: 'button', color: 'secondary' }}>
-            <T id="common.delete" />
-          </ListItemText>
-        </MenuItem>,
-      ]}
-    </Menu>
+    <Dropdown>
+      <MenuButton
+        slots={{ root: IconButton }}
+        className="nodrag"
+        slotProps={{
+          root: {
+            size: 'sm',
+            variant: 'plain',
+            id: menuButtonId,
+            'aria-label': i18n('common.moreOptions', intl),
+            onClick: (e: React.MouseEvent<HTMLButtonElement>) => e.stopPropagation(),
+            sx: {
+              '--IconButton-size': '24px',
+              '& svg': { fontSize: 16 },
+              '&[aria-expanded="true"]': { bgcolor: 'neutral.plainHoverBg' },
+            },
+          },
+        }}
+      >
+        <MoreVertIcon />
+      </MenuButton>
+      <Menu
+        size="sm"
+        placement="bottom-end"
+        aria-labelledby={menuButtonId}
+        onClick={(e) => e.stopPropagation()}
+        sx={{
+          borderRadius: 'md',
+          minWidth: 112,
+          '--ListItemDecorator-size': '24px',
+          '& .MuiListItemDecorator-root svg': { fontSize: 16 },
+        }}
+      >
+        <MenuItem onClick={onCopyClick}>
+          <ListItemDecorator>
+            <ContentCopyIcon />
+          </ListItemDecorator>
+          <T id="common.copy" />
+        </MenuItem>
+        <MenuItem color="danger" onClick={onDeleteClick}>
+          <ListItemDecorator>
+            <DeleteIcon />
+          </ListItemDecorator>
+          <T id="common.delete" />
+        </MenuItem>
+      </Menu>
+    </Dropdown>
   )
 }
 
@@ -134,21 +143,54 @@ const EdgeControl = ({ id, onDelete }: ControlProps) => {
   }
 
   return (
-    <IconButton size="small" onClick={onEdgeDelete} title={i18n('common.delete', intl)} aria-label="delete">
-      <DeleteIcon fontSize="inherit" />
+    <IconButton
+      size="sm"
+      variant="plain"
+      color="danger"
+      onClick={onEdgeDelete}
+      title={i18n('common.delete', intl)}
+      aria-label={i18n('common.delete', intl)}
+    >
+      <DeleteIcon sx={{ fontSize: 16 }} />
     </IconButton>
   )
 }
 
-interface WhiteboardProps {
-  flowRef: React.Ref<ReactFlowInstance>
+export interface WhiteboardActions {
+  initNode: (item: DropItem, position: XYPosition) => void
+  importWorkflow: (workflow: string) => void
 }
 
-export default function Whiteboard({ flowRef }: WhiteboardProps) {
-  const [nodes, setNodes, onNodesChange] = useNodesState([])
-  const [edges, setEdges, onEdgesChange] = useEdgesState([])
+interface WhiteboardProps {
+  flowRef: React.RefObject<ReactFlowInstance<any, any> | null>
+  actionsRef: React.Ref<WhiteboardActions>
+}
+
+type WorkflowNode = Node<any>
+type WorkflowEdge = Edge<any>
+
+export default function Whiteboard({ flowRef, actionsRef }: WhiteboardProps) {
+  const [nodes, setNodes, onNodesChange] = useNodesState<WorkflowNode>([])
+  const [edges, setEdges, onEdgesChange] = useEdgesState<WorkflowEdge>([])
+  const pendingFitNodeId = useRef<string | null>(null)
+
+  useEffect(() => {
+    const flow = flowRef.current
+    if (
+      !flow ||
+      pendingFitNodeId.current === null ||
+      nodes[0]?.id !== pendingFitNodeId.current ||
+      nodes.some(({ measured }) => !measured?.width || !measured?.height)
+    ) {
+      return
+    }
+
+    pendingFitNodeId.current = null
+    void flow.fitView({ minZoom: 0, maxZoom: 1 })
+  }, [flowRef, nodes])
+
   const onConnect = useCallback(
-    (connection) =>
+    (connection: Connection) =>
       setEdges((eds) => {
         const id = uuidv4()
 
@@ -178,7 +220,7 @@ export default function Whiteboard({ flowRef }: WhiteboardProps) {
 
   const [openDrawer, setOpenDrawer] = useState(false)
   const [identifier, setIdentifier] = useState<Identifier | null>(null)
-  const formInitialValues = useRef()
+  const formInitialValues = useRef<Record<string, any> | undefined>(undefined)
   const cleanup = () => {
     setOpenDrawer(false)
     setIdentifier(null)
@@ -196,27 +238,16 @@ export default function Whiteboard({ flowRef }: WhiteboardProps) {
     cleanup()
   }
 
-  const addNode = (item: DropItem, monitor?: DropTargetMonitor, xyCoord?: XYCoord, parent?: uuid) => {
-    const whiteboardRect = document.getElementById('workflows-whiteboard')!.getBoundingClientRect()
-    let position: XYPosition
-
-    if (xyCoord) {
-      position = xyCoord
-    } else {
-      const sourceRect = monitor?.getSourceClientOffset()
-
-      position = { x: sourceRect!.x - whiteboardRect.x, y: sourceRect!.y - whiteboardRect.y }
-    }
-
+  const initNode = (item: DropItem, position: XYPosition, parentId?: uuid) => {
     const id = uuidv4()
-    const node: Node = {
+    const node: WorkflowNode = {
       id,
       position,
       data: {
         finished: false,
       },
-      ...(parent && {
-        parentNode: parent,
+      ...(parentId && {
+        parentId,
         extent: 'parent',
       }),
     }
@@ -224,12 +255,9 @@ export default function Whiteboard({ flowRef }: WhiteboardProps) {
     if (item.kind === SpecialTemplateType.Serial || item.kind === SpecialTemplateType.Parallel) {
       node.type = 'groupNode'
       node.data = {
-        id,
         name: _.truncate(`${item.kind}-${id}`),
         type: item.kind,
-        actions: {
-          initNode,
-        },
+        onDrop: dropNode,
       }
       node.zIndex = -1 // Make edges visible on the top of the group node.
     } else {
@@ -242,10 +270,11 @@ export default function Whiteboard({ flowRef }: WhiteboardProps) {
 
     setNodes((oldNodes) => [...oldNodes, node])
 
-    return id
+    setIdentifier({ id, ...item })
+    setOpenDrawer(true)
   }
 
-  const editNode = (e: React.MouseEvent, { id, data }: Node) => {
+  const editNode = (e: React.MouseEvent, { id, data }: WorkflowNode) => {
     // Prevent editing nodes when resizing.
     //
     // See `GroupNode.tsx` for more details.
@@ -268,14 +297,9 @@ export default function Whiteboard({ flowRef }: WhiteboardProps) {
     setOpenDrawer(true)
   }
 
-  const addNodeControl = (id: uuid, type: NodeControlProps['type']) => {
-    switch (type) {
-      case 'groupNode':
-        return { nodeControl: <NodeControl id={id} type={type} onDelete={deleteNode} onCopy={copyNode} /> }
-      case 'flowNode':
-      default:
-        return { endIcon: <NodeControl id={id} type={type} onDelete={deleteNode} onCopy={copyNode} /> }
-    }
+  const addNodeControl = (id: uuid, type: WorkflowNode['type']) => {
+    const control = <NodeControl id={id} onDelete={deleteNode} onCopy={copyNode} />
+    return type === 'groupNode' ? { nodeControl: control } : { endDecorator: control }
   }
 
   const updateNode = (values: Record<string, any>) => {
@@ -293,7 +317,7 @@ export default function Whiteboard({ flowRef }: WhiteboardProps) {
               ...(node.type === 'flowNode' && {
                 children: values.name,
               }),
-              ...addNodeControl(id, node.type as NodeControlProps['type']),
+              ...addNodeControl(id, node.type),
             },
           }
         }
@@ -308,21 +332,23 @@ export default function Whiteboard({ flowRef }: WhiteboardProps) {
 
   const copyNode = (id: uuid) => {
     setNodes((oldNodes) => {
-      function genNewChildrenNodes(id: uuid, results: Node[], parent?: uuid) {
+      function genNewChildrenNodes(id: uuid, results: WorkflowNode[], parent?: uuid) {
         const node = oldNodes.find((n) => n.id === id)!
         const newID = uuidv4()
 
         results.push({
           ...node,
           id: newID,
-          ...(!parent && { position: { x: node.position.x, y: node.position.y + node.height! + 100 } }),
+          ...(!parent && {
+            position: { x: node.position.x, y: node.position.y + (node.measured?.height ?? node.height ?? 0) + 100 },
+          }),
           selected: false, // Reset selection.
           data: {
             ...node.data,
-            ...addNodeControl(newID, node.type as NodeControlProps['type']),
+            ...addNodeControl(newID, node.type),
           },
           ...(parent && {
-            parentNode: parent,
+            parentId: parent,
             extent: 'parent',
           }),
         })
@@ -330,12 +356,12 @@ export default function Whiteboard({ flowRef }: WhiteboardProps) {
         // Copy all children nodes.
         if (node.type === 'groupNode') {
           oldNodes
-            .filter((node) => node.parentNode === id)
+            .filter((node) => node.parentId === id)
             .forEach((node) => genNewChildrenNodes(node.id, results, newID))
         }
       }
 
-      const newNodes: Node[] = []
+      const newNodes: WorkflowNode[] = []
       genNewChildrenNodes(id, newNodes)
 
       return [...oldNodes, ...newNodes]
@@ -344,17 +370,17 @@ export default function Whiteboard({ flowRef }: WhiteboardProps) {
 
   const deleteNode = (id: uuid) => {
     setNodes((oldNodes) => {
-      function findDeletedNodes(id: uuid, results: Node[]) {
+      function findDeletedNodes(id: uuid, results: WorkflowNode[]) {
         const node = oldNodes.find((n) => n.id === id)!
 
         results.push(node)
 
         if (node.type === 'groupNode') {
-          oldNodes.filter((n) => n.parentNode === id).forEach((n) => findDeletedNodes(n.id, results))
+          oldNodes.filter((n) => n.parentId === id).forEach((n) => findDeletedNodes(n.id, results))
         }
       }
 
-      const deletedNodes: Node[] = []
+      const deletedNodes: WorkflowNode[] = []
       findDeletedNodes(id, deletedNodes)
       const restNodes = _.differenceBy(oldNodes, deletedNodes, 'id')
       const templates = deletedNodes.map((n) => n.data.name)
@@ -370,25 +396,28 @@ export default function Whiteboard({ flowRef }: WhiteboardProps) {
     })
   }
 
-  const initNode = (item: DropItem, monitor?: DropTargetMonitor, xyCoord?: XYCoord, parent?: uuid) => {
-    // If `xyCoord` is `undefined`, the item isn't operated by dragging and dropping.
-    if (!monitor?.isOver({ shallow: true }) && !xyCoord) {
-      return
+  const dropNode = (item: DropItem, monitor: DropTargetMonitor, parentId?: uuid) => {
+    if (monitor.didDrop()) return
+
+    const flow = flowRef.current
+    const clientPosition = monitor.getSourceClientOffset()
+    if (!flow || !clientPosition) return
+
+    const position = flow.screenToFlowPosition(clientPosition)
+    if (parentId) {
+      const parentPosition = flow.getInternalNode(parentId)?.internals.positionAbsolute
+      if (!parentPosition) return
+
+      position.x -= parentPosition.x
+      position.y -= parentPosition.y
     }
 
-    // Add new node into flow.
-    const id = addNode(item, monitor, xyCoord, parent)
-
-    // Start generating form.
-    setIdentifier({ id, ...item })
-
-    // Open form builder after adding new node.
-    setOpenDrawer(true)
+    initNode(item, position, parentId)
   }
 
   const [, drop] = useDrop(() => ({
     accept: dndAccept,
-    drop: initNode,
+    drop: dropNode,
   }))
 
   const deleteEdge = (id: uuid) => {
@@ -399,24 +428,29 @@ export default function Whiteboard({ flowRef }: WhiteboardProps) {
     const { store, nodes, edges } = workflowToFlow(workflow)
 
     importNodes(store)
+    pendingFitNodeId.current = nodes[0]?.id ?? null
     setNodes(
       nodes.map((node) => ({
         ...node,
         data: {
           ...node.data,
           finished: true,
-          ...addNodeControl(node.id, node.type as NodeControlProps['type']),
+          ...(node.type === 'groupNode' && { onDrop: dropNode }),
+          ...addNodeControl(node.id, node.type),
         },
       })),
     )
     setEdges(
       edges.map((edge) => ({
         ...edge,
-        data: { ...edge.data, tooltipProps: { title: <EdgeControl id={edge.data.id} onDelete={deleteEdge} /> } },
+        type: 'adjustableEdge',
+        data: { id: edge.id, tooltipProps: { title: <EdgeControl id={edge.id} onDelete={deleteEdge} /> } },
         markerEnd: commonMarkerEnd,
       })),
     )
   }
+
+  useImperativeHandle(actionsRef, () => ({ initNode, importWorkflow }))
 
   const updateNodeDraggable = (id: uuid, draggable: boolean) => {
     setNodes((nodes) =>
@@ -433,7 +467,7 @@ export default function Whiteboard({ flowRef }: WhiteboardProps) {
     )
   }
 
-  const onNodeMouseMove = (e: React.MouseEvent, { id }: Node) => {
+  const onNodeMouseMove = (e: React.MouseEvent, { id }: WorkflowNode) => {
     // Resume dragging nodes after resizing.
     //
     // See `GroupNode.tsx` for more details.
@@ -447,15 +481,13 @@ export default function Whiteboard({ flowRef }: WhiteboardProps) {
   return (
     <>
       <ReactFlow
-        ref={drop}
+        ref={(element) => {
+          drop(element)
+        }}
         id="workflows-whiteboard"
+        minZoom={0.01}
         onInit={(flow) => {
-          if (flowRef) {
-            ;(flow as any).initNode = initNode
-            ;(flow as any).importWorkflow = importWorkflow
-
-            flowRef.current = flow
-          }
+          flowRef.current = flow
         }}
         nodes={nodes}
         onNodesChange={onNodesChange}
@@ -468,19 +500,22 @@ export default function Whiteboard({ flowRef }: WhiteboardProps) {
         onNodeMouseMove={onNodeMouseMove}
       >
         <Background />
-        <Controls />
-        <MiniMap style={{ top: 0, right: 0 }} />
+        <MiniMap position="bottom-left" />
       </ReactFlow>
-      <Drawer anchor="right" open={openDrawer} onClose={closeDrawer}>
-        <Paper sx={{ width: 768, pr: 16, overflowY: 'auto' }}>
-          {identifier && (
-            <AutoForm
-              {...identifier}
-              belong={Belong.Workflow}
-              formikProps={{ initialValues: formInitialValues.current, onSubmit: updateNode }}
-            />
-          )}
-        </Paper>
+      <Drawer
+        anchor="right"
+        open={openDrawer}
+        onClose={closeDrawer}
+        sx={{ '--Drawer-horizontalSize': '768px' }}
+        slotProps={{ content: { 'aria-label': 'Workflow node settings', sx: { p: 2, pr: { sm: 8 } } } }}
+      >
+        {identifier && (
+          <AutoForm
+            {...identifier}
+            belong={Belong.Workflow}
+            formikProps={{ initialValues: formInitialValues.current, onSubmit: updateNode }}
+          />
+        )}
       </Drawer>
     </>
   )

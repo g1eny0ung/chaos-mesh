@@ -14,64 +14,31 @@
  * limitations under the License.
  *
  */
+import type { ExperimentKind } from '@/formik/experiments'
+import type { V1alpha1Template } from '@/openapi/index.schemas'
 import type { NodeExperiment } from '@/zustand/workflow'
-import yaml from 'js-yaml'
+import type { Edge, Node } from '@xyflow/react'
+import * as yaml from 'js-yaml'
 import _ from 'lodash'
-import { Edge, Node, XYPosition, getIncomers } from 'react-flow-renderer'
 import { v4 as uuidv4 } from 'uuid'
 
 import { Schedule, scheduleInitialValues } from '@/components/AutoForm/data'
 
-import { parsePodsOrPhysicalMachines } from '@/lib/formikhelpers'
-import { arrToObjBySep, isDeepEmpty, objToArrBySep } from '@/lib/utils'
+import { experimentDefinition } from '@/lib/experimentCatalog'
+import { decodeKubernetesSpec, encodeKubernetesSpec } from '@/lib/kubernetesSpec'
+import { decodePhysicalMachineSpec, encodePhysicalMachineSpec } from '@/lib/physicalMachineSpec'
+import { loadYaml } from '@/lib/yaml'
 
-export enum ExperimentKind {
-  AWSChaos = 'AWSChaos',
-  AzureChaos = 'AzureChaos',
-  BlockChaos = 'BlockChaos',
-  DNSChaos = 'DNSChaos',
-  GCPChaos = 'GCPChaos',
-  HTTPChaos = 'HTTPChaos',
-  IOChaos = 'IOChaos',
-  JVMChaos = 'JVMChaos',
-  KernelChaos = 'KernelChaos',
-  NetworkChaos = 'NetworkChaos',
-  PodChaos = 'PodChaos',
-  StressChaos = 'StressChaos',
-  TimeChaos = 'TimeChaos',
-  PhysicalMachineChaos = 'PhysicalMachineChaos',
-}
-
-const mapping = new Map<ExperimentKind, string>([
-  [ExperimentKind.AWSChaos, 'awsChaos'],
-  [ExperimentKind.AzureChaos, 'azureChaos'],
-  [ExperimentKind.BlockChaos, 'blockChaos'],
-  [ExperimentKind.DNSChaos, 'dnsChaos'],
-  [ExperimentKind.GCPChaos, 'gcpChaos'],
-  [ExperimentKind.HTTPChaos, 'httpChaos'],
-  [ExperimentKind.IOChaos, 'ioChaos'],
-  [ExperimentKind.JVMChaos, 'jvmChaos'],
-  [ExperimentKind.KernelChaos, 'kernelChaos'],
-  [ExperimentKind.NetworkChaos, 'networkChaos'],
-  [ExperimentKind.PodChaos, 'podChaos'],
-  [ExperimentKind.StressChaos, 'stressChaos'],
-  [ExperimentKind.TimeChaos, 'timeChaos'],
-  [ExperimentKind.PhysicalMachineChaos, 'physicalmachineChaos'],
-])
-
-export function templateTypeToFieldName(templateType: ExperimentKind) {
-  return mapping.get(templateType)
-}
+import { layoutWorkflow } from './layout'
 
 export enum SpecialTemplateType {
   Serial = 'Serial',
   Parallel = 'Parallel',
   Suspend = 'Suspend',
+  StatusCheck = 'StatusCheck',
 }
 
-export interface Template {
-  id?: uuid
-  level?: number
+export interface Template extends Pick<V1alpha1Template, 'statusCheck' | 'abortWithStatusCheck'> {
   name: string
   templateType: SpecialTemplateType | ExperimentKind | 'Schedule'
   deadline?: string
@@ -80,10 +47,23 @@ export interface Template {
 }
 
 export function nodeExperimentToTemplate(node: NodeExperiment): Template {
-  const { id, kind, name, templateType, deadline, scheduled, ...rest } = JSON.parse(JSON.stringify(node))
+  const { id: _id, kind: _kind, name, templateType, deadline, scheduled, ...rest } = JSON.parse(JSON.stringify(node))
 
+  if (templateType === SpecialTemplateType.StatusCheck) {
+    return {
+      name,
+      templateType,
+      ...(deadline && { deadline }),
+      ..._.pick(rest, ['statusCheck', 'abortWithStatusCheck']),
+    }
+  }
+
+  const definition = experimentDefinition(templateType)
+  const isHost = templateType === 'PhysicalMachineChaos'
   if (scheduled) {
-    const { schedule, historyLimit, concurrencyPolicy, startingDeadlineSeconds, ...restrest } = rest
+    const field = definition?.scheduledNodeField
+    if (!field) throw new Error(`Workflow schedules do not support ${templateType}.`)
+    const { schedule, historyLimit, concurrencyPolicy, startingDeadlineSeconds, ...spec } = rest
 
     return {
       name,
@@ -95,128 +75,140 @@ export function nodeExperimentToTemplate(node: NodeExperiment): Template {
         concurrencyPolicy,
         startingDeadlineSeconds,
         type: templateType,
-        [templateTypeToFieldName(templateType)!]: restrest,
+        [field]: isHost ? encodePhysicalMachineSpec(spec) : encodeKubernetesSpec(templateType, spec),
       },
     }
   }
 
-  const fieldName = templateTypeToFieldName(templateType)
+  const fieldName = definition?.workflowField
 
   return {
     name,
     templateType,
     deadline,
-    ...(fieldName && { [fieldName]: rest }),
+    ...(fieldName && {
+      [fieldName]: isHost ? encodePhysicalMachineSpec(rest) : encodeKubernetesSpec(templateType, rest),
+    }),
   }
 }
 
-export function flowToWorkflow(nodes: Node[], edges: Edge[], storeTemplates: Record<string, NodeExperiment>) {
-  const origin = nodes
-    .filter((n) => !n.parentNode)
-    .map((n) => ({ ...n, incomers: getIncomers(n, nodes, edges) }))
-    .find((n) => n.incomers.length === 0)!
-  const nodeMap = _.keyBy(nodes, 'id')
-  const sourceMap = _.keyBy(edges, 'source')
+export function flowToWorkflow(nodes: Node<any>[], edges: Edge<any>[], storeTemplates: Record<string, NodeExperiment>) {
+  const nodeById = new Map(nodes.map((node) => [node.id, node]))
+  const childrenByParent = _.groupBy(nodes, 'parentId')
+  const topLevel = nodes.filter((node) => !node.parentId)
+  const next = new Map<string, Node<any>>()
+  const previous = new Map<string, Node<any>>()
+  const invalid = (error: string, names: string[]) => ({ error, names: names.join(', ') })
 
-  function genTemplates(origin: Node, level: number): Template[] {
-    const originalTemplate = storeTemplates[origin.data.name]
-    let currentTemplate: Template
-    let restTemplates: Template[] = []
-
-    if (
-      originalTemplate.templateType === SpecialTemplateType.Serial ||
-      originalTemplate.templateType === SpecialTemplateType.Parallel
-    ) {
-      const children = nodes
-        .filter((n) => n.parentNode === origin.id)
-        .map((n) => ({ id: n.id, ...storeTemplates[n.data.name] }))
-
-      currentTemplate = {
-        level,
-        name: originalTemplate.name,
-        templateType: originalTemplate.templateType,
-        children: children.map((n) => n.name),
-      }
-
-      restTemplates = children.flatMap((n) => genTemplates(nodeMap[n.id], level + 1))
-    } else {
-      currentTemplate = { level, ...nodeExperimentToTemplate(originalTemplate) }
+  for (const node of nodes) {
+    if (!Object.hasOwn(storeTemplates, node.data.name)) {
+      return invalid('unsavedNode', [node.data.name || node.data.kind || node.id])
     }
-
-    const edge = sourceMap[origin.id]
-    let nextNode
-    if (edge) {
-      nextNode = nodeMap[edge.target]
-    }
-
-    return [
-      currentTemplate,
-      ...restTemplates,
-      ...(nextNode && !nextNode.parentNode ? genTemplates(nextNode, level) : []),
-    ]
   }
 
-  let templates = _.uniqBy(genTemplates(origin, 0), 'name')
-  const templatesWithLevel0 = templates.filter((t) => t.level === 0)
-  const hasEntry =
-    templatesWithLevel0.length === 1 &&
-    (templatesWithLevel0[0].templateType === SpecialTemplateType.Serial ||
-      templatesWithLevel0[0].templateType === SpecialTemplateType.Parallel)
-  templates = [
-    ...(!hasEntry
-      ? [
-          {
-            name: 'entry',
-            templateType: SpecialTemplateType.Serial,
-            children: templatesWithLevel0.map((t) => t.name),
-          },
-        ]
-      : []),
-    ...templates.map((t) => _.omit(t, 'level')),
-  ]
+  for (const { source, target } of edges) {
+    const from = nodeById.get(source)
+    const to = nodeById.get(target)
 
-  return yaml.dump(
-    {
-      apiVersion: 'chaos-mesh.org/v1alpha1',
-      kind: 'Workflow',
-      metadata: {},
-      spec: {
-        entry: hasEntry ? templatesWithLevel0[0].name : 'entry',
-        templates,
-      },
-    },
-    {
-      replacer: (key, value) => {
-        if (isDeepEmpty(value)) {
-          return undefined
-        }
+    if (!from || !to) {
+      return invalid('missingEndpoint', [from?.data.name ?? source, to?.data.name ?? target])
+    }
 
-        // field === 'text-text'/'text-label'
-        if (_.has(value, 'key0')) {
-          if (_.isString(value['key0'].value)) {
-            return _.values(value).reduce((acc, { key, value: val }) => {
-              acc[key] = val
+    if (from.parentId || to.parentId) {
+      const parent = from.parentId && nodeById.get(from.parentId)
+      if (
+        parent &&
+        parent.id === to.parentId &&
+        storeTemplates[parent.data.name].templateType === SpecialTemplateType.Serial
+      ) {
+        const siblings = childrenByParent[parent.id]
+        const nextSerialSibling = siblings[siblings.indexOf(from) + 1]
+        if (nextSerialSibling === to) continue
+      }
 
-              return acc
-            }, {})
-          } else {
-            return _.values(value).map(({ key, value: val }) => _.zip(_.times(val.length, _.constant(key)), val))
-          }
-        }
+      return invalid('groupLink', [from.data.name, to.data.name])
+    }
 
-        // Parse labels, annotations, labelSelectors, and annotationSelectors to object.
-        if (['labels', 'annotations', 'labelSelectors', 'annotationSelectors'].includes(key)) {
-          return arrToObjBySep(value, ':', { removeAllSpaces: true })
-        }
+    if (next.has(source) || previous.has(target)) {
+      const fork = next.get(source)
+      return invalid(
+        'branch',
+        fork
+          ? [from.data.name, fork.data.name, to.data.name]
+          : [previous.get(target)!.data.name, from.data.name, to.data.name],
+      )
+    }
 
-        if (key === 'physicalMachines') {
-          return parsePodsOrPhysicalMachines(value)
-        }
+    next.set(source, to)
+    previous.set(target, from)
+  }
 
-        return value
-      },
-    },
-  )
+  const starts = topLevel.filter((node) => !previous.has(node.id))
+  if (starts.length > 1) {
+    return invalid(
+      'multipleStarts',
+      starts.map((node) => node.data.name),
+    )
+  }
+
+  const chain: Node<any>[] = []
+  for (let node: Node<any> | undefined = starts[0]; node; node = next.get(node.id)) {
+    chain.push(node)
+  }
+
+  if (chain.length < topLevel.length) {
+    return invalid(
+      'cycle',
+      _.difference(topLevel, chain).map((node) => node.data.name),
+    )
+  }
+
+  const templates = new Map<string, Template>()
+  const reachable = [...chain]
+  for (const node of reachable) {
+    const original = storeTemplates[node.data.name]
+    const { name, templateType } = original
+
+    if (templateType === SpecialTemplateType.Serial || templateType === SpecialTemplateType.Parallel) {
+      const children = childrenByParent[node.id] ?? []
+      const childNames = children.map((child) => child.data.name)
+      const existing = templates.get(name)
+      if (existing && !_.isEqual(existing.children, childNames)) {
+        return invalid('conflictingGroup', [name])
+      }
+      templates.set(name, { name, templateType, deadline: original.deadline, children: childNames })
+      reachable.push(...children)
+    } else if (!templates.has(name)) {
+      templates.set(name, nodeExperimentToTemplate(original))
+    }
+  }
+
+  if (reachable.length !== nodes.length || !chain.length) {
+    return invalid(
+      'unreachable',
+      _.difference(nodes, reachable).map((node) => node.data.name),
+    )
+  }
+
+  let entry = chain[0].data.name as string
+  const definitions = Array.from(templates.values())
+  if (chain.length > 1 || !templates.get(entry)!.children) {
+    entry = 'entry'
+    for (let suffix = 1; templates.has(entry); suffix++) {
+      entry = `entry-${suffix}`
+    }
+    definitions.unshift({
+      name: entry,
+      templateType: SpecialTemplateType.Serial,
+      children: chain.map((node) => node.data.name),
+    })
+  }
+
+  return yaml.dump({
+    apiVersion: 'chaos-mesh.org/v1alpha1',
+    kind: 'Workflow',
+    spec: { entry, templates: definitions },
+  })
 }
 
 export function templateToNodeExperiment(t: Template, scheduled?: boolean): NodeExperiment {
@@ -224,7 +216,8 @@ export function templateToNodeExperiment(t: Template, scheduled?: boolean): Node
 
   if (scheduled) {
     const { type, schedule, historyLimit, concurrencyPolicy, startingDeadlineSeconds, ...rest } = t['schedule']!
-    const fieldName = templateTypeToFieldName(type as ExperimentKind)!
+    const fieldName = experimentDefinition(type)?.scheduledNodeField
+    if (!fieldName) throw new Error(`Workflow schedules do not support ${type}.`)
     const chaos = rest[fieldName]
 
     result = {
@@ -245,228 +238,35 @@ export function templateToNodeExperiment(t: Template, scheduled?: boolean): Node
       ...chaos,
     }
   } else {
-    const fieldName = templateTypeToFieldName(t.templateType as ExperimentKind)
+    const fieldName = experimentDefinition(t.templateType)?.workflowField
 
     result = {
       kind: t.templateType,
       name: t.name,
       templateType: t.templateType,
       deadline: t.deadline,
+      ...(t.templateType === SpecialTemplateType.StatusCheck && _.pick(t, ['statusCheck', 'abortWithStatusCheck'])),
       ...(fieldName && (t as any)[fieldName]),
     }
   }
 
-  // Parse labelSelectors, and annotationSelectors to array.
-  if (_.has(result, 'selector.labelSelectors')) {
-    _.update(result, 'selector.labelSelectors', (obj) => objToArrBySep(obj, ': '))
-  }
-  if (_.has(result, 'selector.annotationSelectors')) {
-    _.update(result, 'selector.annotationSelectors', (obj) => objToArrBySep(obj, ': '))
+  if (result.kind === 'PhysicalMachineChaos') {
+    const { scope, spec } = decodePhysicalMachineSpec(result)
+    return { ...result, ...scope, ...spec }
   }
 
-  return result
-}
-
-export function connectNodes(nodes: Node[]) {
-  const edges: Edge[] = []
-
-  for (let i = 1; i < nodes.length; i++) {
-    const prev = nodes[i - 1]
-    const cur = nodes[i]
-
-    const id = uuidv4()
-
-    edges.push({
-      id,
-      type: 'adjustableEdge',
-      source: prev.id,
-      target: cur.id,
-      data: {
-        id,
-      },
-    })
-  }
-
-  return edges
-}
-
-type ParentNode = {
-  id: uuid
-  type: SpecialTemplateType.Serial | SpecialTemplateType.Parallel
-}
-export enum View {
-  NodeWidth = 200,
-  NodeHeight = 30,
-  PaddingX = 30,
-  PaddingY = 15,
-  GroupNodeTypographyHeight = 32,
+  return decodeKubernetesSpec(result.kind, result)
 }
 
 export function workflowToFlow(workflow: string) {
-  const { entry, templates }: { entry: string; templates: Template[] } = (yaml.load(workflow) as any).spec
-  const templatesMap = _.keyBy(templates, 'name')
-  // Convert templates to store.
-  //
-  // The `name` is used here as the unique id,
-  // because the name of a template inside a Workflow is unique.
-  const store = _.transform<Template, Record<string, NodeExperiment>>(templatesMap, (acc, t, k) => {
-    if (t.templateType === 'Schedule') {
-      acc[k] = templateToNodeExperiment(t, true)
-    } else {
-      acc[k] = templateToNodeExperiment(t)
-    }
-  })
-  const nodes: Record<uuid, Node> = {}
-  const edges: Edge[] = []
+  const { entry, templates }: { entry: string; templates: Template[] } = (loadYaml(workflow) as any).spec
+  const store = _.mapValues(_.keyBy(templates, 'name'), (template) =>
+    templateToNodeExperiment(template, template.templateType === 'Schedule'),
+  )
+  const { nodes, edges } = layoutWorkflow(
+    { entry, templates: templates.map(({ name, templateType, children }) => ({ name, templateType, children })) },
+    () => uuidv4(),
+  )
 
-  function recurInsertNodesAndEdges(
-    entry: Template,
-    relativePos: XYPosition,
-    level: number,
-    index: number,
-    parentNode?: ParentNode,
-  ): { id: uuid; width: number; height: number } {
-    function addNode(id: uuid, parentNode?: ParentNode): Node {
-      return {
-        id,
-        type: 'flowNode',
-        position: {
-          x:
-            parentNode?.type === SpecialTemplateType.Serial
-              ? relativePos.x + View.PaddingX * (index + 1)
-              : View.PaddingX,
-          y:
-            View.GroupNodeTypographyHeight +
-            (parentNode?.type === SpecialTemplateType.Parallel
-              ? relativePos.y + View.PaddingY * (index + 1)
-              : View.PaddingY),
-        },
-        data: {
-          name: entry.name,
-          kind: entry.templateType,
-          children: _.truncate(entry.name, { length: 20 }),
-        },
-        ...(parentNode && {
-          parentNode: parentNode.id,
-          extent: 'parent',
-        }),
-      }
-    }
-
-    const id = uuidv4()
-    let width = 0
-    let height = 0
-
-    if (entry.templateType === SpecialTemplateType.Serial || entry.templateType === SpecialTemplateType.Parallel) {
-      const childrenNum = entry.children!.length
-
-      nodes[id] = {
-        id,
-        type: 'groupNode',
-        position: {
-          x:
-            parentNode?.type === SpecialTemplateType.Serial
-              ? relativePos.x + View.PaddingX * (index + 1)
-              : parentNode?.type === SpecialTemplateType.Parallel
-                ? View.PaddingX
-                : relativePos.x,
-          y:
-            View.GroupNodeTypographyHeight +
-            (parentNode?.type === SpecialTemplateType.Parallel
-              ? relativePos.y + View.PaddingY * (index + 1)
-              : parentNode?.type === SpecialTemplateType.Serial
-                ? View.PaddingY
-                : relativePos.y - View.GroupNodeTypographyHeight),
-        },
-        data: {
-          name: entry.name,
-          type: entry.templateType,
-          childrenNum,
-        },
-        ...(parentNode && {
-          parentNode: parentNode.id,
-          extent: 'parent',
-          connectable: parentNode.type === SpecialTemplateType.Serial,
-        }),
-        zIndex: -1, // Make edges visible on the top of the group node.
-      }
-
-      const children = entry.children!.map((child) => templatesMap[child])
-
-      let prevWidth = 0
-      let prevHeight = 0
-      const uuids = children.map((child, i) => {
-        const {
-          id: uuid,
-          width: w,
-          height: h,
-        } = recurInsertNodesAndEdges(
-          child,
-          {
-            x: prevWidth,
-            y: prevHeight,
-          },
-          level + 1,
-          i,
-          {
-            id,
-            type: entry.templateType as any,
-          },
-        )
-
-        if (entry.templateType === SpecialTemplateType.Serial) {
-          width += w
-          height = Math.max(height, h)
-
-          prevWidth += w
-        }
-
-        if (entry.templateType === SpecialTemplateType.Parallel) {
-          width = Math.max(width, w)
-          height += h
-
-          prevHeight += h
-        }
-
-        if (nodes[uuid].type === 'groupNode') {
-          prevHeight += View.GroupNodeTypographyHeight
-        }
-
-        return uuid
-      })
-
-      // If Serial, connect all child nodes.
-      if (entry.templateType === SpecialTemplateType.Serial) {
-        edges.push(...connectNodes(uuids.map((uuid) => nodes[uuid])))
-      }
-
-      // Calculate the padding of the group node.
-      width += entry.templateType === SpecialTemplateType.Serial ? View.PaddingX * (childrenNum + 1) : View.PaddingX * 2
-      height +=
-        entry.templateType === SpecialTemplateType.Parallel ? View.PaddingY * (childrenNum + 1) : View.PaddingY * 2
-
-      // Calculate the height of all headers.
-      const specialUUIDs = _.sumBy(uuids, (uuid) => (nodes[uuid].type === 'groupNode' ? 1 : 0))
-      if (specialUUIDs > 0) {
-        height +=
-          entry.templateType === SpecialTemplateType.Serial
-            ? View.GroupNodeTypographyHeight
-            : View.GroupNodeTypographyHeight * specialUUIDs
-      }
-
-      nodes[id].data.width = width
-      nodes[id].data.height = height
-    } else {
-      nodes[id] = addNode(id, parentNode)
-
-      width = View.NodeWidth
-      height = View.NodeHeight
-    }
-
-    return { id, width, height }
-  }
-
-  recurInsertNodesAndEdges(templatesMap[entry], { x: 100, y: 100 }, 0, 0)
-
-  return { store, nodes: _.values(nodes), edges }
+  return { store, nodes, edges }
 }

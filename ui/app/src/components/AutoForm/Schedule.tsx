@@ -14,7 +14,7 @@
  * limitations under the License.
  *
  */
-import { InputAdornment, Link, MenuItem } from '@mui/material'
+import { Link, Option, Typography } from '@mui/joy'
 import { useFormikContext } from 'formik'
 import { getIn } from 'formik'
 
@@ -34,16 +34,18 @@ export default function Schedule() {
           getIn(errors, 'schedule') && getIn(touched, 'schedule') ? (
             getIn(errors, 'schedule')
           ) : (
-            <T
-              id="newS.basic.scheduleHelper"
-              values={{
-                crontabguru: (
-                  <Link href="https://crontab.guru/" target="_blank" underline="always">
-                    https://crontab.guru/
-                  </Link>
-                ),
-              }}
-            />
+            <span>
+              <T
+                id="newS.basic.scheduleHelper"
+                values={{
+                  crontabguru: (
+                    <Link href="https://crontab.guru/" target="_blank" underline="always">
+                      crontab.guru
+                    </Link>
+                  ),
+                }}
+              />
+            </span>
           )
         }
         error={getIn(errors, 'spec.schedule') && getIn(touched, 'spec.schedule') ? true : false}
@@ -74,22 +76,22 @@ export default function Schedule() {
         }
         error={getIn(errors, 'concurrencyPolicy') && getIn(touched, 'concurrencyPolicy')}
       >
-        <MenuItem value="Forbid">
+        <Option value="Forbid">
           <T id="newS.basic.forbid" />
-        </MenuItem>
-        <MenuItem value="Allow">
+        </Option>
+        <Option value="Allow">
           <T id="newS.basic.allow" />
-        </MenuItem>
+        </Option>
       </SelectField>
       <TextField
         fast
         type="number"
         name="startingDeadlineSeconds"
         label="startingDeadlineSeconds"
-        endAdornment={
-          <InputAdornment position="end">
+        endDecorator={
+          <Typography level="body-sm">
             <T id="common.seconds" />
-          </InputAdornment>
+          </Typography>
         }
         helperText={
           getIn(errors, 'startingDeadlineSeconds') && getIn(touched, 'startingDeadlineSeconds') ? (

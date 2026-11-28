@@ -17,7 +17,9 @@
 import type { Env } from '@/zustand/experiment'
 import * as Yup from 'yup'
 
+import { hostScopeSchema } from '@/components/AutoForm/validation'
 import { schema as scheduleSchema } from '@/components/Schedule/types'
+import { scopeSchema } from '@/components/Scope/schema'
 
 const data = {
   metadata: {
@@ -29,11 +31,6 @@ const data = {
   spec: {
     selector: {
       namespaces: [],
-      labelSelectors: [],
-      annotationSelectors: [],
-      podPhaseSelectors: [],
-      pods: [],
-      physicalMachines: [],
     },
     mode: 'all',
     value: undefined,
@@ -42,7 +39,13 @@ const data = {
   },
 }
 
-export const schema = (options: { env: Env; scopeDisabled: boolean; scheduled?: boolean; needDeadline?: boolean }) => {
+export const schema = (options: {
+  env: Env
+  scopeDisabled: boolean
+  useHostSelector: boolean
+  scheduled?: boolean
+  needDeadline?: boolean
+}) => {
   const result = Yup.object({
     metadata: Yup.object({
       name: Yup.string().trim().required('The name is required'),
@@ -54,10 +57,12 @@ export const schema = (options: { env: Env; scopeDisabled: boolean; scheduled?: 
 
   if (!scopeDisabled && env === 'k8s') {
     spec = spec.shape({
-      selector: Yup.object({
-        namespaces: Yup.array().min(1, 'The namespace selectors is required'),
-      }),
+      selector: scopeSchema('k8s'),
     })
+  }
+
+  if (env === 'physic') {
+    spec = spec.concat(hostScopeSchema(options.useHostSelector))
   }
 
   if (scheduled) {

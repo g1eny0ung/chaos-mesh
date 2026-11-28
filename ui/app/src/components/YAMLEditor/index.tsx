@@ -14,110 +14,244 @@
  * limitations under the License.
  *
  */
-import Space from '@/mui-extends/Space'
-import { useComponentActions } from '@/zustand/component'
-import { useSystemStore } from '@/zustand/system'
-import CloudDownloadOutlinedIcon from '@mui/icons-material/CloudDownloadOutlined'
-import PublishIcon from '@mui/icons-material/Publish'
-import { Box, Button } from '@mui/material'
-import { type Editor } from 'ace-builds'
-import 'ace-builds/src-noconflict/ace'
-import 'ace-builds/src-noconflict/mode-yaml'
-import 'ace-builds/src-noconflict/theme-tomorrow'
-import 'ace-builds/src-noconflict/theme-tomorrow_night'
-import fileDownload from 'js-file-download'
-import yaml from 'js-yaml'
-import { memo, useState } from 'react'
-import AceEditor, { IAceEditorProps } from 'react-ace'
-import { useIntl } from 'react-intl'
+import { useResolvedTheme } from '@/zustand/system'
+import { defaultKeymap, history, historyKeymap } from '@codemirror/commands'
+import { yaml } from '@codemirror/lang-yaml'
+import { defaultHighlightStyle, foldGutter, foldKeymap, indentOnInput, syntaxHighlighting } from '@codemirror/language'
+import { lintGutter, lintKeymap, linter } from '@codemirror/lint'
+import { searchKeymap } from '@codemirror/search'
+import { Annotation, Compartment, EditorState, Transaction } from '@codemirror/state'
+import { oneDarkHighlightStyle } from '@codemirror/theme-one-dark'
+import { EditorView, keymap, lineNumbers } from '@codemirror/view'
+import { Box, Sheet, Typography } from '@mui/joy'
+import { YAMLException } from 'js-yaml'
+import { type Ref, useEffect, useEffectEvent, useId, useImperativeHandle, useRef, useState } from 'react'
 
-import i18n from '@/components/T'
+import { T } from '@/components/T'
 
-interface YAMLEditorProps {
-  name?: string
-  data?: string
-  mountEditor?: (editor: Editor) => void
-  onUpdate?: (data: any) => void
-  download?: boolean
-  aceProps?: IAceEditorProps
+import { loadYaml } from '@/lib/yaml'
+
+export interface YAMLEditorHandle {
+  getValue: () => string
 }
 
-const YAMLEditor: ReactFCWithChildren<YAMLEditorProps> = ({
-  name,
-  data,
-  mountEditor,
-  onUpdate,
-  download,
-  aceProps,
-}) => {
-  const intl = useIntl()
+interface YAMLEditorProps {
+  data?: string
+  readOnly?: boolean
+  onChange?: (value: string) => void
+  ref?: Ref<YAMLEditorHandle>
+}
 
-  const theme = useSystemStore((state) => state.theme)
-  const { setConfirm } = useComponentActions()
+type YAMLSyntaxError = { line: number; message: string }
 
-  const [editor, setEditor] = useState<Editor>()
+const fromProps = Annotation.define<boolean>()
+const appearance = new Compartment()
+const darkEditorTheme = [EditorView.theme({}, { dark: true }), syntaxHighlighting(oneDarkHighlightStyle)]
 
-  const handleOnLoad = (editor: Editor) => {
-    setEditor(editor)
+function editorAppearance(dark: boolean, readOnly: boolean, errorDescription?: string) {
+  return [
+    dark ? darkEditorTheme : [],
+    EditorState.readOnly.of(readOnly),
+    EditorView.editable.of(!readOnly),
+    EditorView.contentAttributes.of({
+      'aria-label': 'YAML',
+      'aria-invalid': errorDescription ? 'true' : 'false',
+      ...(errorDescription && { 'aria-describedby': errorDescription }),
+      ...(readOnly && { tabindex: '0' }),
+    }),
+  ]
+}
 
-    typeof mountEditor === 'function' && mountEditor(editor)
-  }
+function yamlLint(reportError: (error: YAMLSyntaxError | null) => void) {
+  return linter(({ state }) => {
+    try {
+      loadYaml(state.doc.toString())
+      reportError(null)
+      return []
+    } catch (error) {
+      if (!(error instanceof YAMLException)) throw error
 
-  const handleSelect = () => {
-    setConfirm({
-      title: `${i18n('common.update', intl)} ${name}`,
-      handle: handleOnUpdate,
+      const from = Math.min(error.mark?.position ?? 0, state.doc.length)
+      const message = error.reason
+      reportError({ line: state.doc.lineAt(from).number, message })
+
+      return [{ from, to: Math.min(from + 1, state.doc.length), severity: 'error', message }]
+    }
+  })
+}
+
+const extensions = [
+  yaml(),
+  lintGutter(),
+  lineNumbers(),
+  history(),
+  foldGutter({
+    markerDOM(open) {
+      const marker = document.createElement('span')
+      marker.className = 'cm-yaml-fold-marker'
+      marker.dataset.collapsed = String(!open)
+      marker.title = open ? 'Fold line' : 'Unfold line'
+      return marker
+    },
+  }),
+  indentOnInput(),
+  syntaxHighlighting(defaultHighlightStyle, { fallback: true }),
+  keymap.of([...defaultKeymap, ...historyKeymap, ...searchKeymap, ...foldKeymap, ...lintKeymap]),
+  EditorView.theme({
+    '&': { height: '100%', isolation: 'isolate', borderRadius: 'inherit' },
+    '&.cm-focused': { outline: 'none' },
+    '.cm-scroller': { overflow: 'auto', borderRadius: 'inherit', fontFamily: 'var(--joy-fontFamily-code)' },
+    '.cm-gutters.cm-gutters-before': {
+      backgroundColor: 'var(--joy-palette-background-surface)',
+      color: 'var(--joy-palette-text-secondary)',
+      border: 0,
+      borderInlineEnd: '1px solid var(--joy-palette-divider)',
+    },
+    '.cm-content': { caretColor: 'var(--joy-palette-text-primary)' },
+    '.cm-content ::selection': {
+      backgroundColor: 'var(--joy-palette-primary-softBg)',
+      color: 'var(--joy-palette-primary-softColor)',
+    },
+    '.cm-panels, .cm-tooltip': {
+      backgroundColor: 'var(--joy-palette-background-surface)',
+      color: 'var(--joy-palette-text-primary)',
+      borderColor: 'var(--joy-palette-divider)',
+    },
+    '.cm-lineNumbers .cm-gutterElement': {
+      display: 'grid',
+      alignItems: 'center',
+      minWidth: 0,
+      paddingInline: '2px',
+      fontSize: '0.875em',
+      fontVariantNumeric: 'tabular-nums',
+    },
+    '.cm-gutter-lint': { width: '12px' },
+    '.cm-gutter-lint .cm-gutterElement': { display: 'grid', placeItems: 'center', padding: 0 },
+    '.cm-gutter-lint .cm-lint-marker': { width: '10px', height: '10px' },
+    '.cm-foldGutter .cm-yaml-fold-marker': {
+      display: 'grid',
+      placeItems: 'center',
+      width: '16px',
+      height: '100%',
+      padding: 0,
+      '&::before': {
+        content: '""',
+        width: '6px',
+        height: '6px',
+        boxSizing: 'border-box',
+        borderBottom: '1.5px solid currentColor',
+        borderRight: '1.5px solid currentColor',
+        transform: 'translateY(-1px) rotate(45deg)',
+      },
+      '&[data-collapsed="true"]::before': { transform: 'translateX(-1px) rotate(-45deg)' },
+    },
+  }),
+]
+
+export default function YAMLEditor({ data = '', readOnly = false, onChange, ref }: YAMLEditorProps) {
+  const [syntaxError, setSyntaxError] = useState<YAMLSyntaxError | null>(null)
+  const errorId = useId()
+  const errorDescription = syntaxError ? errorId : undefined
+  const dark = useResolvedTheme() === 'dark'
+  const host = useRef<HTMLDivElement>(null)
+  const editor = useRef<EditorView>(null)
+
+  const handleChange = useEffectEvent((value: string) => onChange?.(value))
+  const createEditor = useEffectEvent((parent: HTMLElement) => {
+    return new EditorView({
+      parent,
+      doc: data,
+      extensions: [
+        ...extensions,
+        appearance.of(editorAppearance(dark, readOnly, errorDescription)),
+        yamlLint(setSyntaxError),
+        EditorView.updateListener.of(({ docChanged, state, transactions }) => {
+          if (docChanged && !transactions.some((transaction) => transaction.annotation(fromProps))) {
+            handleChange(state.doc.toString())
+          }
+        }),
+      ],
     })
-  }
+  })
 
-  const handleOnUpdate = () => {
-    typeof onUpdate === 'function' && onUpdate(yaml.load(editor!.getValue()))
-  }
+  useEffect(() => {
+    const container = host.current
+    if (!container) return
 
-  const handleDownloadExperiment = () => fileDownload(editor!.getValue(), `${name}.yaml`)
+    const view = createEditor(container)
+    editor.current = view
+
+    const handleTab = (event: KeyboardEvent) => {
+      if (event.key === 'Tab') delete container.dataset.pointerFocus
+    }
+    container.ownerDocument.addEventListener('keydown', handleTab, true)
+
+    return () => {
+      container.ownerDocument.removeEventListener('keydown', handleTab, true)
+      editor.current = null
+      view.destroy()
+    }
+  }, [])
+
+  useEffect(() => {
+    const view = editor.current
+    if (!view) return
+
+    const nextDoc = view.state.toText(data)
+    if (!view.state.doc.eq(nextDoc)) {
+      view.dispatch({
+        changes: { from: 0, to: view.state.doc.length, insert: nextDoc },
+        annotations: [fromProps.of(true), Transaction.addToHistory.of(false)],
+      })
+    }
+  }, [data])
+
+  useEffect(() => {
+    editor.current?.dispatch({ effects: appearance.reconfigure(editorAppearance(dark, readOnly, errorDescription)) })
+  }, [dark, readOnly, errorDescription])
+
+  const getValue = () => editor.current?.state.doc.toString() ?? data
+  useImperativeHandle(ref, () => ({ getValue }))
 
   return (
-    <Box position="relative" width="100%" height="100%">
-      <AceEditor
-        onLoad={handleOnLoad}
-        width="100%"
-        height="100%"
-        style={{ borderBottomLeftRadius: 4, borderBottomRightRadius: 4 }}
-        mode="yaml"
-        theme={theme === 'light' ? 'tomorrow' : 'tomorrow_night'}
-        value={data}
-        {...aceProps}
+    <Box sx={{ position: 'relative', display: 'flex', flexDirection: 'column', height: '100%' }}>
+      <Sheet
+        ref={host}
+        variant="outlined"
+        onPointerDownCapture={(event) => {
+          event.currentTarget.dataset.pointerFocus = ''
+        }}
+        sx={(theme) => ({
+          position: 'relative',
+          boxSizing: 'border-box',
+          flex: 1,
+          minHeight: 0,
+          borderRadius: 'sm',
+          color: 'text.primary',
+          '&:focus-within::after': {
+            content: '""',
+            position: 'absolute',
+            inset: 'calc(-1 * var(--variant-borderWidth))',
+            borderRadius: 'inherit',
+            pointerEvents: 'none',
+            zIndex: 1,
+            ...theme.focus.default,
+          },
+          '&[data-pointer-focus]::after': { content: 'none' },
+          '@supports selector(:has(:focus-visible))': {
+            '&:not(:has(:focus-visible))::after': { content: 'none' },
+          },
+        })}
       />
-      {(typeof onUpdate === 'function' || download) && (
-        <Space
-          direction="row"
-          sx={{ position: 'absolute', top: (theme) => theme.spacing(1.5), right: (theme) => theme.spacing(3) }}
-        >
-          {download && (
-            <Button
-              variant="outlined"
-              size="small"
-              startIcon={<CloudDownloadOutlinedIcon />}
-              onClick={handleDownloadExperiment}
-            >
-              {i18n('common.download')}
-            </Button>
-          )}
-          {typeof onUpdate === 'function' && (
-            <Button variant="outlined" color="primary" size="small" startIcon={<PublishIcon />} onClick={handleSelect}>
-              {i18n('common.update')}
-            </Button>
-          )}
-        </Space>
-      )}
+      <Typography
+        id={errorId}
+        role="status"
+        color="danger"
+        level="body-sm"
+        sx={{ mt: syntaxError ? 0.75 : 0, overflowWrap: 'anywhere' }}
+      >
+        {syntaxError && <T id="common.yamlSyntaxError" values={{ ...syntaxError }} />}
+      </Typography>
     </Box>
   )
 }
-
-export default memo(YAMLEditor, (prevProps, nextProps) => {
-  if (prevProps.data !== nextProps.data) {
-    return false
-  }
-
-  return true
-})

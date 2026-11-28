@@ -14,12 +14,19 @@
  * limitations under the License.
  *
  */
-import { getBezierPath, getEdgeCenter } from 'react-flow-renderer'
-import type { EdgeProps } from 'react-flow-renderer'
-
-import FlowTooltip from './FlowTooltip'
+import { Tooltip } from '@mui/joy'
+import type { TooltipProps } from '@mui/joy'
+import { getBezierPath } from '@xyflow/react'
+import type { Edge, EdgeProps } from '@xyflow/react'
 
 const foreignObjectSize = 24
+
+type AdjustableEdgeType = Edge<
+  {
+    tooltipProps: Omit<TooltipProps, 'children'>
+  },
+  'adjustableEdge'
+>
 
 export default function SuspendEdge({
   id,
@@ -31,8 +38,8 @@ export default function SuspendEdge({
   targetPosition,
   markerEnd,
   data,
-}: EdgeProps) {
-  const edgePath = getBezierPath({
+}: EdgeProps<AdjustableEdgeType>) {
+  const [edgePath, edgeCenterX, edgeCenterY] = getBezierPath({
     sourceX,
     sourceY,
     sourcePosition,
@@ -40,13 +47,6 @@ export default function SuspendEdge({
     targetY,
     targetPosition,
   })
-  const [edgeCenterX, edgeCenterY] = getEdgeCenter({
-    sourceX,
-    sourceY,
-    targetX,
-    targetY,
-  })
-
   return (
     <>
       <path id={id} className="react-flow__edge-path" d={edgePath} markerEnd={markerEnd} />
@@ -56,9 +56,11 @@ export default function SuspendEdge({
         x={edgeCenterX - foreignObjectSize / 2}
         y={edgeCenterY - foreignObjectSize / 2}
       >
-        <FlowTooltip arrow placement="top" {...data.tooltipProps}>
-          <div style={{ width: '100%', height: '100%' }} />
-        </FlowTooltip>
+        {data && (
+          <Tooltip arrow placement="top" variant="soft" size="sm" {...data.tooltipProps}>
+            <div style={{ width: '100%', height: '100%' }} />
+          </Tooltip>
+        )}
       </foreignObject>
     </>
   )

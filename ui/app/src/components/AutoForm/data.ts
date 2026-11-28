@@ -28,11 +28,6 @@ export const scopeInitialValues = ({ hasSelector }: { hasSelector: boolean }) =>
   ...(hasSelector && {
     selector: {
       namespaces: [],
-      labelSelectors: [],
-      annotationSelectors: [],
-      podPhaseSelectors: [],
-      pods: [],
-      physicalMachines: [],
     },
   }),
   mode: 'all',

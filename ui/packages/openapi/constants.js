@@ -16,4 +16,4 @@
  */
 
 export const appPath = '../../app'
-export const ignores = ['selector', 'mode', 'value', 'duration', 'uid']
+export const ignores = ['selector', 'duration', 'uid']

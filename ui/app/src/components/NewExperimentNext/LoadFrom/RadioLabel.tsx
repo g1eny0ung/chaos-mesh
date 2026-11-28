@@ -14,15 +14,25 @@
  * limitations under the License.
  *
  */
-import { Box, Typography } from '@mui/material'
+import { Box, Typography } from '@mui/joy'
 import _ from 'lodash'
 
 const RadioLabel = (label: string, uuid?: string) => (
-  <Box display="flex" justifyContent="space-between" alignItems="center">
+  <Box
+    sx={{
+      display: 'flex',
+      justifyContent: 'space-between',
+      alignItems: 'center',
+    }}
+  >
     <Typography>{label}</Typography>
     {uuid && (
-      <Box ml={3}>
-        <Typography variant="body2" color="textSecondary" title={uuid}>
+      <Box
+        sx={{
+          ml: 3,
+        }}
+      >
+        <Typography level="body-sm" color="neutral" title={uuid}>
           {_.truncate(uuid)}
         </Typography>
       </Box>

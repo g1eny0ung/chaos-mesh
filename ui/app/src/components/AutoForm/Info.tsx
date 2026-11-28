@@ -16,7 +16,7 @@
  */
 import { Stale } from '@/api/queryUtils'
 import { useGetCommonChaosAvailableNamespaces } from '@/openapi'
-import { MenuItem } from '@mui/material'
+import { Option } from '@mui/joy'
 import { useFormikContext } from 'formik'
 import { getIn } from 'formik'
 
@@ -65,12 +65,12 @@ export default function Info({ belong, kind, action }: InfoProps) {
               <SelectField
                 name="metadata.namespace"
                 label={<T id="k8s.namespace" />}
-                helperText={<T id="newE.basic.namespaceHelper" />}
+                helperText={<T id="newE.basic.resourceNamespaceHelper" />}
               >
                 {namespaces.map((n) => (
-                  <MenuItem key={n} value={n}>
+                  <Option key={n} value={n}>
                     {n}
-                  </MenuItem>
+                  </Option>
                 ))}
               </SelectField>
             )}

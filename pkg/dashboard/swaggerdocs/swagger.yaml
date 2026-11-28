@@ -152,6 +152,7 @@ definitions:
         description: |-
           DiskName indicates the name of the disk.
           Needed in disk-detach.
+          +ui:form:when=action=='disk-detach'
           +optional
         type: string
       duration:
@@ -163,6 +164,7 @@ definitions:
         description: |-
           LUN indicates the Logical Unit Number of the data disk.
           Needed in disk-detach.
+          +ui:form:when=action=='disk-detach'
           +optional
         type: integer
       remoteCluster:
@@ -248,6 +250,7 @@ definitions:
         - $ref: '#/definitions/github_com_chaos-mesh_chaos-mesh_api_v1alpha1.BlockDelaySpec'
         description: |-
           Delay defines the delay distribution.
+          +ui:form:when=action=='delay'
           +optional
       duration:
         description: |-
@@ -470,6 +473,7 @@ definitions:
           Names are case-insensitive and may end with a dot. Each name must be unique.
           Patterns also filter static responses. Unmapped names use normal DNS resolution.
           +optional
+          +ui:form:when=action=='static'
         items:
           type: string
         type: array
@@ -1228,6 +1232,7 @@ definitions:
         description: |-
           Java class
           +optional
+          +ui:form:when=action=='latency'||action=='return'||action=='exception'
         type: string
       containerNames:
         description: |-
@@ -1241,11 +1246,13 @@ definitions:
         description: |-
           the CPU core number needs to use, only set it when action is stress
           +optional
+          +ui:form:when=action=='stress'
         type: integer
       database:
         description: |-
           the match database
           default value is "", means match all database
+          +ui:form:when=action=='mysql'
         type: string
       duration:
         description: |-
@@ -1257,22 +1264,26 @@ definitions:
           the exception which needs to throw for action `exception`
           or the exception message needs to throw in action `mysql`
           +optional
+          +ui:form:when=action=='exception'||action=='mysql'
         type: string
       latency:
         description: |-
           the latency duration for action 'latency', unit ms
           or the latency duration in action `mysql`
           +optional
+          +ui:form:when=action=='latency'||action=='mysql'
         type: integer
       memType:
         description: |-
           the memory type needs to locate, only set it when action is stress, the value can be 'stack' or 'heap'
           +optional
+          +ui:form:when=action=='stress'
         type: string
       method:
         description: |-
           the method in Java class
           +optional
+          +ui:form:when=action=='latency'||action=='return'||action=='exception'
         type: string
       mode:
         allOf:
@@ -1282,8 +1293,9 @@ definitions:
           Supported mode: one / all / fixed / fixed-percent / random-max-percent
           +kubebuilder:validation:Enum=one;all;fixed;fixed-percent;random-max-percent
       mysqlConnectorVersion:
-        description: the version of mysql-connector-java, only support 5.X.X(set to
-          "5") and 8.X.X(set to "8") now
+        description: |-
+          the version of mysql-connector-java, only support 5.X.X(set to "5") and 8.X.X(set to "8") now
+          +ui:form:when=action=='mysql'
         type: string
       name:
         description: |-
@@ -1307,11 +1319,13 @@ definitions:
         description: |-
           the return value for action 'return'
           +optional
+          +ui:form:when=action=='return'
         type: string
       ruleData:
         description: |-
           the byteman rule's data for action 'ruleData'
           +optional
+          +ui:form:when=action=='ruleData'
         type: string
       selector:
         allOf:
@@ -1323,11 +1337,13 @@ definitions:
           the match sql type
           default value is "", means match all SQL type.
           The value can be 'select', 'insert', 'update', 'delete', 'replace'.
+          +ui:form:when=action=='mysql'
         type: string
       table:
         description: |-
           the match table
           default value is "", means match all table
+          +ui:form:when=action=='mysql'
         type: string
       value:
         description: |-
@@ -1344,6 +1360,7 @@ definitions:
         description: |-
           Java class
           +optional
+          +ui:form:when=action=='latency'||action=='return'||action=='exception'
         type: string
       exception:
         description: the exception which needs to throw for action `exception`
@@ -1352,6 +1369,7 @@ definitions:
         description: |-
           the method in Java class
           +optional
+          +ui:form:when=action=='latency'||action=='return'||action=='exception'
         type: string
       pid:
         description: the pid of Java process which needs to attach
@@ -1379,6 +1397,7 @@ definitions:
         description: |-
           Java class
           +optional
+          +ui:form:when=action=='latency'||action=='return'||action=='exception'
         type: string
       latency:
         description: the latency duration for action 'latency', unit ms
@@ -1387,6 +1406,7 @@ definitions:
         description: |-
           the method in Java class
           +optional
+          +ui:form:when=action=='latency'||action=='return'||action=='exception'
         type: string
       pid:
         description: the pid of Java process which needs to attach
@@ -1403,11 +1423,13 @@ definitions:
         description: |-
           Java class
           +optional
+          +ui:form:when=action=='latency'||action=='return'||action=='exception'
         type: string
       method:
         description: |-
           the method in Java class
           +optional
+          +ui:form:when=action=='latency'||action=='return'||action=='exception'
         type: string
       pid:
         description: the pid of Java process which needs to attach
@@ -2039,6 +2061,7 @@ definitions:
         description: |-
           the match database
           default value is "", means match all database
+          +ui:form:when=action=='mysql'
         type: string
       exception:
         description: |-
@@ -2051,8 +2074,9 @@ definitions:
           or the latency duration in action `mysql`
         type: integer
       mysqlConnectorVersion:
-        description: the version of mysql-connector-java, only support 5.X.X(set to
-          "5") and 8.X.X(set to "8") now
+        description: |-
+          the version of mysql-connector-java, only support 5.X.X(set to "5") and 8.X.X(set to "8") now
+          +ui:form:when=action=='mysql'
         type: string
       pid:
         description: the pid of Java process which needs to attach
@@ -2067,11 +2091,13 @@ definitions:
           the match sql type
           default value is "", means match all SQL type.
           The value can be 'select', 'insert', 'update', 'delete', 'replace'.
+          +ui:form:when=action=='mysql'
         type: string
       table:
         description: |-
           the match table
           default value is "", means match all table
+          +ui:form:when=action=='mysql'
         type: string
     type: object
   github_com_chaos-mesh_chaos-mesh_api_v1alpha1.PhysicalMachineChaosSpec:
@@ -2144,7 +2170,7 @@ definitions:
         allOf:
         - $ref: '#/definitions/github_com_chaos-mesh_chaos-mesh_api_v1alpha1.FileRenameSpec'
         description: |-
-          +ui:form:when=action=='file-create'
+          +ui:form:when=action=='file-rename'
           +optional
       file-replace:
         allOf:
@@ -2475,6 +2501,7 @@ definitions:
           Value must be non-negative integer. The default value is zero that indicates delete immediately.
           +optional
           +kubebuilder:validation:Minimum=0
+          +ui:form:when=action=='pod-kill'
         type: integer
       mode:
         allOf:

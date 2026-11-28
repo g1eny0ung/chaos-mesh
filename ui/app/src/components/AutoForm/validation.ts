@@ -14,14 +14,42 @@
  * limitations under the License.
  *
  */
-import { array, object, string } from 'yup'
+import { type AnyObjectSchema, array, object, string } from 'yup'
+
+import { SpecialTemplateType } from '@/components/NewWorkflowNext/utils/convert'
+import { scopeSchema } from '@/components/Scope/schema'
+
+import { experimentDefinition } from '@/lib/experimentCatalog'
 
 import { Belong } from './data'
+import { hostActionSchema } from './hostActionForm'
+import { kubernetesActionSchema } from './kubernetesValidation'
 
-const scopeInitialValuesSchema = {
-  selector: object({
-    namespaces: array().min(1),
-  }),
+export function hostScopeSchema(useSelector: boolean) {
+  return object({
+    ...(useSelector
+      ? { selector: scopeSchema('physic') }
+      : { address: array().of(string().trim().required()).min(1, 'Enter at least one host address.').required() }),
+    value: string().when('mode', ([mode], schema) => {
+      if (mode === 'fixed') {
+        return schema
+          .required('Enter a host count.')
+          .matches(/^\d+$/, 'Enter a positive whole number.')
+          .test('positive-count', 'Enter a positive whole number.', (value) => Number(value) > 0)
+      }
+      if (mode === 'fixed-percent' || mode === 'random-max-percent') {
+        return schema
+          .required('Enter a percentage.')
+          .matches(/^\d+$/, 'Enter a whole percentage from 1 to 100.')
+          .test(
+            'percentage',
+            'Enter a whole percentage from 1 to 100.',
+            (value) => Number(value) > 0 && Number(value) <= 100,
+          )
+      }
+      return schema
+    }),
+  })
 }
 
 export function isInstant(kind: string, action?: string) {
@@ -37,18 +65,67 @@ const workflowNodeInfoSchema = (kind: string, action?: string) => ({
   ...(!isInstant(kind, action) && { deadline: string().trim().required() }),
 })
 
-const workflowSchema = (kind: string, action?: string) => {
-  return kind !== 'Suspend'
-    ? object({
-        ...(kind !== 'PhysicalMachineChaos' && scopeInitialValuesSchema),
-        ...workflowNodeInfoSchema(kind, action),
-      })
-    : null
+function isHttpUrl(value?: string) {
+  if (!value || !/^https?:\/\/\S+$/i.test(value)) {
+    return false
+  }
+
+  try {
+    return Boolean(new URL(value).hostname)
+  } catch {
+    return false
+  }
 }
 
-export function chooseSchemaByBelong(belong: Belong, kind: string, action?: string) {
+function isStatusCodeOrRange(value?: string) {
+  const codes = value?.split('-')
+
+  return (
+    !!codes &&
+    codes.length <= 2 &&
+    codes.every((code) => /^\+?\d+$/.test(code) && Number(code) > 0 && Number(code) < 1000)
+  )
+}
+
+const workflowSchema = (kind: string, action?: string, useHostSelector = true) => {
+  if (kind === SpecialTemplateType.StatusCheck) {
+    return object({
+      ...workflowNodeInfoSchema(kind, action),
+      statusCheck: object({
+        http: object({
+          url: string()
+            .required('Enter an HTTP or HTTPS URL.')
+            .test('http-url', 'Enter a valid HTTP or HTTPS URL.', isHttpUrl),
+          criteria: object({
+            statusCode: string()
+              .required('Enter an expected status code.')
+              .test('status-code', 'Enter a status code or range, such as 200-299.', isStatusCodeOrRange),
+          }),
+        }),
+      }),
+    })
+  }
+
+  if (kind === 'PhysicalMachineChaos' && action) {
+    return object(workflowNodeInfoSchema(kind, action))
+      .concat(hostActionSchema(action))
+      .concat(hostScopeSchema(useHostSelector))
+  }
+
+  if (kind === 'Suspend') return null
+
+  const scopeRequired = experimentDefinition(kind)?.hasSelector === true
+  const nodeSchema: AnyObjectSchema = object({
+    ...(scopeRequired && { selector: scopeSchema('k8s') }),
+    ...workflowNodeInfoSchema(kind, action),
+  })
+  const parameters = kubernetesActionSchema(kind, action)
+  return parameters ? nodeSchema.concat(parameters) : nodeSchema
+}
+
+export function chooseSchemaByBelong(belong: Belong, kind: string, action?: string, useHostSelector = true) {
   switch (belong) {
     case Belong.Workflow:
-      return workflowSchema(kind, action)
+      return workflowSchema(kind, action, useHostSelector)
   }
 }

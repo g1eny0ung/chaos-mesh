@@ -14,67 +14,79 @@
  * limitations under the License.
  *
  */
-import Space from '@/mui-extends/Space'
-import { CircularProgress, Typography, styled, useTheme } from '@mui/material'
+import ArchiveOutlinedIcon from '@mui/icons-material/ArchiveOutlined'
+import ErrorOutlineOutlinedIcon from '@mui/icons-material/ErrorOutlineOutlined'
+import HelpOutlineOutlinedIcon from '@mui/icons-material/HelpOutlineOutlined'
+import HourglassEmptyOutlinedIcon from '@mui/icons-material/HourglassEmptyOutlined'
+import PauseCircleOutlinedIcon from '@mui/icons-material/PauseCircleOutlined'
+import PlayCircleOutlineOutlinedIcon from '@mui/icons-material/PlayCircleOutlineOutlined'
+import TaskAltOutlinedIcon from '@mui/icons-material/TaskAltOutlined'
+import { Chip, ColorPaletteProp } from '@mui/joy'
 
 import { T } from '@/components/T'
 
-const Circle = styled('div')((props) => ({
-  width: 8,
-  height: 8,
-  backgroundColor: props.color,
-  borderRadius: '50%',
-}))
+const statusColors: Record<string, ColorPaletteProp> = {
+  injecting: 'neutral',
+  running: 'primary',
+  paused: 'warning',
+  finished: 'success',
+  deleting: 'neutral',
+  archived: 'neutral',
+  failed: 'danger',
+}
+const statusIconSx = { fontSize: 14 }
 
 interface StatusLabelProps {
-  status: string
+  status: string | [string, number]
 }
 
-const StatusLabel: ReactFCWithChildren<StatusLabelProps> = ({ status }) => {
-  const theme = useTheme()
+const StatusLabel: React.FC<StatusLabelProps> = ({ status }) => {
+  const _status = typeof status === 'string' ? status : status[0]
 
-  const label = <T id={`status.${status}`} />
+  const color = statusColors[_status] ?? 'neutral'
 
-  let color
-  switch (status) {
+  let icon
+  switch (_status) {
+    case 'archived':
+      icon = <ArchiveOutlinedIcon sx={statusIconSx} />
+
+      break
     case 'injecting':
-    case 'running':
     case 'deleting':
-      color = theme.palette.primary.main
+      icon = <HourglassEmptyOutlinedIcon sx={statusIconSx} />
+
+      break
+    case 'running':
+      icon = <PlayCircleOutlineOutlinedIcon sx={statusIconSx} />
 
       break
     case 'paused':
-    case 'unknown':
-      color = theme.palette.grey[500]
+      icon = <PauseCircleOutlinedIcon sx={statusIconSx} />
 
       break
     case 'finished':
-      color = theme.palette.success.main
+      icon = <TaskAltOutlinedIcon sx={statusIconSx} />
 
       break
     case 'failed':
-      color = theme.palette.error.main
+      icon = <ErrorOutlineOutlinedIcon sx={statusIconSx} />
+
+      break
+    case 'unknown':
+    default:
+      icon = <HelpOutlineOutlinedIcon sx={statusIconSx} />
 
       break
   }
 
-  let icon
-  switch (status) {
-    case 'injecting':
-    case 'running':
-    case 'deleting':
-      icon = <CircularProgress size={12} disableShrink sx={{ color }} />
-
-      break
-  }
-
-  return (
-    <Space spacing={1} direction="row" alignItems="center">
-      {icon || <Circle color={color} />}
-      <Typography variant="body2" fontWeight="500" sx={{ color }}>
-        {label}
-      </Typography>
-    </Space>
+  return typeof status === 'string' ? (
+    <Chip size="sm" startDecorator={icon} color={color}>
+      <T id={`status.${status}`} />
+    </Chip>
+  ) : (
+    <Chip size="sm" startDecorator={icon} color={color}>
+      {status[1]} <T id={`status.${status[0]}`} />
+    </Chip>
   )
 }
 

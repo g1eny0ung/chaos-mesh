@@ -1,5 +1,5 @@
 /*
- * Copyright 2021 Chaos Mesh Authors.
+ * Copyright 2025 Chaos Mesh Authors.
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -14,98 +14,86 @@
  * limitations under the License.
  *
  */
-import Paper from '@/mui-extends/Paper'
-import PaperTop from '@/mui-extends/PaperTop'
-import Space from '@/mui-extends/Space'
-import AccountTreeOutlinedIcon from '@mui/icons-material/AccountTreeOutlined'
-import ScheduleIcon from '@mui/icons-material/Schedule'
-import ScienceOutlinedIcon from '@mui/icons-material/ScienceOutlined'
-import { Button, Grid } from '@mui/material'
-import { styled } from '@mui/material/styles'
-import { useTour } from '@reactour/tour'
-import { Link } from 'react-router'
+import CloseIcon from '@mui/icons-material/Close'
+import { Box, Button, IconButton, Typography } from '@mui/joy'
+import { useIntl } from 'react-intl'
 
-import i18n from '@/components/T'
+import PanelCard from '@/components/PanelCard'
 
-const PREFIX = 'Welcome'
+import welcomeIllustration from '@/images/assets/chaos-mesh-welcome.png'
 
-const classes = {
-  space: `${PREFIX}-space`,
-}
-
-const StyledGrid = styled(Grid)(({ theme }) => ({
-  [`& .${classes.space}`]: {
-    width: '75%',
-    [theme.breakpoints.down('md')]: {
-      width: 'unset',
-    },
-  },
-}))
-
-const Welcome = () => {
-  const { setIsOpen } = useTour()
+const Welcome = ({ onStartTour, onDismiss }: { onStartTour: () => void; onDismiss: () => void }) => {
+  const intl = useIntl()
 
   return (
-    <StyledGrid container spacing={6}>
-      <Grid item xs={6}>
-        <Paper style={{ height: '100%' }}>
-          <Space className={classes.space}>
-            <PaperTop title={i18n('dashboard.tutorial.title')} subtitle={i18n('dashboard.tutorial.desc')} />
-            <Button
-              className="tutorial-end"
-              variant="contained"
-              color="primary"
-              fullWidth
-              onClick={() => setIsOpen(true)}
-            >
-              {i18n('common.tutorial')}
-            </Button>
-            <PaperTop title={i18n('dashboard.newbie')} subtitle={i18n('dashboard.newbieDesc')} />
-            <Button
-              className="tutorial-newE"
-              component={Link}
-              to="/experiments/new"
-              variant="contained"
-              color="primary"
-              fullWidth
-              startIcon={<ScienceOutlinedIcon />}
-            >
-              {i18n('newE.title')}
-            </Button>
-          </Space>
-        </Paper>
-      </Grid>
-      <Grid item xs={6}>
-        <Paper style={{ height: '100%' }}>
-          <Space className={classes.space}>
-            <PaperTop title={i18n('dashboard.startAWorkflow')} subtitle={i18n('dashboard.startAWorkflowDesc')} />
-            <Button
-              className="tutorial-newW"
-              component={Link}
-              to="/workflows/new"
-              variant="contained"
-              color="primary"
-              fullWidth
-              startIcon={<AccountTreeOutlinedIcon />}
-            >
-              {i18n('newW.title')}
-            </Button>
-            <PaperTop title={i18n('dashboard.startASchedule')} subtitle={i18n('dashboard.startAScheduleDesc')} />
-            <Button
-              className="tutorial-newS"
-              component={Link}
-              to="/schedules/new"
-              variant="contained"
-              color="primary"
-              fullWidth
-              startIcon={<ScheduleIcon />}
-            >
-              {i18n('newS.title')}
-            </Button>
-          </Space>
-        </Paper>
-      </Grid>
-    </StyledGrid>
+    <PanelCard
+      variant="outlined"
+      sx={{
+        width: '100%',
+        display: 'grid',
+        alignItems: 'center',
+        gap: 2,
+        px: { xs: 2, lg: 3 },
+        py: { xs: 2, md: 0 },
+        gridTemplateColumns: {
+          xs: 'minmax(0, 1fr) auto',
+          md: 'repeat(2, minmax(0, 1fr)) auto',
+          lg: 'minmax(0, 1fr) minmax(0, 2.2fr)',
+        },
+        gridTemplateAreas: {
+          xs: '"intro close"',
+          md: '"intro art close"',
+          lg: '"intro art"',
+        },
+      }}
+    >
+      <Box sx={{ gridArea: 'intro', py: { md: 2 } }}>
+        <Typography level="h4" component="h1" sx={{ fontWeight: 'xl' }}>
+          {intl.formatMessage({ id: 'dashboard.tutorial.welcome' })}
+        </Typography>
+        <Typography color="neutral" sx={{ mt: 0.5 }}>
+          {intl.formatMessage({ id: 'dashboard.tutorial.desc' })}
+        </Typography>
+        <Button size="sm" onClick={onStartTour} sx={{ mt: 2 }}>
+          {intl.formatMessage({ id: 'dashboard.tutorial.open' })}
+        </Button>
+      </Box>
+      <Box
+        component="img"
+        src={welcomeIllustration}
+        alt=""
+        width={1672}
+        height={941}
+        sx={{
+          gridArea: 'art',
+          display: { xs: 'none', md: 'block' },
+          justifySelf: { md: 'center', lg: 'end' },
+          alignSelf: 'stretch',
+          width: { md: '100%', lg: 'calc(100% + 2.5rem)' },
+          maxWidth: { md: 320, lg: 620 },
+          marginInlineEnd: { lg: '-2.5rem' },
+          height: 'auto',
+          objectFit: 'cover',
+          objectPosition: 'left center',
+        }}
+      />
+      <IconButton
+        variant="outlined"
+        size="sm"
+        aria-label={intl.formatMessage({ id: 'common.close' })}
+        onClick={onDismiss}
+        sx={{
+          gridArea: { xs: 'close', lg: 'auto' },
+          alignSelf: 'start',
+          mt: { md: 2, lg: 0 },
+          position: { lg: 'absolute' },
+          top: { lg: 16 },
+          insetInlineEnd: { lg: 24 },
+        }}
+      >
+        <CloseIcon sx={{ fontSize: 16 }} />
+      </IconButton>
+    </PanelCard>
   )
 }
 
