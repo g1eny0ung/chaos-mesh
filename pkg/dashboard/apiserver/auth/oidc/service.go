@@ -19,155 +19,211 @@ import (
 	"context"
 	"crypto/tls"
 	"crypto/x509"
-	"io"
+	"encoding/json"
+	"errors"
+	"fmt"
 	"net/http"
 	"net/url"
 	"os"
-	"path"
+	"slices"
+	"strings"
+	"sync"
 
 	gooidc "github.com/coreos/go-oidc/v3/oidc"
 	"github.com/gin-gonic/gin"
 	"github.com/go-logr/logr"
-	"github.com/pkg/errors"
 	"golang.org/x/oauth2"
+	"gorm.io/gorm"
 
-	config "github.com/chaos-mesh/chaos-mesh/pkg/config"
-	"github.com/chaos-mesh/chaos-mesh/pkg/dashboard/apiserver/utils"
+	"github.com/chaos-mesh/chaos-mesh/pkg/config"
+	"github.com/chaos-mesh/chaos-mesh/pkg/dashboard/apiserver/auth/browser"
 )
 
-type Service struct {
-	issuerURL    string
-	clientID     string
-	clientSecret string
-	rootURL      *url.URL
-	logger       logr.Logger
-	caPEMBytes   []byte
+type Service struct{ *browser.Service }
+
+type provider struct {
+	issuer              string
+	client              *http.Client
+	authorizationParams map[string]string
+	mu                  sync.Mutex
+	oauth               oauth2.Config
+	verifier            *gooidc.IDTokenVerifier
+	pkce                bool
 }
 
-// NewService returns an experiment service instance.
-func NewService(
-	conf *config.ChaosDashboardConfig,
-	logger logr.Logger,
-) (*Service, error) {
-	rootURL, err := url.Parse(conf.RootURL)
+func NewService(conf *config.ChaosDashboardConfig, logger logr.Logger, db *gorm.DB) (*Service, error) {
+	if !conf.SecurityMode || !conf.OidcSecurityMode {
+		return &Service{}, nil
+	}
+	root, err := url.Parse(conf.RootURL)
 	if err != nil {
 		return nil, err
 	}
-	if rootURL.Path == "" {
-		rootURL.Path = "/"
+	if root.Hostname() == "" || root.User != nil || (root.Scheme != "https" && root.Scheme != "http") || root.RawQuery != "" || root.ForceQuery || root.Fragment != "" {
+		return nil, errors.New("OIDC requires an absolute HTTP or HTTPS dashboard root URL")
 	}
-	var caPEMBytes []byte
-	caFilePath := conf.OidcCaFile
-	if caFilePath != "" {
-		caFile, err := os.Open(caFilePath)
+	if conf.OidcIssuerURL == "" || conf.OidcClientID == "" || conf.OidcClientSecret == "" {
+		return nil, errors.New("OIDC requires an issuer URL, client ID and client secret")
+	}
+	scopes := strings.Fields(conf.OidcScopes)
+	if len(scopes) == 0 {
+		scopes = []string{gooidc.ScopeOpenID}
+	} else if !slices.Contains(scopes, gooidc.ScopeOpenID) {
+		return nil, errors.New("OIDC_SCOPES must include openid")
+	}
+	var authorizationParams map[string]string
+	if conf.OidcAuthorizationParams != "" {
+		if err := json.Unmarshal([]byte(conf.OidcAuthorizationParams), &authorizationParams); err != nil {
+			return nil, fmt.Errorf("invalid OIDC_AUTHORIZATION_PARAMS: %w", err)
+		}
+		for name, value := range authorizationParams {
+			if name != "access_type" && name != "prompt" {
+				return nil, fmt.Errorf("unsupported OIDC authorization parameter %q", name)
+			}
+			if strings.TrimSpace(value) == "" {
+				return nil, fmt.Errorf("OIDC authorization parameter %q must not be empty", name)
+			}
+		}
+	}
+	client := &http.Client{Timeout: browser.ProviderTimeout}
+	if conf.OidcCaFile != "" {
+		pem, err := os.ReadFile(conf.OidcCaFile)
 		if err != nil {
 			return nil, err
 		}
-		defer caFile.Close()
-		caFileBytes, err := io.ReadAll(caFile)
-		if err != nil {
-			return nil, err
+		pool := x509.NewCertPool()
+		if !pool.AppendCertsFromPEM(pem) {
+			return nil, errors.New("OIDC CA file contains no certificates")
 		}
-		caPEMBytes = caFileBytes
+		transport := http.DefaultTransport.(*http.Transport).Clone()
+		transport.TLSClientConfig = &tls.Config{RootCAs: pool}
+		client.Transport = transport
 	}
-
-	return &Service{
-		clientID:     conf.OidcClientID,
-		clientSecret: conf.OidcClientSecret,
-		issuerURL:    conf.OidcIssuerURL,
-		rootURL:      rootURL,
-		logger:       logger.WithName("oidc auth api"),
-		caPEMBytes:   caPEMBytes,
-	}, nil
+	p := &provider{
+		issuer:              conf.OidcIssuerURL,
+		client:              client,
+		authorizationParams: authorizationParams,
+		oauth: oauth2.Config{
+			ClientID:     conf.OidcClientID,
+			ClientSecret: conf.OidcClientSecret,
+			RedirectURL:  root.JoinPath("api/auth/oidc/callback").String(),
+			Scopes:       scopes,
+		},
+	}
+	keyContext := "chaos-dashboard/oidc-session/v1\x00" + p.issuer + "\x00" + p.oauth.ClientID
+	service, err := browser.New("oidc", root, conf.OidcClientSecret, keyContext, p, logger.WithName("oidc auth api"), db)
+	if err != nil {
+		return nil, err
+	}
+	return &Service{service}, nil
 }
 
-// Register mounts HTTP handler on the mux.
 func Register(r *gin.RouterGroup, s *Service, conf *config.ChaosDashboardConfig) {
-	// If the oidc security mode is not set, just skip the registration
-	if !conf.OidcSecurityMode {
-		return
+	if conf.SecurityMode && conf.OidcSecurityMode {
+		s.Register(r)
 	}
-
-	r.Use(s.Middleware)
-
-	endpoint := r.Group("/auth/oidc")
-	endpoint.GET("/redirect", s.handleRedirect)
-	endpoint.GET("/callback", s.authCallback)
 }
 
-func (s *Service) getOauthConfig(c *gin.Context) (oauth2.Config, error) {
-	ctx := s.oauthContext(c.Request.Context())
-	url := *s.rootURL
-	url.Path = path.Join(s.rootURL.Path, "./api/auth/oidc/callback")
-
-	provider, err := gooidc.NewProvider(ctx, s.issuerURL)
-	if err != nil {
-		s.logger.Error(err, "failed to create oidc provider")
-		return oauth2.Config{}, err
+// Discover lazily so an unavailable issuer does not prevent Dashboard startup.
+// Keep one verifier per configuration so its signing key cache survives requests.
+func (p *provider) discover(ctx context.Context) error {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.verifier != nil {
+		return nil
 	}
-	endpoint := provider.Endpoint()
-	return oauth2.Config{
-		ClientID:     s.clientID,
-		ClientSecret: s.clientSecret,
-		RedirectURL:  url.String(),
-		Scopes: []string{
-			gooidc.ScopeOpenID,
-		},
-		Endpoint: endpoint,
-	}, nil
+	issuer, err := gooidc.NewProvider(ctx, p.issuer)
+	if err != nil {
+		return err
+	}
+	var metadata struct {
+		KeySetURL        string   `json:"jwks_uri"`
+		ChallengeMethods []string `json:"code_challenge_methods_supported"`
+	}
+	if err := issuer.Claims(&metadata); err != nil {
+		return err
+	}
+	endpoint := issuer.Endpoint()
+	if endpoint.AuthURL == "" || endpoint.TokenURL == "" || metadata.KeySetURL == "" {
+		return errors.New("OIDC discovery is missing a required endpoint")
+	}
+	p.pkce = slices.Contains(metadata.ChallengeMethods, "S256")
+	p.oauth.Endpoint = endpoint
+	p.verifier = issuer.Verifier(&gooidc.Config{ClientID: p.oauth.ClientID})
+	return nil
 }
 
-func (s *Service) oauthContext(ctx context.Context) context.Context {
-	if s.caPEMBytes == nil {
-		return ctx
+func (p *provider) AuthorizationURL(ctx context.Context, state, verifier string) (string, error) {
+	if err := p.discover(gooidc.ClientContext(ctx, p.client)); err != nil {
+		return "", err
 	}
-	caCertPool := x509.NewCertPool()
-	caCertPool.AppendCertsFromPEM(s.caPEMBytes)
-	client := &http.Client{
-		Transport: &http.Transport{
-			TLSClientConfig: &tls.Config{RootCAs: caCertPool},
-		},
+	opts := make([]oauth2.AuthCodeOption, 0, len(p.authorizationParams)+1)
+	for name, value := range p.authorizationParams {
+		opts = append(opts, oauth2.SetAuthURLParam(name, value))
 	}
-	return gooidc.ClientContext(ctx, client)
+	if p.pkce {
+		opts = append(opts, oauth2.S256ChallengeOption(verifier))
+	}
+	return p.oauth.AuthCodeURL(state, opts...), nil
 }
 
-func (s *Service) handleRedirect(c *gin.Context) {
-	oauth, err := s.getOauthConfig(c)
-	if err != nil {
-		utils.SetAPIError(c, utils.ErrInternalServer.WrapWithNoMessage(err))
-		return
+func (p *provider) Exchange(ctx context.Context, code, verifier string) (*browser.Token, error) {
+	ctx = gooidc.ClientContext(ctx, p.client)
+	if err := p.discover(ctx); err != nil {
+		return nil, err
 	}
-	uri := oauth.AuthCodeURL("")
-
-	s.logger.Info("Redirecting to: ", "URI", uri) // This will log the URL using your service's logger
-
-	c.Redirect(http.StatusFound, uri)
+	var opts []oauth2.AuthCodeOption
+	if p.pkce {
+		opts = append(opts, oauth2.VerifierOption(verifier))
+	}
+	token, err := p.oauth.Exchange(ctx, code, opts...)
+	if err != nil {
+		return nil, err
+	}
+	raw, _ := token.Extra("id_token").(string)
+	return p.identity(ctx, raw, token.RefreshToken, "")
 }
 
-func (s *Service) authCallback(c *gin.Context) {
-	ctx := s.oauthContext(c.Request.Context())
+func (p *provider) Refresh(ctx context.Context, previous *browser.Token) (*browser.Token, error) {
+	ctx = gooidc.ClientContext(ctx, p.client)
+	if err := p.discover(ctx); err != nil {
+		return nil, err
+	}
+	raw, refresh := previous.PendingIDToken, previous.RefreshToken
+	if raw == "" {
+		token, err := p.oauth.TokenSource(ctx, &oauth2.Token{RefreshToken: refresh}).Token()
+		if err != nil {
+			return nil, err
+		}
+		raw, _ = token.Extra("id_token").(string)
+		refresh = token.RefreshToken
+	}
+	identity, err := p.identity(ctx, raw, refresh, previous.Subject)
+	if err != nil && !errors.Is(err, browser.ErrNoSession) {
+		// Persist the rotated refresh token and retry verification before using the ID token.
+		return &browser.Token{Token: oauth2.Token{RefreshToken: refresh}, PendingIDToken: raw, Subject: previous.Subject}, err
+	}
+	return identity, err
+}
 
-	oauth, err := s.getOauthConfig(c)
+func (p *provider) identity(ctx context.Context, raw, refresh, subject string) (*browser.Token, error) {
+	id, err := p.verifier.Verify(ctx, raw)
 	if err != nil {
-		utils.SetAPIError(c, utils.ErrInternalServer.WrapWithNoMessage(err))
-		return
+		// go-oidc v3.11 formats key-set errors without wrapping them. A failed
+		// JWKS fetch can recover, while invalid claims or signatures cannot.
+		if ctx.Err() != nil || strings.HasPrefix(err.Error(), "failed to verify signature: fetching keys ") {
+			return nil, err
+		}
+		return nil, browser.ErrNoSession
 	}
-
-	oauth2Token, err := oauth.Exchange(ctx, c.Request.URL.Query().Get("code"), oauth2.AccessTypeOffline)
-	if err != nil {
-		utils.SetAPIError(c, utils.ErrInternalServer.WrapWithNoMessage(err))
-		return
+	var claims struct {
+		AuthorizedParty string `json:"azp"`
 	}
-
-	idToken, ok := oauth2Token.Extra("id_token").(string)
-	if !ok || idToken == "" {
-		utils.SetAPIError(c, utils.ErrInternalServer.WrapWithNoMessage(errors.New("OIDC provider did not return an id_token")))
-		return
+	if id.Subject == "" || (subject != "" && subject != id.Subject) || id.Claims(&claims) != nil {
+		return nil, browser.ErrNoSession
 	}
-	oauth2Token.AccessToken = idToken
-	setCookie(c, oauth2Token)
-	target := url.URL{
-		Path: "/",
+	if (len(id.Audience) > 1 || claims.AuthorizedParty != "") && claims.AuthorizedParty != p.oauth.ClientID {
+		return nil, browser.ErrNoSession
 	}
-	c.Redirect(http.StatusFound, target.RequestURI())
+	return &browser.Token{Token: oauth2.Token{AccessToken: raw, TokenType: "Bearer", Expiry: id.Expiry, RefreshToken: refresh}, Subject: id.Subject}, nil
 }

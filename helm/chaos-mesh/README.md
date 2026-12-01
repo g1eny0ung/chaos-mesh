@@ -275,6 +275,22 @@ These entries are appended after the authentication `existingSecret` references.
 
 For an OIDC provider that uses a private CA, set `dashboard.oidcSecurityMode.caBundlePEM`. The chart creates and mounts a CA Secret only when this value is non-empty.
 
+Set `dashboard.oidcSecurityMode.scopes` and `dashboard.oidcSecurityMode.authorizationParams` to match your OIDC provider. Scopes default to `[openid]`. Include `openid` in a custom list and request `offline_access` explicitly if your provider requires it. Dashboard enables PKCE when the provider advertises `S256` in its discovery metadata.
+
+For example, Google OIDC uses `access_type: offline` to request a refresh token:
+
+```yaml
+dashboard:
+  oidcSecurityMode:
+    enabled: true
+    existingSecret: dashboard-oidc
+    scopes: [openid, email]
+    authorizationParams:
+      access_type: offline
+```
+
+Set `prompt: consent` when users need to grant consent again. These two fields are passed to Dashboard as the space-separated `OIDC_SCOPES` and the JSON object `OIDC_AUTHORIZATION_PARAMS`. Explicit entries for these variables in `dashboard.env` or `dashboard.envFollowKubernetesPattern` take precedence over their values in `oidcSecurityMode`.
+
 ### Certificate management
 
 By default, Helm generates self-signed certificates and stores them in Secrets. You can instead supply `webhook.caBundlePEM`, `webhook.crtPEM`, and `webhook.keyPEM` together.

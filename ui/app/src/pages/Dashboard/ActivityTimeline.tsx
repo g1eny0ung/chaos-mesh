@@ -15,6 +15,7 @@
  *
  */
 import { useNamespace } from '@/api/namespace'
+import { isPermissionDenied, retryUnlessPermissionDenied } from '@/api/queryUtils'
 import { getEventsPage } from '@/openapi'
 import type { CoreWorkflowMeta, TypesExperiment, TypesSchedule } from '@/openapi/index.schemas'
 import { Alert, Box, Button, Link, Option, Select, Stack, ToggleButtonGroup, Typography } from '@mui/joy'
@@ -38,6 +39,7 @@ import {
 
 const hour = 3_600_000
 const bucketCount = 10
+const retryTimelineEvents = retryUnlessPermissionDenied(3)
 const rangeOptions = [
   [0.25, 'last15Minutes'],
   [1, 'lastHour'],
@@ -63,7 +65,7 @@ interface ActivityTimelineProps {
   schedules?: TypesSchedule[]
   workflows?: CoreWorkflowMeta[]
   resourcesPending: boolean
-  resourcesError: boolean
+  resourceErrors: unknown[]
   refreshResources: () => void
 }
 
@@ -109,7 +111,7 @@ export default function ActivityTimeline({
   schedules,
   workflows,
   resourcesPending,
-  resourcesError,
+  resourceErrors,
   refreshResources,
 }: ActivityTimelineProps) {
   const intl = useIntl()
@@ -124,7 +126,7 @@ export default function ActivityTimeline({
   const {
     data: eventData,
     isPending: eventsPending,
-    isError: eventsError,
+    error: eventsError,
     isFetchingNextPage,
     hasNextPage,
     fetchNextPage,
@@ -132,6 +134,7 @@ export default function ActivityTimeline({
   } = useInfiniteQuery({
     queryKey: ['activity-timeline-events', namespace, start, end],
     initialPageParam: 1,
+    retry: retryTimelineEvents,
     queryFn: ({ pageParam, signal }) =>
       getEventsPage(
         {
@@ -210,7 +213,7 @@ export default function ActivityTimeline({
   }
 
   const retry = () => {
-    if (resourcesError) {
+    if (resourceErrors.length > 0) {
       refreshResources()
     }
     if (eventsError) {
@@ -314,7 +317,8 @@ export default function ActivityTimeline({
       ? lanes.flatMap((lane) => lane.marks.map((mark) => ({ lane, mark }))).sort((a, b) => b.mark.at - a.mark.at)
       : []
   const pending = resourcesPending || eventsPending
-  const hasError = resourcesError || eventsError
+  const errors = eventsError ? [...resourceErrors, eventsError] : resourceErrors
+  const hasError = errors.length > 0
 
   return (
     <PanelCard component="section" aria-labelledby={id} sx={{ gap: 0, p: 0, minWidth: 0, my: 1.5, overflow: 'hidden' }}>
@@ -380,7 +384,7 @@ export default function ActivityTimeline({
             </Button>
           }
         >
-          {message('loadFailed')}
+          {errors.every(isPermissionDenied) ? <T id="common.insufficientPermissions" /> : message('loadFailed')}
         </Alert>
       )}
 

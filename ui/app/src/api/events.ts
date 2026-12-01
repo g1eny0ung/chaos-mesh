@@ -18,7 +18,7 @@ import { useGetEvents, useGetEventsPage } from '@/openapi'
 import type { EventPageResponse, GetEventsPageParams, GetEventsPageSort } from '@/openapi/index.schemas'
 import { keepPreviousData } from '@tanstack/react-query'
 
-import { resourceDetailRefetchInterval } from './queryUtils'
+import { resourceDetailRefetchInterval, resourceQueryOptions } from './queryUtils'
 
 interface EventListParams {
   namespace?: string
@@ -32,7 +32,13 @@ export function useEventList(
 ) {
   return useGetEvents(
     { limit, object_id: object_id ? [object_id] : undefined, namespace: namespace ? [namespace] : undefined },
-    { query: { enabled, refetchInterval: refresh ? resourceDetailRefetchInterval : undefined } },
+    {
+      query: {
+        ...resourceQueryOptions.query,
+        enabled,
+        refetchInterval: refresh ? resourceDetailRefetchInterval : undefined,
+      },
+    },
   )
 }
 
@@ -50,6 +56,7 @@ export function useEventPage(params: EventPageParams) {
     { ...params, include_total: true },
     {
       query: {
+        ...resourceQueryOptions.query,
         placeholderData: keepPreviousData,
         select: (page): EventPage => {
           const { total, total_pages } = page

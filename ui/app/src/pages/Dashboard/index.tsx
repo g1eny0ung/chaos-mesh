@@ -16,6 +16,7 @@
  */
 import { useEventList } from '@/api/events'
 import { useNamespace } from '@/api/namespace'
+import { resourceQueryOptions } from '@/api/queryUtils'
 import { useGetExperiments, useGetSchedules, useGetWorkflows } from '@/openapi'
 import { getTutorialCardVisibility, setTutorialCardVisibility } from '@/utils/tutorial'
 import AccountTreeOutlinedIcon from '@mui/icons-material/AccountTreeOutlined'
@@ -27,6 +28,8 @@ import { type ReactNode, useState } from 'react'
 
 import EventsTimeline from '@/components/EventsTimeline'
 import { sidebarRailBreakpoint } from '@/components/Layout/breakpoints'
+import LoadErrorAlert from '@/components/LoadErrorAlert'
+import LoadingOverlay from '@/components/LoadingOverlay'
 import PanelCard from '@/components/PanelCard'
 import StatusLabel from '@/components/StatusLabel'
 import i18n from '@/components/T'
@@ -94,13 +97,20 @@ export default function Dashboard() {
   const { startTour, closeIcon } = useDashboardTour()
   const [showTutorial, setShowTutorial] = useState(getTutorialCardVisibility)
   const namespace = useNamespace()
-  const experimentQuery = useGetExperiments({ namespace })
-  const scheduleQuery = useGetSchedules({ namespace })
-  const workflowQuery = useGetWorkflows({ namespace })
+  const experimentQuery = useGetExperiments({ namespace }, resourceQueryOptions)
+  const scheduleQuery = useGetSchedules({ namespace }, resourceQueryOptions)
+  const workflowQuery = useGetWorkflows({ namespace }, resourceQueryOptions)
   const { data: experiments } = experimentQuery
   const { data: schedules } = scheduleQuery
   const { data: workflows } = workflowQuery
-  const { data: events } = useEventList({ limit: 50, namespace })
+  const {
+    data: events,
+    isPending: eventsPending,
+    isError: eventsFailed,
+    error: eventsError,
+    isFetching: eventsFetching,
+    refetch: refetchEvents,
+  } = useEventList({ limit: 50, namespace })
 
   const dismissTutorial = () => {
     setTutorialCardVisibility(false)
@@ -177,7 +187,9 @@ export default function Dashboard() {
             schedules={schedules}
             workflows={workflows}
             resourcesPending={experimentQuery.isPending || scheduleQuery.isPending || workflowQuery.isPending}
-            resourcesError={experimentQuery.isError || scheduleQuery.isError || workflowQuery.isError}
+            resourceErrors={[experimentQuery.error, scheduleQuery.error, workflowQuery.error].filter(
+              (error) => error !== null,
+            )}
             refreshResources={() => {
               void experimentQuery.refetch()
               void scheduleQuery.refetch()
@@ -208,7 +220,22 @@ export default function Dashboard() {
             >
               {i18n('dashboard.recentEvents')}
             </Typography>
-            <EventsTimeline events={events} height={300} />
+            <Box sx={{ position: 'relative', display: 'flex', flexDirection: 'column', gap: 1.5, height: 300 }}>
+              {eventsFailed && (
+                <LoadErrorAlert
+                  error={eventsError}
+                  message={i18n('events.loadFailed')}
+                  onRetry={() => void refetchEvents()}
+                  retrying={eventsFetching}
+                  sx={{ flexShrink: 0 }}
+                />
+              )}
+              {eventsPending ? (
+                <LoadingOverlay contained />
+              ) : (
+                (!eventsFailed || !!events?.length) && <EventsTimeline events={events} />
+              )}
+            </Box>
           </PanelCard>
         </Grid>
       </Grid>

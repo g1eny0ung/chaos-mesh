@@ -16,6 +16,7 @@
  */
 import { type EventPageFilters, type EventPageParams, useEventPage } from '@/api/events'
 import { useNamespace } from '@/api/namespace'
+import { isPermissionDenied } from '@/api/queryUtils'
 import ErrorOutlineIcon from '@mui/icons-material/ErrorOutlineOutlined'
 import { Alert, Box, Button, Stack, Typography } from '@mui/joy'
 import { useState } from 'react'
@@ -35,7 +36,7 @@ function EventsForNamespace({ fixedNamespace }: { fixedNamespace?: string }) {
     sort: 'created_at',
     order: 'desc',
   })
-  const { data, isPending, isFetching, isError, refetch } = useEventPage({
+  const { data, error, isPending, isFetching, isError, refetch } = useEventPage({
     ...params,
     namespace: fixedNamespace ? [fixedNamespace] : params.namespace,
   })
@@ -77,7 +78,7 @@ function EventsForNamespace({ fixedNamespace }: { fixedNamespace?: string }) {
             </Button>
           }
         >
-          {i18n('events.loadFailed')}
+          {i18n(isPermissionDenied(error) ? 'common.insufficientPermissions' : 'events.loadFailed')}
         </Alert>
       ) : data.total === 0 && params.page === 1 ? (
         <PanelCard>

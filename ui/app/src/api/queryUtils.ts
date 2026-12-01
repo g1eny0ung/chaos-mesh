@@ -15,6 +15,24 @@
  *
  */
 import type { QueryStatus } from '@tanstack/react-query'
+import { isAxiosError } from 'axios'
+
+export function isPrivilegeError(type: unknown) {
+  return type === 'error.api.no_cluster_privilege' || type === 'error.api.no_namespace_privilege'
+}
+
+export function isPermissionDenied(error: unknown) {
+  return (
+    isAxiosError<{ type?: string }>(error) &&
+    (error.response?.status === 403 || isPrivilegeError(error.response?.data?.type))
+  )
+}
+
+export function retryUnlessPermissionDenied(maxRetries: number) {
+  return (failureCount: number, error: unknown) => failureCount < maxRetries && !isPermissionDenied(error)
+}
+
+export const resourceQueryOptions = { query: { retry: retryUnlessPermissionDenied(1) } }
 
 export function resourceDetailRefetchInterval({ state }: { state: { status: QueryStatus } }) {
   return state.status === 'success' ? 5_000 : false

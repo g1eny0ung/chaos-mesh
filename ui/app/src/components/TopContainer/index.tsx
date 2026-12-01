@@ -14,7 +14,7 @@
  * limitations under the License.
  *
  */
-import { clearLegacyOAuthCookies, clearOIDCCookies, getGCPSession, readOIDCCookies } from '@/api/auth'
+import { type OAuthProvider, clearLegacyOAuthCookies, getSessionProvider } from '@/api/auth'
 import { applyAPIAuthentication, applyErrorHandling } from '@/api/interceptors'
 import { Stale } from '@/api/queryUtils'
 import { useGetCommonConfig } from '@/openapi'
@@ -100,36 +100,33 @@ const TopContainer = () => {
 
   const signInRequired = !!data?.security_mode && authOpen
   const showSidebar = !loading && !signInRequired
-  const gcpEnabled = !!(data?.security_mode && data.gcp_security_mode)
+  const providers: OAuthProvider[] = []
+  if (data?.security_mode) {
+    if (data.gcp_security_mode) providers.push('gcp')
+    if (data.oidc_security_mode) providers.push('oidc')
+  }
+  const checkSession = providers.length > 0
   const {
-    data: gcpAuthenticated,
-    isError: gcpSessionError,
-    isFetching: gcpSessionFetching,
-    refetch: refetchGCPSession,
+    data: provider,
+    isError: sessionError,
+    isFetching: sessionFetching,
+    refetch: refetchSession,
   } = useQuery({
-    queryKey: ['gcp-auth-session'],
-    queryFn: ({ signal }) => getGCPSession(signal),
-    enabled: gcpEnabled && loading,
+    queryKey: ['auth-session', providers],
+    queryFn: ({ signal }) => getSessionProvider(providers, signal),
+    enabled: checkSession && loading,
     retry: false,
   })
 
   useEffect(() => {
-    if (!loading || !data || (gcpEnabled && gcpAuthenticated === undefined)) {
+    if (!loading || !data || (checkSession && provider === undefined && !sessionError)) {
       return
     }
 
-    clearLegacyOAuthCookies()
     if (data.security_mode) {
-      const oidc = data.oidc_security_mode ? readOIDCCookies() : undefined
-      if (gcpEnabled && gcpAuthenticated) {
-        if (oidc) {
-          clearOIDCCookies()
-        }
-        applyAPIAuthentication({ method: 'gcp' })
-        setOAuthProvider('gcp')
-      } else if (oidc) {
-        applyAPIAuthentication({ method: 'oidc', ...oidc })
-        setOAuthProvider('oidc')
+      if (provider) {
+        applyAPIAuthentication({ method: provider })
+        setOAuthProvider(provider)
       } else {
         const savedTokens = LS.get('token')
         const savedTokenName = LS.get('token-name')
@@ -140,6 +137,8 @@ const TopContainer = () => {
           applyAPIAuthentication(activeToken.token)
           setTokens(tokens)
           setTokenName(savedTokenName)
+        } else if (sessionError) {
+          return
         } else {
           setAuthOpen(true)
         }
@@ -150,8 +149,9 @@ const TopContainer = () => {
   }, [
     data,
     finishInitialization,
-    gcpAuthenticated,
-    gcpEnabled,
+    checkSession,
+    provider,
+    sessionError,
     loading,
     setAuthOpen,
     setOAuthProvider,
@@ -160,6 +160,7 @@ const TopContainer = () => {
   ])
 
   useEffect(() => {
+    clearLegacyOAuthCookies()
     insertCommonStyle()
     return applyErrorHandling({
       openAlert: setAlert,
@@ -201,7 +202,7 @@ const TopContainer = () => {
               },
             }}
           >
-            {loading && (isError || gcpSessionError) ? (
+            {loading && (isError || sessionError) ? (
               <Alert
                 color="danger"
                 endDecorator={
@@ -209,14 +210,14 @@ const TopContainer = () => {
                     color="danger"
                     size="sm"
                     variant="soft"
-                    disabled={isFetching || gcpSessionFetching}
-                    onClick={() => void (gcpSessionError ? refetchGCPSession() : refetch())}
+                    disabled={isFetching || sessionFetching}
+                    onClick={() => void (sessionError ? refetchSession() : refetch())}
                   >
                     <T id="common.retry" />
                   </Button>
                 }
               >
-                <T id={gcpSessionError ? 'auth.sessionLoadFailed' : 'dashboard.configLoadFailed'} />
+                <T id={sessionError ? 'auth.sessionLoadFailed' : 'dashboard.configLoadFailed'} />
               </Alert>
             ) : loading ? (
               <LoadingOverlay contained />

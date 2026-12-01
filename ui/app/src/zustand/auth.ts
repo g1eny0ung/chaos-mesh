@@ -14,6 +14,7 @@
  * limitations under the License.
  *
  */
+import type { OAuthProvider } from '@/api/auth'
 import { create } from 'zustand'
 import { combine } from 'zustand/middleware'
 
@@ -29,7 +30,7 @@ export const useAuthStore = create(
       namespace: LS.get('global-namespace') || 'All',
       tokens: [] as TokenFormValues[],
       tokenName: '',
-      oauthProvider: null as 'gcp' | 'oidc' | null,
+      oauthProvider: null as OAuthProvider | null,
     },
     (set) => ({
       actions: {
@@ -47,7 +48,7 @@ export const useAuthStore = create(
           set({ tokenName })
           LS.set('token-name', tokenName)
         },
-        setOAuthProvider: (oauthProvider: 'gcp' | 'oidc') => set({ oauthProvider, authOpen: false }),
+        setOAuthProvider: (oauthProvider: OAuthProvider) => set({ oauthProvider, authOpen: false }),
         removeToken: () => {
           set({ authOpen: true, tokens: [], tokenName: '', oauthProvider: null })
           LS.remove('token')

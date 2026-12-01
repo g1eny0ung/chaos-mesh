@@ -46,11 +46,13 @@ type ChaosDashboardConfig struct {
 	GcpClientID     string `envconfig:"GCP_CLIENT_ID" default:"" json:"-"`
 	GcpClientSecret string `envconfig:"GCP_CLIENT_SECRET" default:"" json:"-"`
 	// OidcSecurityMode will use oidc authentication to login to cluster user
-	OidcSecurityMode bool   `envconfig:"OIDC_SECURITY_MODE" default:"false" json:"oidc_security_mode"`
-	OidcClientID     string `envconfig:"OIDC_CLIENT_ID" default:"" json:"-"`
-	OidcClientSecret string `envconfig:"OIDC_CLIENT_SECRET" default:"" json:"-"`
-	OidcIssuerURL    string `envconfig:"OIDC_ISSUER_URL" default:"" json:"-"`
-	OidcCaFile       string `envconfig:"OIDC_CA_FILE" default:"" json:"-"`
+	OidcSecurityMode        bool   `envconfig:"OIDC_SECURITY_MODE" default:"false" json:"oidc_security_mode"`
+	OidcClientID            string `envconfig:"OIDC_CLIENT_ID" default:"" json:"-"`
+	OidcClientSecret        string `envconfig:"OIDC_CLIENT_SECRET" default:"" json:"-"`
+	OidcIssuerURL           string `envconfig:"OIDC_ISSUER_URL" default:"" json:"-"`
+	OidcCaFile              string `envconfig:"OIDC_CA_FILE" default:"" json:"-"`
+	OidcScopes              string `envconfig:"OIDC_SCOPES" json:"-"`
+	OidcAuthorizationParams string `envconfig:"OIDC_AUTHORIZATION_PARAMS" json:"-"`
 
 	RootURL string `envconfig:"ROOT_URL" default:"http://localhost:2333" json:"root_path"`
 

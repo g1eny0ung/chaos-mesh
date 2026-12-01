@@ -17,8 +17,9 @@
 import { type Alert } from '@/zustand/component'
 import { type AxiosError, isCancel } from 'axios'
 
-import { gcpSessionHeaders } from './auth'
+import { type OAuthProvider, sessionHeaders } from './auth'
 import http from './http'
+import { isPrivilegeError } from './queryUtils'
 
 interface ErrorData {
   code: number
@@ -46,22 +47,22 @@ export const applyErrorHandling = ({
       const data = error.response?.data
       const type = data?.type?.slice(10) // slice(10): error.api.xxx => xxx
       const message = data?.message ?? ''
-      const isPrivilegeError = type === 'no_cluster_privilege' || type === 'no_namespace_privilege'
-      const isGCP = error.config?.headers.get('X-Authorization-Method') === 'gcp'
-      const isExpiredGCPSession = error.response?.status === 401 && type === 'gcp_session_expired'
+      const method = error.config?.headers.get('X-Authorization-Method')
+      const isSession = method === 'gcp' || method === 'oidc'
+      const isExpiredSession = error.response?.status === 401 && type === `${method}_session_expired`
       const isTokenError =
         error.response?.status === 401 ||
         (type === 'bad_request' && (message.includes('token') || message.includes('Unauthorized'))) ||
         (type === 'internal_server_error' && message.includes('Unauthorized'))
 
-      if (isPrivilegeError) {
+      if (isPrivilegeError(data?.type) || (isSession && error.config?.url === `/auth/${method}/session`)) {
         return Promise.reject(error)
       }
 
-      if (isGCP ? isExpiredGCPSession : isTokenError) {
+      if (isSession ? isExpiredSession : isTokenError) {
         openAlert({
           type: 'error',
-          message: isGCP ? expiredSessionMessage : 'Please check the validity of the token',
+          message: isSession ? expiredSessionMessage : 'Please check the validity of the token',
         })
         resetAPIAuthentication()
         removeToken()
@@ -81,7 +82,7 @@ export const applyErrorHandling = ({
 
 let tokenInterceptorId: number
 
-type OAuthAuthentication = { method: 'gcp' } | { method: 'oidc'; accessToken: string; expiry: string }
+type OAuthAuthentication = { method: OAuthProvider }
 
 export const applyAPIAuthentication = (authentication: string | OAuthAuthentication) => {
   resetAPIAuthentication()
@@ -89,16 +90,12 @@ export const applyAPIAuthentication = (authentication: string | OAuthAuthenticat
   const headers =
     typeof authentication === 'string'
       ? { Authorization: `Bearer ${authentication}` }
-      : authentication.method === 'gcp'
-        ? gcpSessionHeaders
-        : {
-            'X-Authorization-Method': 'oidc',
-            'X-Authorization-AccessToken': authentication.accessToken,
-            'X-Authorization-Expiry': authentication.expiry,
-          }
+      : sessionHeaders(authentication.method)
 
   tokenInterceptorId = http.interceptors.request.use((config) => {
-    Object.assign(config.headers, headers)
+    if (!config.headers.has('X-Authorization-Method')) {
+      Object.assign(config.headers, headers)
+    }
 
     return config
   })

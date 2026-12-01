@@ -13,7 +13,7 @@
 // limitations under the License.
 //
 
-package gcp
+package browser
 
 import (
 	"context"
@@ -27,17 +27,24 @@ import (
 	"gorm.io/gorm"
 )
 
-var errNoSession = errors.New("no active GCP session")
+var ErrNoSession = errors.New("no active browser session")
 
-type gcpLogin struct {
+type loginRecord struct {
 	ID        string `gorm:"primaryKey;size:64"`
 	ExpiresAt int64  `gorm:"index"`
 }
 
-type gcpSession struct {
+type sessionRecord struct {
 	ID        string `gorm:"primaryKey;size:64"`
 	ExpiresAt int64  `gorm:"index"`
 	Token     []byte
+}
+
+func (t *Token) usable() bool {
+	if t.Subject != "" {
+		return t.AccessToken != "" && time.Now().Before(t.Expiry)
+	}
+	return t.Valid()
 }
 
 func digest(value string) string {
@@ -47,19 +54,19 @@ func digest(value string) string {
 
 func (s *Service) cleanupExpired(db *gorm.DB) {
 	// Bound cleanup work per new login, including on databases without DELETE LIMIT.
-	for _, model := range []any{&gcpLogin{}, &gcpSession{}} {
+	for _, table := range []string{s.logins, s.sessions} {
 		var ids []string
-		err := db.Model(model).Where("expires_at <= ?", time.Now().Unix()).Order("expires_at, id").Limit(64).Pluck("id", &ids).Error
+		err := db.Table(table).Where("expires_at <= ?", time.Now().Unix()).Order("expires_at, id").Limit(64).Pluck("id", &ids).Error
 		if err == nil && len(ids) != 0 {
-			err = db.Delete(model, "id IN ?", ids).Error
+			err = db.Table(table).Delete(&loginRecord{}, "id IN ?", ids).Error
 		}
 		if err != nil {
-			s.logger.Error(err, "Failed to clean expired GCP OAuth records")
+			s.logger.Error(err, "Failed to clean expired OAuth records")
 		}
 	}
 }
 
-func (s *Service) encryptToken(id string, token *oauth2.Token) ([]byte, error) {
+func (s *Service) encryptToken(id string, token *Token) ([]byte, error) {
 	data, err := json.Marshal(token)
 	if err != nil {
 		return nil, err
@@ -67,85 +74,89 @@ func (s *Service) encryptToken(id string, token *oauth2.Token) ([]byte, error) {
 	return s.cipher.Seal(nil, nil, data, []byte(id)), nil
 }
 
-func (s *Service) readToken(db *gorm.DB, id string) (*oauth2.Token, error) {
-	var session gcpSession
-	result := db.Where("id = ? AND expires_at > ?", id, time.Now().Unix()).Limit(1).Find(&session)
+func (s *Service) readToken(db *gorm.DB, id string) (*Token, error) {
+	var session sessionRecord
+	result := db.Table(s.sessions).Where("id = ? AND expires_at > ?", id, time.Now().Unix()).Limit(1).Find(&session)
 	if result.Error != nil {
 		return nil, result.Error
 	}
 	if result.RowsAffected == 0 {
-		return nil, errNoSession
+		return nil, ErrNoSession
 	}
 	data, err := s.cipher.Open(nil, nil, session.Token, []byte(id))
 	if err != nil {
-		// A rotated Google client secret invalidates sessions encrypted with the old key.
-		return nil, errNoSession
+		// A rotated client secret invalidates sessions encrypted with the old key.
+		return nil, ErrNoSession
 	}
-	var token oauth2.Token
+	var token Token
 	if err := json.Unmarshal(data, &token); err != nil {
 		return nil, err
 	}
 	return &token, nil
 }
 
-func (s *Service) activeToken(ctx context.Context, sessionID string) (*oauth2.Token, error) {
+func (s *Service) activeToken(ctx context.Context, sessionID string) (*Token, error) {
 	if sessionID == "" {
-		return nil, errNoSession
+		return nil, ErrNoSession
 	}
 	id := digest(sessionID)
 	db := s.db.WithContext(ctx)
 	token, err := s.readToken(db, id)
-	if err != nil || token.Valid() {
+	if err != nil || token.usable() {
 		return token, err
 	}
 
-	// Once Google rotates a refresh token, persist its replacement even if the caller disconnects.
-	refreshCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 2*providerTimeout)
+	// Once the provider rotates a refresh token, persist its replacement even if the caller disconnects.
+	refreshCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 2*ProviderTimeout)
 	defer cancel()
+	var refreshErr error
 	err = s.db.WithContext(refreshCtx).Transaction(func(tx *gorm.DB) error {
 		// Take the write lock before reading again. Another replica may already have
 		// rotated the refresh token or deleted the session while we waited.
-		session := tx.Model(&gcpSession{}).Where("id = ?", id)
+		session := tx.Table(s.sessions).Where("id = ?", id)
 		if err := session.UpdateColumn("expires_at", gorm.Expr("expires_at")).Error; err != nil {
 			return err
 		}
 		token, err = s.readToken(tx, id)
-		if err != nil || token.Valid() {
+		if err != nil || token.usable() {
 			return err
 		}
 		if token.RefreshToken != "" {
-			providerCtx, cancel := context.WithTimeout(refreshCtx, providerTimeout)
+			providerCtx, cancel := context.WithTimeout(refreshCtx, ProviderTimeout)
 			defer cancel()
-			token, err = s.oauth.TokenSource(providerCtx, token).Token()
-			if err == nil {
+			token, refreshErr = s.provider.Refresh(providerCtx, token)
+			if token != nil {
 				data, err := s.encryptToken(id, token)
 				if err != nil {
 					return err
 				}
 				result := session.Where("expires_at > ?", time.Now().Unix()).UpdateColumn("token", data)
 				if result.Error == nil && result.RowsAffected == 0 {
-					return errNoSession
+					return ErrNoSession
 				}
 				return result.Error
 			}
-			if !invalidGrant(err) {
-				return err
+			if !terminal(refreshErr) {
+				return refreshErr
 			}
 		}
 		// Commit the deletion even though this request must return unauthenticated.
 		token = nil
-		return tx.Delete(&gcpSession{}, "id = ?", id).Error
+		return tx.Table(s.sessions).Delete(&sessionRecord{}, "id = ?", id).Error
 	})
 	if err != nil {
 		return nil, err
 	}
 	if token == nil {
-		return nil, errNoSession
+		return nil, ErrNoSession
 	}
-	return token, nil
+	return token, refreshErr
 }
 
-func invalidGrant(err error) bool {
+func terminal(err error) bool {
+	if errors.Is(err, ErrNoSession) {
+		return true
+	}
 	var providerError *oauth2.RetrieveError
 	return errors.As(err, &providerError) && providerError.ErrorCode == "invalid_grant"
 }

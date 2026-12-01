@@ -15,6 +15,7 @@
  *
  */
 import { useNamespace } from '@/api/namespace'
+import { resourceQueryOptions } from '@/api/queryUtils'
 import {
   useDeleteSchedules,
   useDeleteSchedulesUid,
@@ -38,6 +39,7 @@ import { useNavigate } from 'react-router'
 
 import DataTable from '@/components/DataTable'
 import SelectionSummary from '@/components/DataTable/SelectionSummary'
+import LoadErrorAlert from '@/components/LoadErrorAlert'
 import LoadingOverlay from '@/components/LoadingOverlay'
 import NotFound from '@/components/NotFound'
 import PageHeader from '@/components/PageHeader'
@@ -62,7 +64,14 @@ export default function Schedules() {
   const [batch, setBatch] = useState<Record<uuid, boolean>>({})
   const [kindFilter, setKindFilter] = useState('all')
 
-  const { data: schedules = [], isLoading: loading, refetch } = useGetSchedules({ namespace })
+  const {
+    data: schedules = [],
+    isLoading: loading,
+    isError,
+    error,
+    isFetching,
+    refetch,
+  } = useGetSchedules({ namespace }, resourceQueryOptions)
   const isEmpty = !loading && schedules.length === 0
   const scheduleKinds = Array.from(new Set(schedules.map((schedule) => schedule.kind).filter(Boolean)))
   const activeKindFilter = kindFilter === 'all' || scheduleKinds.includes(kindFilter) ? kindFilter : 'all'
@@ -196,7 +205,18 @@ export default function Schedules() {
         }
       />
 
-      <PanelCard sx={[{ p: 0, gap: 0 }, isEmpty ? { flexGrow: 1 } : { minHeight: 360, overflow: 'hidden' }]}>
+      <PanelCard
+        sx={[{ p: 0, gap: 0 }, isEmpty && !isError ? { flexGrow: 1 } : { minHeight: 360, overflow: 'hidden' }]}
+      >
+        {isError && (
+          <LoadErrorAlert
+            error={error}
+            message={i18n('schedules.loadFailed')}
+            onRetry={() => void refetch()}
+            retrying={isFetching}
+            sx={{ m: 2 }}
+          />
+        )}
         {loading ? (
           <Box sx={{ position: 'relative', minHeight: 360 }}>
             <LoadingOverlay contained />
@@ -349,11 +369,11 @@ export default function Schedules() {
               </tbody>
             </DataTable>
           </Box>
-        ) : (
+        ) : !isError ? (
           <NotFound illustrated>
             <Typography>{i18n('schedules.notFound')}</Typography>
           </NotFound>
-        )}
+        ) : null}
       </PanelCard>
     </>
   )

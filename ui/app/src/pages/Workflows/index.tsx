@@ -15,6 +15,7 @@
  *
  */
 import { useNamespace } from '@/api/namespace'
+import { resourceQueryOptions } from '@/api/queryUtils'
 import { getWorkflowsUid, useDeleteWorkflowsUid, useGetWorkflows, usePostWorkflows } from '@/openapi'
 import type { CoreWorkflowMeta } from '@/openapi/index.schemas'
 import { useComponentActions } from '@/zustand/component'
@@ -31,6 +32,7 @@ import { v4 as uuidv4 } from 'uuid'
 
 import DataTable from '@/components/DataTable'
 import SelectionSummary from '@/components/DataTable/SelectionSummary'
+import LoadErrorAlert from '@/components/LoadErrorAlert'
 import LoadingOverlay from '@/components/LoadingOverlay'
 import NotFound from '@/components/NotFound'
 import PageHeader from '@/components/PageHeader'
@@ -59,11 +61,15 @@ export default function Workflows() {
   const {
     data: workflows = [],
     isLoading,
+    isError,
+    error,
+    isFetching,
     refetch,
   } = useGetWorkflows(
     { namespace },
     {
       query: {
+        ...resourceQueryOptions.query,
         select: transformWorkflows,
       },
     },
@@ -164,7 +170,18 @@ export default function Workflows() {
         }
       />
 
-      <PanelCard sx={[{ p: 0, gap: 0 }, isEmpty ? { flexGrow: 1 } : { minHeight: 360, overflow: 'hidden' }]}>
+      <PanelCard
+        sx={[{ p: 0, gap: 0 }, isEmpty && !isError ? { flexGrow: 1 } : { minHeight: 360, overflow: 'hidden' }]}
+      >
+        {isError && (
+          <LoadErrorAlert
+            error={error}
+            message={i18n('workflows.loadFailed', intl)}
+            onRetry={() => void refetch()}
+            retrying={isFetching}
+            sx={{ m: 2 }}
+          />
+        )}
         {isLoading ? (
           <Box sx={{ position: 'relative', minHeight: 360 }}>
             <LoadingOverlay contained />
@@ -276,11 +293,11 @@ export default function Workflows() {
               </tbody>
             </DataTable>
           </>
-        ) : (
+        ) : !isError ? (
           <NotFound illustrated>
             <Typography>{i18n('workflows.notFound', intl)}</Typography>
           </NotFound>
-        )}
+        ) : null}
       </PanelCard>
     </>
   )

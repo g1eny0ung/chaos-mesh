@@ -193,6 +193,7 @@
   "experiments": {
     "title": "实验",
     "single": "实验",
+    "loadFailed": "加载实验失败",
     "notFound": "未发现实验",
     "totalCount": "共 {count} 个实验",
     "selectedCount": "已选择 {count} 个",
@@ -224,6 +225,7 @@
   "schedules": {
     "title": "计划",
     "single": "计划",
+    "loadFailed": "加载计划失败",
     "notFound": "未发现计划",
     "totalCount": "共 {count} 个计划",
     "selectedCount": "已选择 {count} 个",
@@ -301,6 +303,7 @@
   "workflows": {
     "title": "工作流",
     "single": "工作流",
+    "loadFailed": "加载工作流失败",
     "notFound": "未发现工作流",
     "totalCount": "共 {count} 个工作流",
     "selectedCount": "已选择 {count} 个",
@@ -389,8 +392,8 @@
     "emailUnavailable": "暂时无法获取邮箱地址",
     "gcp": "Google",
     "oidc": "OIDC",
-    "sessionLoadFailed": "无法检查 Google 登录会话。",
-    "sessionExpired": "Google 登录会话已过期，请重新登录。",
+    "sessionLoadFailed": "无法检查 登录会话。",
+    "sessionExpired": "登录会话已过期，请重新登录。",
     "signInMethod": "登录方式",
     "logoutDescription": "退出后需要重新登录。",
     "showToken": "显示令牌",
@@ -480,6 +483,7 @@
   },
   "common": {
     "retry": "重试",
+    "insufficientPermissions": "权限不足",
     "add": "添加",
     "moreOptions": "更多选项",
     "batchOperation": "批量操作",

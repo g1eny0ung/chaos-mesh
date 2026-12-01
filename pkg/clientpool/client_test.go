@@ -16,6 +16,7 @@
 package clientpool
 
 import (
+	"path/filepath"
 	"strconv"
 	"testing"
 
@@ -26,6 +27,30 @@ import (
 
 	"github.com/chaos-mesh/chaos-mesh/pkg/mock"
 )
+
+func TestUserClientDoesNotInheritDashboardCredentials(t *testing.T) {
+	g := NewWithT(t)
+	credentials := t.TempDir()
+	dashboardConfig := &rest.Config{
+		Host:            "https://kubernetes.test",
+		BearerToken:     "dashboard-token",
+		BearerTokenFile: filepath.Join(credentials, "token"),
+		Username:        "dashboard-user",
+		Password:        "dashboard-password",
+		Impersonate:     rest.ImpersonationConfig{UserName: "dashboard-user"},
+		TLSClientConfig: rest.TLSClientConfig{
+			CertFile: filepath.Join(credentials, "cert.pem"),
+			KeyFile:  filepath.Join(credentials, "key.pem"),
+		},
+	}
+
+	pool, err := NewClientPool(dashboardConfig, runtime.NewScheme(), 5)
+	g.Expect(err).NotTo(HaveOccurred())
+	_, err = pool.Client("user-token")
+	g.Expect(err).NotTo(HaveOccurred())
+	_, err = pool.AuthClient("user-token")
+	g.Expect(err).NotTo(HaveOccurred())
+}
 
 func TestClientPool(t *testing.T) {
 	g := NewWithT(t)

@@ -15,11 +15,13 @@
  *
  */
 import { useNamespace } from '@/api/namespace'
+import { resourceQueryOptions } from '@/api/queryUtils'
 import { useGetExperimentsState } from '@/openapi'
 import { StatusChaosStatus } from '@/openapi/index.schemas'
-import { Alert, Box, Button, Stack, Typography } from '@mui/joy'
+import { Box, Stack, Typography } from '@mui/joy'
 import { useIntl } from 'react-intl'
 
+import LoadErrorAlert from '@/components/LoadErrorAlert'
 import LoadingOverlay from '@/components/LoadingOverlay'
 import i18n from '@/components/T'
 
@@ -34,7 +36,7 @@ const statuses = [
 export default function TotalStatus({ height }: { height: number }) {
   const intl = useIntl()
   const namespace = useNamespace()
-  const { data, isPending, isFetching, refetch } = useGetExperimentsState({ namespace })
+  const { data, error, isPending, isFetching, refetch } = useGetExperimentsState({ namespace }, resourceQueryOptions)
   const counts = statuses.map((status) => ({ ...status, count: data?.[status.id] ?? 0 }))
   const visibleSegments = counts.filter(({ count }) => count > 0)
   const minHeight = { xs: 248, md: height }
@@ -45,17 +47,13 @@ export default function TotalStatus({ height }: { height: number }) {
         {isPending ? (
           <LoadingOverlay contained />
         ) : !data ? (
-          <Alert
-            color="danger"
-            variant="soft"
-            endDecorator={
-              <Button size="sm" color="danger" variant="soft" disabled={isFetching} onClick={() => void refetch()}>
-                {i18n('common.retry', intl)}
-              </Button>
-            }
-          >
-            {i18n('dashboard.totalStatusLoadFailed', intl)}
-          </Alert>
+          <LoadErrorAlert
+            error={error}
+            message={i18n('dashboard.totalStatusLoadFailed', intl)}
+            onRetry={() => void refetch()}
+            retrying={isFetching}
+            sx={{ alignSelf: 'start' }}
+          />
         ) : (
           <Typography color="neutral" sx={{ textAlign: 'center' }}>
             {i18n('experiments.notFound', intl)}

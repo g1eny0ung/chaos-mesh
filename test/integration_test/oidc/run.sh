@@ -18,7 +18,7 @@
 # It provisions a real Keycloak as the OIDC provider, configures the minikube
 # kube-apiserver to trust it, installs Chaos Mesh with oidcSecurityMode enabled,
 # then drives the full authorization-code login flow through the dashboard and
-# asserts that the resulting id_token is honored by Kubernetes RBAC.
+# checks that dashboard sessions use the OIDC identity for Kubernetes RBAC.
 #
 # Prerequisites (provided by the CI workflow, or set up manually for local runs):
 #   - a running minikube cluster using the docker driver
@@ -52,6 +52,8 @@ WORKDIR=$(mktemp -d)
 CA_FILE="${WORKDIR}/tls.crt"
 KEY_FILE="${WORKDIR}/tls.key"
 SECRET_FILE="${WORKDIR}/client-secret.txt"
+SUBJECT_FILE="${WORKDIR}/subject.txt"
+DASH_COOKIE="${WORKDIR}/dashboard.cookies"
 
 PF_PID=""
 cleanup() {
@@ -122,7 +124,8 @@ done
 # ---- step 3: configure realm / client / user -----------------------------
 echo "=== [3/7] configuring Keycloak realm/client/user ==="
 REALM="${REALM}" CLIENT_ID="${CLIENT_ID}" USERNAME="${USERNAME}" PASSWORD="${PASSWORD}" \
-  OUTPUT_SECRET_FILE="${SECRET_FILE}" bash setup-keycloak.sh
+  REDIRECT_URIS="${DASHBOARD_URL}/api/auth/oidc/callback" \
+  OUTPUT_SECRET_FILE="${SECRET_FILE}" OUTPUT_SUBJECT_FILE="${SUBJECT_FILE}" bash setup-keycloak.sh
 CLIENT_SECRET=$(cat "${SECRET_FILE}")
 
 # ---- step 4: patch kube-apiserver to trust Keycloak ----------------------
@@ -138,6 +141,7 @@ helm upgrade --install chaos-mesh "${repo_root}/helm/chaos-mesh" \
   --set controllerManager.chaosdSecurityMode=false \
   --set controllerManager.leaderElection.enabled=false \
   --set dashboard.image.tag="${DASHBOARD_IMAGE_TAG}" \
+  --set-string dashboard.rootUrl="${DASHBOARD_URL}" \
   --set dashboard.oidcSecurityMode.enabled=true \
   --set dashboard.oidcSecurityMode.clientId="${CLIENT_ID}" \
   --set dashboard.oidcSecurityMode.clientSecret="${CLIENT_SECRET}" \
@@ -148,9 +152,7 @@ kubectl rollout status -n "${NS_CHAOS}" --timeout=180s deployment/chaos-dashboar
 
 kubectl -n "${NS_CHAOS}" port-forward svc/chaos-dashboard 2333:2333 >"${WORKDIR}/port-forward.log" 2>&1 &
 PF_PID=$!
-# Wait until the dashboard can actually reach Keycloak: the /redirect handler
-# fetches the OIDC discovery document on each call, so a 302 here means the
-# dashboard -> Keycloak path (DNS, ingress, CA trust) is ready end to end.
+# A successful redirect confirms Dashboard can discover Keycloak.
 echo "    waiting for dashboard OIDC redirect to be ready"
 for i in $(seq 1 30); do
   rc=$(curl -s --max-time 5 -o /dev/null -w '%{http_code}' "${DASHBOARD_URL}/api/auth/oidc/redirect" || true)
@@ -164,13 +166,12 @@ for i in $(seq 1 30); do
 done
 
 # ---- step 6: drive the OIDC authorization-code login flow ----------------
-# Echoes the access_token (id_token) the dashboard stored in its cookie.
 oidc_login() {
-  local kc_cookie dash_cookie auth_url form_action callback
-  kc_cookie=$(mktemp); dash_cookie=$(mktemp)
+  local kc_cookie auth_url form_action callback response_code
+  kc_cookie="${WORKDIR}/keycloak.cookies"
 
   # dashboard /redirect -> Keycloak authorize URL
-  auth_url=$(curl -s -o /dev/null -D - "${DASHBOARD_URL}/api/auth/oidc/redirect" \
+  auth_url=$(curl -s -c "${DASH_COOKIE}" -o /dev/null -D - "${DASHBOARD_URL}/api/auth/oidc/redirect" \
     | grep -i '^location:' | sed 's/location: //I' | tr -d '\r')
   [ -n "${auth_url}" ] || { echo "ERR: no redirect from dashboard" >&2; return 1; }
 
@@ -185,42 +186,59 @@ oidc_login() {
     "${form_action}" | grep -i '^location:' | sed 's/location: //I' | tr -d '\r')
   case "${callback}" in
     *"/api/auth/oidc/callback?"*code=*) : ;;
-    *) echo "ERR: no auth code in Keycloak redirect: ${callback}" >&2; return 1 ;;
+    *) fail "no auth code in Keycloak redirect" ;;
   esac
 
-  # dashboard /callback exchanges the code and stores tokens in cookies
-  curl -s --cookie-jar "${dash_cookie}" -o /dev/null "${callback}"
-  grep -E 'access_token' "${dash_cookie}" | awk '{print $7}'
+  response_code=$(curl -s -b "${DASH_COOKIE}" -c "${DASH_COOKIE}" -o /dev/null -w '%{http_code}' "${callback}")
+  assert_eq "302" "${response_code}" "OIDC callback created a dashboard session"
 }
 
 echo "=== [6/7] performing OIDC login through the dashboard ==="
-ACCESS_TOKEN=$(oidc_login)
-[ -n "${ACCESS_TOKEN}" ] || fail "OIDC login did not yield an access_token"
-echo "  OK: obtained id_token from dashboard callback (len=${#ACCESS_TOKEN})"
+oidc_login
+
+oidc_request() {
+  curl -sS -b "${DASH_COOKIE}" -H 'X-Authorization-Method: oidc' "$@"
+}
+
+session_status() {
+  oidc_request -f "${DASHBOARD_URL}/api/auth/oidc/session" \
+    | python3 -c 'import json, sys; print(json.load(sys.stdin)["authenticated"])'
+}
+
+assert_eq "True" "$(session_status)" "dashboard reports an authenticated OIDC session"
 
 # the k8s identity is "<issuer>#<sub>" (default oidc-username-claim=sub)
-SUB=$(python3 -c "import sys,json,base64; p=sys.argv[1].split('.')[1]; p+='='*(-len(p)%4); print(json.loads(base64.urlsafe_b64decode(p))['sub'])" "${ACCESS_TOKEN}")
-USER_IDENTITY="${ISSUER}#${SUB}"
+USER_IDENTITY="${ISSUER}#$(cat "${SUBJECT_FILE}")"
 
 # ---- step 7: assert Kubernetes RBAC honors the OIDC identity -------------
 echo "=== [7/7] verifying RBAC against the OIDC identity ==="
 
 echo "  - without a binding, the dashboard API must reject the request"
-kubectl delete clusterrolebinding oidc-test-admin --ignore-not-found >/dev/null
+kubectl -n "${NS_CHAOS}" delete rolebinding oidc-test-reader --ignore-not-found >/dev/null
 sleep 1
-code=$(curl -s -o "${WORKDIR}/denied.out" -w '%{http_code}' \
-  -H "Authorization: Bearer ${ACCESS_TOKEN}" "${DASHBOARD_URL}/api/experiments")
+code=$(oidc_request -o "${WORKDIR}/denied.out" -w '%{http_code}' \
+  "${DASHBOARD_URL}/api/experiments?kind=PodChaos&namespace=${NS_CHAOS}")
 assert_eq "401" "${code}" "unprivileged OIDC user is rejected"
-assert_contains "no_cluster_privilege" "${WORKDIR}/denied.out" "rejection cites missing privilege"
+assert_contains "no_namespace_privilege" "${WORKDIR}/denied.out" "rejection cites missing privilege"
 
-echo "  - after binding cluster-admin, the same token must be accepted"
-kubectl create clusterrolebinding oidc-test-admin \
-  --clusterrole=cluster-admin --user="${USER_IDENTITY}" >/dev/null
+echo "  - after granting read access, the same session is limited to the allowed namespace"
+kubectl -n "${NS_CHAOS}" create role oidc-test-reader --verb=get,list --resource=podchaos.chaos-mesh.org \
+  --dry-run=client -o yaml | kubectl apply -f - >/dev/null
+kubectl -n "${NS_CHAOS}" create rolebinding oidc-test-reader --role=oidc-test-reader \
+  --user="${USER_IDENTITY}" >/dev/null
 sleep 1
-code=$(curl -s -o "${WORKDIR}/allowed.out" -w '%{http_code}' \
-  -H "Authorization: Bearer ${ACCESS_TOKEN}" "${DASHBOARD_URL}/api/experiments")
-assert_eq "200" "${code}" "privileged OIDC user is accepted"
+code=$(oidc_request -o /dev/null -w '%{http_code}' \
+  "${DASHBOARD_URL}/api/experiments?kind=PodChaos&namespace=${NS_CHAOS}")
+assert_eq "200" "${code}" "OIDC user can list experiments in the allowed namespace"
+code=$(oidc_request -o "${WORKDIR}/denied.out" -w '%{http_code}' \
+  "${DASHBOARD_URL}/api/experiments?kind=PodChaos&namespace=${NS_KEYCLOAK}")
+assert_eq "401" "${code}" "OIDC user cannot list experiments in another namespace"
+assert_contains "no_namespace_privilege" "${WORKDIR}/denied.out" "rejection cites missing privilege"
 
-kubectl delete clusterrolebinding oidc-test-admin --ignore-not-found >/dev/null
+code=$(oidc_request -X POST -o /dev/null -w '%{http_code}' "${DASHBOARD_URL}/api/auth/oidc/logout")
+assert_eq "204" "${code}" "OIDC logout succeeds"
+assert_eq "False" "$(session_status)" "server invalidates the prior session on logout"
+
+kubectl -n "${NS_CHAOS}" delete rolebinding,role oidc-test-reader >/dev/null
 
 echo "pass the oidc integration test!"

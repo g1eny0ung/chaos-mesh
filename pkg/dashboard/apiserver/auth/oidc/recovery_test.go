@@ -15,137 +15,262 @@
 package oidc
 
 import (
-	"context"
-	"errors"
+	"crypto/rand"
+	"crypto/rsa"
 	"io"
 	"net/http"
-	"net/http/httptest"
-	"strings"
+	"net/url"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
-	"github.com/gin-gonic/gin"
-	"golang.org/x/oauth2"
+	"github.com/go-logr/logr"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/chaos-mesh/chaos-mesh/pkg/config"
 )
 
-func TestOIDCProviderFailureRecovery(t *testing.T) {
-	const validToken = `{"access_token":"oauth-access","id_token":"recovered-identity","refresh_token":"refresh","expires_in":3600,"token_type":"Bearer"}`
-	for _, endpoint := range []string{"callback", "refresh"} {
-		for _, tc := range []struct {
-			name, path, body string
-			status           int
-			transportError   bool
-			stop             string
-			missingRefresh   bool
-		}{
-			{name: "discovery transport", path: "/.well-known/openid-configuration", transportError: true},
-			{name: "discovery unavailable", path: "/.well-known/openid-configuration", body: `{"error":"unavailable"}`, status: 503},
-			{name: "issuer mismatch", path: "/.well-known/openid-configuration", body: `{"issuer":"https://other.test","token_endpoint":"https://issuer.test/token"}`, status: 200},
-			{name: "malformed discovery", path: "/.well-known/openid-configuration", body: `{`, status: 200},
-			{name: "token transport", path: "/token", transportError: true},
-			{name: "invalid grant", path: "/token", body: `{"error":"invalid_grant"}`, status: 400},
-			{name: "malformed token", path: "/token", body: `{`, status: 200},
-			{name: "numeric identity", path: "/token", body: `{"access_token":"access","id_token":42}`, status: 200},
-			{name: "null identity", path: "/token", body: `{"access_token":"access","id_token":null}`, status: 200},
-			{name: "missing access token", path: "/token", body: `{"id_token":"identity"}`, status: 200},
-			{name: "numeric access token", path: "/token", body: `{"access_token":42,"id_token":"identity"}`, status: 200},
-			{name: "canceled discovery", path: "/.well-known/openid-configuration", stop: "cancel"},
-			{name: "deadline discovery", path: "/.well-known/openid-configuration", stop: "deadline"},
-			{name: "canceled token", path: "/token", stop: "cancel"},
-			{name: "deadline token", path: "/token", stop: "deadline"},
-			{name: "missing refresh token", missingRefresh: true},
-		} {
-			if endpoint == "callback" && tc.missingRefresh {
-				continue
-			}
-			t.Run(endpoint+"/"+tc.name, func(t *testing.T) {
-				service := newTestService(t)
-				router := gin.New()
-				router.Use(service.Middleware)
-				router.GET("/callback", service.authCallback)
-				downstream := 0
-				router.GET("/", func(c *gin.Context) {
-					downstream++
-					if got := c.GetHeader("Authorization"); got != "Bearer recovered-identity" {
-						t.Errorf("Authorization %q", got)
-					}
-					c.Status(http.StatusNoContent)
-				})
-				target := "/"
-				successStatus := http.StatusNoContent
-				if endpoint == "callback" {
-					target = "/callback?code=test-code"
-					successStatus = http.StatusFound
-				}
-				faultActive := true
-				faultCalls, tokenCalls := 0, 0
-				request := func() (*httptest.ResponseRecorder, *http.Request) {
-					req := oidcRequest(t, target, validToken, http.StatusOK)
-					delegate := req.Context().Value(oauth2.HTTPClient).(*http.Client).Transport
-					ctx := req.Context()
-					cancel := func() {}
-					var wantErr error
-					if faultActive && tc.stop == "cancel" {
-						ctx, cancel = context.WithCancel(ctx)
-						wantErr = context.Canceled
-					}
-					if faultActive && tc.stop == "deadline" {
-						ctx, cancel = context.WithDeadline(ctx, time.Now().Add(-time.Second))
-						wantErr = context.DeadlineExceeded
-					}
-					defer cancel()
-					transport := providerTransport(func(r *http.Request) (*http.Response, error) {
-						if r.URL.Path == "/token" {
-							tokenCalls++
-						}
-						if faultActive && r.URL.Path == tc.path {
-							faultCalls++
-							if tc.stop != "" {
-								cancel()
-								if !errors.Is(r.Context().Err(), wantErr) {
-									t.Errorf("provider context error %v, want %v", r.Context().Err(), wantErr)
-								}
-								return nil, r.Context().Err()
-							}
-							if tc.transportError {
-								return nil, errors.New("provider connection reset")
-							}
-							return &http.Response{StatusCode: tc.status, Header: http.Header{"Content-Type": {"application/json"}}, Body: io.NopCloser(strings.NewReader(tc.body)), Request: r}, nil
-						}
-						return delegate.RoundTrip(r)
-					})
-					req = req.WithContext(context.WithValue(ctx, oauth2.HTTPClient, &http.Client{Transport: transport}))
-					if endpoint == "refresh" {
-						req.Header.Set("X-Authorization-Method", "oidc")
-						req.Header.Set("X-Authorization-AccessToken", "expired-identity")
-						req.Header.Set("X-Authorization-Expiry", time.Now().Add(-time.Hour).Format(time.RFC3339))
-						if !faultActive || !tc.missingRefresh {
-							req.Header.Set("X-Authorization-RefreshToken", "refresh")
-						}
-					}
-					w := httptest.NewRecorder()
-					router.ServeHTTP(w, req)
-					return w, req
-				}
-				failed, req := request()
-				if failed.Code != http.StatusInternalServerError || len(failed.Result().Cookies()) != 0 || failed.Header().Get("Location") != "" || req.Header.Get("Authorization") != "" || downstream != 0 {
-					t.Fatalf("failure status %d, cookies %v, location %q, authorization %q, downstream %d, body %s", failed.Code, responseCookies(failed), failed.Header().Get("Location"), req.Header.Get("Authorization"), downstream, failed.Body)
-				}
-				if tc.missingRefresh && tokenCalls != 0 {
-					t.Fatalf("missing refresh token sent %d token requests", tokenCalls)
-				}
-				if !tc.missingRefresh && faultCalls == 0 {
-					t.Fatal("provider fault was not exercised")
-				}
-				faultActive = false
-				recovered, _ := request()
-				if recovered.Code != successStatus || responseCookies(recovered)["oidc_access_token"] != "recovered-identity" || responseCookies(recovered)["oidc_refresh_token"] != "refresh" {
-					t.Fatalf("recovery status %d, cookies %v, body %s", recovered.Code, responseCookies(recovered), recovered.Body)
-				}
-				if endpoint == "refresh" && downstream != 1 {
-					t.Fatalf("recovery downstream %d", downstream)
-				}
-			})
-		}
+func TestOIDCRefreshAcrossReplicas(t *testing.T) {
+	b := newFixture(t)
+	replica := b.replica(t)
+	expiry := time.Now().Add(3 * time.Second).Truncate(time.Second)
+	initial := b.issuer.sign(t, map[string]any{"exp": expiry.Unix()})
+	b.login(t, initial, "refresh-first", b.api)
+	require.Equal(t, "Bearer "+initial, b.request(replica, "GET", "/api/resource", "oidc").Body.String())
+	time.Sleep(time.Until(expiry))
+
+	b.issuer.token = func(w http.ResponseWriter, r *http.Request) {
+		assert.Equal(t, "refresh_token", r.Form.Get("grant_type"))
+		assert.Equal(t, "refresh-first", r.Form.Get("refresh_token"))
+		http.Error(w, `{"error":"temporarily_unavailable"}`, 503)
 	}
+	w := b.request(b.api, "GET", "/api/resource", "oidc")
+	require.Equal(t, 503, w.Code)
+	assert.Empty(t, w.Result().Cookies())
+
+	newKey, err := rsa.GenerateKey(rand.Reader, 2048)
+	require.NoError(t, err)
+	b.issuer.keys["second"] = newKey
+	b.issuer.keyID = "second"
+	expiry = time.Now().Add(4 * time.Second).Truncate(time.Second)
+	renewed := b.issuer.sign(t, map[string]any{"exp": expiry.Unix()})
+	var refreshes atomic.Int32
+	b.issuer.token = func(w http.ResponseWriter, r *http.Request) {
+		refreshes.Add(1)
+		assert.Equal(t, "refresh-first", r.Form.Get("refresh_token"))
+		tokenResponse(w, renewed, "refresh-second")
+	}
+	b.issuer.keysStatus = 503
+	require.Equal(t, 503, b.request(b.api, "GET", "/api/resource", "oidc").Code)
+	b.issuer.keysStatus = 0
+	var wg sync.WaitGroup
+	for _, r := range []http.Handler{replica, b.api, replica, b.api} {
+		wg.Go(func() {
+			w := b.request(r, "GET", "/api/resource", "oidc")
+			assert.Equal(t, 200, w.Code)
+			assert.Equal(t, "Bearer "+renewed, w.Body.String())
+		})
+	}
+	wg.Wait()
+	require.EqualValues(t, 1, refreshes.Load())
+	time.Sleep(time.Until(expiry))
+	b.issuer.token = func(w http.ResponseWriter, r *http.Request) {
+		assert.Equal(t, "refresh-second", r.Form.Get("refresh_token"))
+		w.WriteHeader(400)
+		io.WriteString(w, `{"error":"invalid_grant"}`)
+	}
+	w = b.request(replica, "GET", "/api/resource", "oidc")
+	require.Equal(t, 401, w.Code)
+	require.JSONEq(t, `{"type":"error.api.oidc_session_expired","message":"Unauthorized"}`, w.Body.String())
+	require.JSONEq(t, `{"authenticated":false}`, b.request(b.api, "GET", base+"/session", "oidc").Body.String())
+}
+
+func TestOIDCIdentityValidation(t *testing.T) {
+	b := newFixture(t)
+	for name, claims := range map[string]map[string]any{
+		"expired":          {"exp": time.Now().Add(-time.Minute).Unix()},
+		"issuer":           {"iss": "https://different.test"},
+		"audience":         {"aud": "another-client"},
+		"authorized party": {"aud": []string{"client", "other"}, "azp": "other"},
+		"subject":          {"sub": ""},
+	} {
+		t.Run(name, func(t *testing.T) {
+			callback, _ := b.begin(t)
+			id := b.issuer.sign(t, claims)
+			b.issuer.token = func(w http.ResponseWriter, _ *http.Request) { tokenResponse(w, id, "refresh") }
+			require.Equal(t, 401, b.request(b.api, "GET", callback, "").Code)
+			require.JSONEq(t, `{"authenticated":false}`, b.request(b.api, "GET", base+"/session", "oidc").Body.String())
+		})
+	}
+}
+
+func TestOIDCRefreshRequiresVerifiedIdentity(t *testing.T) {
+	for _, name := range []string{"no refresh", "missing identity", "changed subject", "rotated identity without rotating refresh token"} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			b := newFixture(t)
+			expiry := time.Now().Add(3 * time.Second).Truncate(time.Second)
+			id := b.issuer.sign(t, map[string]any{"exp": expiry.Unix()})
+			refresh := "original"
+			if name == "no refresh" {
+				refresh = ""
+			}
+			b.login(t, id, refresh, b.api)
+			time.Sleep(time.Until(expiry))
+			id = ""
+			if name == "changed subject" {
+				id = b.issuer.sign(t, map[string]any{"sub": "new-identity"})
+			}
+			if name == "rotated identity without rotating refresh token" {
+				id = b.issuer.sign(t, nil)
+			}
+			b.issuer.token = func(w http.ResponseWriter, r *http.Request) {
+				assert.NotEqual(t, "no refresh", name)
+				assert.Equal(t, "original", r.Form.Get("refresh_token"))
+				tokenResponse(w, id, "")
+			}
+			w := b.request(b.api, "GET", "/api/resource", "oidc")
+			if name == "rotated identity without rotating refresh token" {
+				require.Equal(t, 200, w.Code)
+				require.Equal(t, "Bearer "+id, w.Body.String())
+				return
+			}
+			require.Equal(t, 401, w.Code)
+			require.JSONEq(t, `{"authenticated":false}`, b.request(b.api, "GET", base+"/session", "oidc").Body.String())
+		})
+	}
+}
+
+func TestOIDCDiscoveryRecoveryAndConfiguration(t *testing.T) {
+	b := newFixture(t)
+	b.issuer.discoveryStatus = 503
+	w := b.request(b.api, "GET", base+"/redirect", "")
+	require.Equal(t, 503, w.Code)
+	require.Empty(t, w.Result().Cookies())
+	b.issuer.discoveryStatus = 0
+	b.begin(t)
+	b.conf.OidcCaFile = ""
+	require.Equal(t, 503, b.request(b.replica(t), "GET", base+"/redirect", "").Code)
+	for _, mode := range []config.ChaosDashboardConfig{{OidcSecurityMode: true}, {SecurityMode: true}} {
+		b.conf = mode
+		require.Equal(t, 404, b.request(b.replica(t), "GET", base+"/redirect", "").Code)
+	}
+	_, err := NewService(&config.ChaosDashboardConfig{SecurityMode: true, OidcSecurityMode: true, RootURL: "://invalid"}, logr.Discard(), nil)
+	require.Error(t, err)
+
+	for _, tt := range []struct {
+		name   string
+		scopes string
+		params string
+		error  string
+	}{
+		{name: "openid is required", scopes: "email", error: "OIDC_SCOPES must include openid"},
+		{name: "malformed JSON", params: "{", error: "invalid OIDC_AUTHORIZATION_PARAMS"},
+		{name: "reserved protocol parameter", params: `{"state":"unexpected"}`, error: "unsupported OIDC authorization parameter"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			conf := config.ChaosDashboardConfig{
+				SecurityMode: true, OidcSecurityMode: true, RootURL: dashboard,
+				OidcIssuerURL: "https://issuer.test", OidcClientID: "client", OidcClientSecret: "secret",
+				OidcScopes: tt.scopes, OidcAuthorizationParams: tt.params,
+			}
+			_, err := NewService(&conf, logr.Discard(), nil)
+			require.ErrorContains(t, err, tt.error)
+		})
+	}
+}
+
+func TestOIDCAuthorizationOptions(t *testing.T) {
+	for _, tt := range []struct {
+		name       string
+		methods    []string
+		scopes     string
+		params     string
+		wantScope  string
+		wantParams map[string]string
+		wantPKCE   bool
+	}{
+		{name: "defaults", methods: []string{"S256"}, wantScope: "openid", wantPKCE: true},
+		{
+			name: "explicit authorization parameters", methods: []string{"S256"},
+			scopes: "openid email", params: `{"access_type":"offline","prompt":"consent"}`, wantScope: "openid email",
+			wantParams: map[string]string{"access_type": "offline", "prompt": "consent"}, wantPKCE: true,
+		},
+		{
+			name: "explicit offline scope without S256", methods: []string{"plain"},
+			scopes: "openid offline_access", wantScope: "openid offline_access",
+		},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			b := newFixture(t)
+			b.issuer.challengeMethods = tt.methods
+			b.conf.OidcScopes = tt.scopes
+			b.conf.OidcAuthorizationParams = tt.params
+			w := b.request(b.replica(t), "GET", base+"/redirect", "")
+			require.Equal(t, http.StatusFound, w.Code)
+			u, err := url.Parse(w.Header().Get("Location"))
+			require.NoError(t, err)
+			q := u.Query()
+			assert.Equal(t, tt.wantScope, q.Get("scope"))
+			for _, name := range []string{"access_type", "prompt"} {
+				value, configured := tt.wantParams[name]
+				assert.Equal(t, configured, q.Has(name))
+				assert.Equal(t, value, q.Get(name))
+			}
+			require.NotEmpty(t, q.Get("state"))
+			if tt.wantPKCE {
+				assert.Equal(t, "S256", q.Get("code_challenge_method"))
+				assert.NotEmpty(t, q.Get("code_challenge"))
+			} else {
+				assert.False(t, q.Has("code_challenge_method"))
+				assert.False(t, q.Has("code_challenge"))
+			}
+		})
+	}
+}
+
+func TestConcurrentOIDCRefresh(t *testing.T) {
+	b := newFixture(t)
+	replica := b.replica(t)
+	expiry := time.Now().Add(2 * time.Second).Truncate(time.Second)
+	initial := b.issuer.sign(t, map[string]any{"exp": expiry.Unix()})
+	b.login(t, initial, "first", b.api)
+	renewed := b.issuer.sign(t, nil)
+	var exchanges atomic.Int32
+	b.issuer.token = func(w http.ResponseWriter, r *http.Request) {
+		assert.Equal(t, "first", r.Form.Get("refresh_token"))
+		exchanges.Add(1)
+		tokenResponse(w, renewed, "second")
+	}
+	time.Sleep(time.Until(expiry))
+	start := make(chan struct{})
+	var group sync.WaitGroup
+	for _, handler := range []http.Handler{b.api, replica, b.api, replica} {
+		group.Go(func() {
+			<-start
+			w := b.request(handler, "GET", "/api/resource", "oidc")
+			assert.Equal(t, 200, w.Code)
+			assert.Equal(t, "Bearer "+renewed, w.Body.String())
+		})
+	}
+	close(start)
+	group.Wait()
+	require.EqualValues(t, 1, exchanges.Load())
+}
+
+func TestOIDCSigningKeyMismatch(t *testing.T) {
+	b := newFixture(t)
+	callback, _ := b.begin(t)
+	signed := b.issuer.sign(t, nil)
+	// The issuer has retired this signing key before publishing the response.
+	next, err := rsa.GenerateKey(rand.Reader, 2048)
+	require.NoError(t, err)
+	b.issuer.keys["next"] = next
+	b.issuer.keyID = "next"
+	b.issuer.token = func(w http.ResponseWriter, _ *http.Request) { tokenResponse(w, signed, "refresh") }
+	w := b.request(b.api, "GET", callback, "")
+	require.Equal(t, 401, w.Code)
+	require.JSONEq(t, `{"authenticated":false}`, b.request(b.api, "GET", base+"/session", "oidc").Body.String())
 }

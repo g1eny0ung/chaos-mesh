@@ -15,6 +15,7 @@
  *
  */
 import { useNamespace } from '@/api/namespace'
+import { resourceQueryOptions } from '@/api/queryUtils'
 import {
   useDeleteExperiments,
   useDeleteExperimentsUid,
@@ -39,6 +40,7 @@ import { useNavigate } from 'react-router'
 import DataTable from '@/components/DataTable'
 import SelectionSummary from '@/components/DataTable/SelectionSummary'
 import ExperimentTypeBadge from '@/components/ExperimentTypeBadge'
+import LoadErrorAlert from '@/components/LoadErrorAlert'
 import LoadingOverlay from '@/components/LoadingOverlay'
 import NotFound from '@/components/NotFound'
 import PageHeader from '@/components/PageHeader'
@@ -69,7 +71,14 @@ export default function Experiments() {
   const [batch, setBatch] = useState<Record<uuid, boolean>>({})
   const [kindFilter, setKindFilter] = useState('all')
 
-  const { data: experiments = [], isLoading: loading, refetch } = useGetExperiments({ namespace })
+  const {
+    data: experiments = [],
+    isLoading: loading,
+    isError,
+    error,
+    isFetching,
+    refetch,
+  } = useGetExperiments({ namespace }, resourceQueryOptions)
   const isEmpty = !loading && experiments.length === 0
   const experimentKinds = Array.from(new Set(experiments.map((experiment) => experiment.kind).filter(Boolean)))
   const activeKindFilter = kindFilter === 'all' || experimentKinds.includes(kindFilter) ? kindFilter : 'all'
@@ -204,7 +213,18 @@ export default function Experiments() {
         }
       />
 
-      <PanelCard sx={[{ p: 0, gap: 0 }, isEmpty ? { flexGrow: 1 } : { minHeight: 360, overflow: 'hidden' }]}>
+      <PanelCard
+        sx={[{ p: 0, gap: 0 }, isEmpty && !isError ? { flexGrow: 1 } : { minHeight: 360, overflow: 'hidden' }]}
+      >
+        {isError && (
+          <LoadErrorAlert
+            error={error}
+            message={i18n('experiments.loadFailed')}
+            onRetry={() => void refetch()}
+            retrying={isFetching}
+            sx={{ m: 2 }}
+          />
+        )}
         {loading ? (
           <Box sx={{ position: 'relative', minHeight: 360 }}>
             <LoadingOverlay contained />
@@ -371,11 +391,11 @@ export default function Experiments() {
               </tbody>
             </DataTable>
           </Box>
-        ) : (
+        ) : !isError ? (
           <NotFound illustrated>
             <Typography>{i18n('experiments.notFound')}</Typography>
           </NotFound>
-        )}
+        ) : null}
       </PanelCard>
     </>
   )

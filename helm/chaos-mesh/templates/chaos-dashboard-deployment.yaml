@@ -123,6 +123,14 @@ spec:
               value: "{{ .Values.dashboard.oidcSecurityMode.issuerUrl }}"
             {{- end }}
             {{- end }}
+            {{- if not (hasKey $dashboardEnvNames "OIDC_SCOPES") }}
+            - name: OIDC_SCOPES
+              value: {{ .Values.dashboard.oidcSecurityMode.scopes | join " " | quote }}
+            {{- end }}
+            {{- if and .Values.dashboard.oidcSecurityMode.authorizationParams (not (hasKey $dashboardEnvNames "OIDC_AUTHORIZATION_PARAMS")) }}
+            - name: OIDC_AUTHORIZATION_PARAMS
+              value: {{ .Values.dashboard.oidcSecurityMode.authorizationParams | mustToJson | quote }}
+            {{- end }}
             {{- if .Values.dashboard.oidcSecurityMode.caBundlePEM }}
             - name: OIDC_CA_FILE
               value: "/etc/chaos-mesh/oidc-ca/ca.pem"

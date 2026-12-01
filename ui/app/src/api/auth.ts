@@ -20,19 +20,38 @@ import Cookies from 'js-cookie'
 import http from './http'
 import { Stale } from './queryUtils'
 
-export const gcpSessionHeaders = { 'X-Authorization-Method': 'gcp' } as const
+export type OAuthProvider = 'gcp' | 'oidc'
 
-export async function getGCPSession(signal: AbortSignal) {
-  const { data } = await http.get<{ authenticated: boolean }>('/auth/gcp/session', {
-    headers: gcpSessionHeaders,
-    signal,
-  })
-  return data.authenticated
+export const sessionHeaders = (provider: OAuthProvider) => ({ 'X-Authorization-Method': provider })
+
+export async function getSessionProvider(providers: OAuthProvider[], signal: AbortSignal) {
+  let failure: unknown
+  for (const provider of providers) {
+    try {
+      const { data } = await http.get<{ authenticated: boolean }>(`/auth/${provider}/session`, {
+        headers: sessionHeaders(provider),
+        signal,
+        timeout: 10000,
+      })
+      if (data.authenticated) {
+        return provider
+      }
+    } catch (error) {
+      if (signal.aborted) {
+        throw error
+      }
+      failure = error
+    }
+  }
+  if (failure) {
+    throw failure
+  }
+  return null
 }
 
 async function getGCPEmail(signal: AbortSignal) {
   const { data } = await http.get<{ email?: string }>('/auth/gcp/account', {
-    headers: gcpSessionHeaders,
+    headers: sessionHeaders('gcp'),
     signal,
     validateStatus: (status) => status === 200 || status === 502,
   })
@@ -47,27 +66,19 @@ export const gcpEmailQuery = queryOptions({
   retry: false,
 })
 
-export async function logoutGCPSession() {
-  await http.post('/auth/gcp/logout', undefined, { headers: gcpSessionHeaders })
-}
-
-export function readOIDCCookies() {
-  const accessToken = Cookies.get('oidc_access_token')
-  const expiry = Cookies.get('oidc_expiry')
-
-  return accessToken && expiry ? { accessToken, expiry } : undefined
-}
-
-export function clearOIDCCookies() {
-  Cookies.remove('oidc_access_token')
-  Cookies.remove('oidc_refresh_token')
-  Cookies.remove('oidc_expiry')
+export async function logoutSession(provider: OAuthProvider) {
+  await http.post(`/auth/${provider}/logout`, undefined, { headers: sessionHeaders(provider) })
 }
 
 export function clearLegacyOAuthCookies() {
-  for (const name of ['access_token', 'refresh_token', 'expiry']) {
-    if (Cookies.get(name) !== undefined) {
-      Cookies.remove(name)
-    }
+  for (const name of [
+    'access_token',
+    'refresh_token',
+    'expiry',
+    'oidc_access_token',
+    'oidc_refresh_token',
+    'oidc_expiry',
+  ]) {
+    Cookies.remove(name)
   }
 }

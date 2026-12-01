@@ -52,6 +52,7 @@ func TestDashboardAuthEnvironment(t *testing.T) {
 				{Name: "OIDC_CLIENT_ID", Value: "oidc-client"},
 				{Name: "OIDC_CLIENT_SECRET", Value: "oidc-secret"},
 				{Name: "OIDC_ISSUER_URL", Value: "https://issuer.example.test"},
+				{Name: "OIDC_SCOPES", Value: "openid"},
 			},
 		},
 		{
@@ -79,24 +80,33 @@ func TestDashboardAuthEnvironment(t *testing.T) {
 				{Name: "GCP_CLIENT_ID"},
 				{Name: "OIDC_CLIENT_ID", Value: "dashboard-client"},
 				{Name: "OIDC_ISSUER_URL", Value: "https://issuer.example.test"},
+				{Name: "OIDC_SCOPES", Value: "openid"},
 			},
 		},
 		{
 			name: "explicit scalar names are uppercased",
 			values: `dashboard:
+  oidcSecurityMode:
+    scopes: [openid, email]
+    authorizationParams:
+      prompt: consent
   env:
     gcp_client_id: custom-gcp
     gcp_client_secret: custom-gcp-secret
+    oidc_authorization_params: '{"access_type":"offline"}'
     oidc_client_id: custom-oidc
     oidc_client_secret: custom-oidc-secret
     oidc_issuer_url: https://custom.example.test
+    oidc_scopes: openid offline_access
 `,
 			env: []corev1.EnvVar{
 				{Name: "GCP_CLIENT_ID", Value: "custom-gcp"},
 				{Name: "GCP_CLIENT_SECRET", Value: "custom-gcp-secret"},
+				{Name: "OIDC_AUTHORIZATION_PARAMS", Value: `{"access_type":"offline"}`},
 				{Name: "OIDC_CLIENT_ID", Value: "custom-oidc"},
 				{Name: "OIDC_CLIENT_SECRET", Value: "custom-oidc-secret"},
 				{Name: "OIDC_ISSUER_URL", Value: "https://custom.example.test"},
+				{Name: "OIDC_SCOPES", Value: "openid offline_access"},
 			},
 		},
 		{
@@ -106,7 +116,15 @@ func TestDashboardAuthEnvironment(t *testing.T) {
     existingSecret: gcp-auth
   oidcSecurityMode:
     existingSecret: oidc-auth
+    scopes: [openid, email]
+    authorizationParams:
+      access_type: offline
+      prompt: consent
 `,
+			env: []corev1.EnvVar{
+				{Name: "OIDC_SCOPES", Value: "openid email"},
+				{Name: "OIDC_AUTHORIZATION_PARAMS", Value: `{"access_type":"offline","prompt":"consent"}`},
+			},
 			envFrom: []corev1.EnvFromSource{
 				{SecretRef: &corev1.SecretEnvSource{Name: "gcp-auth"}},
 				{SecretRef: &corev1.SecretEnvSource{Name: "oidc-auth"}},
@@ -127,6 +145,7 @@ func TestDashboardAuthEnvironment(t *testing.T) {
         name: dashboard-extra
         optional: true
 `,
+			env: []corev1.EnvVar{{Name: "OIDC_SCOPES", Value: "openid"}},
 			envFrom: []corev1.EnvFromSource{
 				{SecretRef: &corev1.SecretEnvSource{Name: "gcp-auth"}},
 				{SecretRef: &corev1.SecretEnvSource{Name: "oidc-auth"}},
@@ -153,7 +172,7 @@ func TestDashboardAuthEnvironment(t *testing.T) {
 			seen := map[string]bool{}
 			for _, env := range container.Env {
 				switch env.Name {
-				case "GCP_CLIENT_ID", "GCP_CLIENT_SECRET", "OIDC_CLIENT_ID", "OIDC_CLIENT_SECRET", "OIDC_ISSUER_URL":
+				case "GCP_CLIENT_ID", "GCP_CLIENT_SECRET", "OIDC_CLIENT_ID", "OIDC_CLIENT_SECRET", "OIDC_ISSUER_URL", "OIDC_SCOPES", "OIDC_AUTHORIZATION_PARAMS":
 					require.False(t, seen[env.Name], "duplicate environment variable %s", env.Name)
 					seen[env.Name] = true
 					authEnv = append(authEnv, env)

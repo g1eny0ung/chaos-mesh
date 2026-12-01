@@ -14,8 +14,7 @@
 # limitations under the License.
 #
 # Provision a Keycloak realm/client/user for the OIDC integration test.
-# Runs kcadm.sh inside the keycloak pod, and writes the generated client
-# secret to the path given by OUTPUT_SECRET_FILE.
+# Runs kcadm.sh inside the keycloak pod and writes the client secret and user subject.
 
 set -eu
 
@@ -25,6 +24,7 @@ USERNAME=${USERNAME:-test-user}
 PASSWORD=${PASSWORD:-password}
 REDIRECT_URIS=${REDIRECT_URIS:-http://localhost:2333/*}
 OUTPUT_SECRET_FILE=${OUTPUT_SECRET_FILE:-/tmp/oidc-test/client-secret.txt}
+OUTPUT_SUBJECT_FILE=${OUTPUT_SUBJECT_FILE:-/tmp/oidc-test/subject.txt}
 
 kc() { kubectl exec -i -n keycloak deploy/keycloak -- /opt/keycloak/bin/kcadm.sh "$@"; }
 
@@ -51,8 +51,11 @@ kc create clients -r "${REALM}" \
 
 CID=$(kc get clients -r "${REALM}" -q clientId="${CLIENT_ID}" --fields id --format csv | tail -1 | tr -d '"\r')
 SECRET=$(kc get "clients/${CID}/client-secret" -r "${REALM}" --fields value --format csv | tail -1 | tr -d '"\r')
+SUBJECT=$(kc get users -r "${REALM}" -q username="${USERNAME}" -q exact=true --fields id --format csv | tail -1 | tr -d '"\r')
+[ -n "$SUBJECT" ]
 
-mkdir -p "$(dirname "${OUTPUT_SECRET_FILE}")"
+mkdir -p "$(dirname "${OUTPUT_SECRET_FILE}")" "$(dirname "${OUTPUT_SUBJECT_FILE}")"
 printf '%s' "${SECRET}" > "${OUTPUT_SECRET_FILE}"
+printf '%s' "${SUBJECT}" > "${OUTPUT_SUBJECT_FILE}"
 echo "[keycloak] client secret written to ${OUTPUT_SECRET_FILE}"
 echo "[keycloak] done: realm=${REALM} client=${CLIENT_ID} user=${USERNAME}"

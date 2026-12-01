@@ -187,6 +187,7 @@
   "experiments": {
     "title": "Experiments",
     "single": "Experiment",
+    "loadFailed": "Failed to load experiments",
     "notFound": "No experiments found",
     "createdAt": "Created",
     "totalCount": "{count} experiments",
@@ -284,6 +285,7 @@
   "schedules": {
     "title": "Schedules",
     "single": "Schedule",
+    "loadFailed": "Failed to load schedules",
     "notFound": "No schedules found",
     "totalCount": "{count} schedules",
     "selectedCount": "{count} selected",
@@ -296,6 +298,7 @@
   "workflows": {
     "title": "Workflows",
     "single": "Workflow",
+    "loadFailed": "Failed to load workflows",
     "notFound": "No workflows found",
     "totalCount": "{count, plural, one {# workflow} other {# workflows}}",
     "selectedCount": "{count} selected",
@@ -382,8 +385,8 @@
     "emailUnavailable": "Email address unavailable",
     "gcp": "Google",
     "oidc": "OIDC",
-    "sessionLoadFailed": "Failed to check your Google session.",
-    "sessionExpired": "Your Google session has expired. Sign in again to continue.",
+    "sessionLoadFailed": "Failed to check your sign-in session.",
+    "sessionExpired": "Your session has expired. Sign in again to continue.",
     "signInMethod": "Sign-in method",
     "logoutDescription": "You will need to sign in again after logging out.",
     "showToken": "Show token",
@@ -473,6 +476,7 @@
   },
   "common": {
     "retry": "Retry",
+    "insufficientPermissions": "Insufficient permissions",
     "add": "Add",
     "moreOptions": "More Options",
     "batchOperation": "Batch operation",

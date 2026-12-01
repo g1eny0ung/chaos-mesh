@@ -14,8 +14,9 @@
  * limitations under the License.
  *
  */
-import { clearOIDCCookies, logoutGCPSession } from '@/api/auth'
+import { logoutSession } from '@/api/auth'
 import { resetAPIAuthentication } from '@/api/interceptors'
+import { useGetCommonConfig } from '@/openapi'
 import { useAuthActions, useAuthStore } from '@/zustand/auth'
 import { useComponentActions } from '@/zustand/component'
 import { useIntl } from 'react-intl'
@@ -24,6 +25,7 @@ import { useNavigate } from 'react-router'
 export function useLogout(onLogout?: () => void) {
   const intl = useIntl()
   const navigate = useNavigate()
+  const { data: config } = useGetCommonConfig({ query: { enabled: false } })
   const { removeToken } = useAuthActions()
   const oauthProvider = useAuthStore((state) => state.oauthProvider)
   const { setConfirm } = useComponentActions()
@@ -34,10 +36,11 @@ export function useLogout(onLogout?: () => void) {
       description: intl.formatMessage({ id: oauthProvider ? 'auth.logoutDescription' : 'common.logoutDesc' }),
       handle: async () => {
         const provider = useAuthStore.getState().oauthProvider
-        if (provider === 'gcp') {
-          await logoutGCPSession()
-        } else if (provider === 'oidc') {
-          clearOIDCCookies()
+        if (provider) {
+          if (config?.gcp_security_mode && config.oidc_security_mode) {
+            await logoutSession(provider === 'gcp' ? 'oidc' : 'gcp')
+          }
+          await logoutSession(provider)
         }
 
         resetAPIAuthentication()

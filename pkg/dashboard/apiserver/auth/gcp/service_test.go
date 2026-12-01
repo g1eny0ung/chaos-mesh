@@ -16,6 +16,11 @@ package gcp
 
 import (
 	"context"
+	"crypto/aes"
+	"crypto/cipher"
+	"crypto/hkdf"
+	"crypto/sha256"
+	"encoding/json"
 	"fmt"
 	"io"
 	"net/http"
@@ -80,10 +85,11 @@ func newBrowser(t *testing.T, conf *config.ChaosDashboardConfig) *testBrowser {
 	conf.RootURL = rootURL
 	conf.GcpClientID = "client"
 	conf.GcpClientSecret = "secret"
+	conf.OidcClientID, conf.OidcClientSecret = "oidc-client", "oidc-secret"
 	conf.OidcIssuerURL = "https://issuer.test"
 	service, err := NewService(conf, logr.Discard(), db)
 	require.NoError(t, err)
-	oidcService, err := oidc.NewService(conf, logr.Discard())
+	oidcService, err := oidc.NewService(conf, logr.Discard(), db)
 	require.NoError(t, err)
 	router := gin.New()
 	api := router.Group("/api")
@@ -306,5 +312,54 @@ func TestGCPConfiguration(t *testing.T) {
 			}
 			require.Equal(t, 404, b.request(t, method, authPath+"/"+endpoint, nil).Code)
 		}
+	}
+}
+
+// A Dashboard upgrade must keep sessions stored by the original GCP service usable.
+func TestExistingGCPSessionAfterUpgrade(t *testing.T) {
+	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
+	require.NoError(t, err)
+	sqlDB, err := db.DB()
+	require.NoError(t, err)
+	sqlDB.SetMaxOpenConns(1)
+	t.Cleanup(func() { require.NoError(t, sqlDB.Close()) })
+	for _, ddl := range []string{
+		"CREATE TABLE gcp_logins (id text PRIMARY KEY, expires_at integer)",
+		"CREATE INDEX idx_gcp_logins_expires_at ON gcp_logins(expires_at)",
+		"CREATE TABLE gcp_sessions (id text PRIMARY KEY, expires_at integer, token blob)",
+		"CREATE INDEX idx_gcp_sessions_expires_at ON gcp_sessions(expires_at)",
+	} {
+		require.NoError(t, db.Exec(ddl).Error)
+	}
+	key, err := hkdf.Key(sha256.New, []byte("secret"), nil, "chaos-dashboard/gcp-session/v1", 32)
+	require.NoError(t, err)
+	block, err := aes.NewCipher(key)
+	require.NoError(t, err)
+	legacyCipher, err := cipher.NewGCMWithRandomNonce(block)
+	require.NoError(t, err)
+	id := fmt.Sprintf("%x", sha256.Sum256([]byte("existing-cookie")))
+	expiry := time.Now().Add(time.Hour)
+	plain, err := json.Marshal(oauth2.Token{AccessToken: "existing-google-token", RefreshToken: "existing-refresh", Expiry: expiry})
+	require.NoError(t, err)
+	encrypted := legacyCipher.Seal(nil, nil, plain, []byte(id))
+	require.NoError(t, db.Exec("INSERT INTO gcp_sessions VALUES (?, ?, ?)", id, expiry.Unix(), encrypted).Error)
+	conf := &config.ChaosDashboardConfig{RootURL: rootURL, SecurityMode: true, GcpSecurityMode: true, GcpClientID: "client", GcpClientSecret: "secret"}
+	s, err := NewService(conf, logr.Discard(), db)
+	require.NoError(t, err)
+	r := gin.New()
+	api := r.Group("/api")
+	Register(api, s, conf)
+	api.GET("/resource", func(c *gin.Context) { c.String(200, c.GetHeader("Authorization")) })
+	req := httptest.NewRequest("GET", "/api/resource", nil)
+	req.Header.Set("X-Authorization-Method", "gcp")
+	req.AddCookie(&http.Cookie{Name: "__Secure-gcp_session", Value: "existing-cookie"})
+	w := httptest.NewRecorder()
+	r.ServeHTTP(w, req)
+	require.Equal(t, 200, w.Code)
+	require.Equal(t, "Bearer existing-google-token", w.Body.String())
+	for _, index := range []string{"idx_gcp_logins_expires_at", "idx_gcp_sessions_expires_at"} {
+		var count int
+		require.NoError(t, db.Raw("SELECT count(*) FROM sqlite_master WHERE type='index' AND name=?", index).Scan(&count).Error)
+		require.Equal(t, 1, count)
 	}
 }
