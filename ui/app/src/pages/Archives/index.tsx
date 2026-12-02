@@ -15,6 +15,7 @@
  *
  */
 import { useNamespace } from '@/api/namespace'
+import { resourceQueryOptions } from '@/api/queryUtils'
 import {
   useDeleteArchives,
   useDeleteArchivesSchedules,
@@ -26,52 +27,43 @@ import {
   useGetArchivesSchedules,
   useGetArchivesWorkflows,
 } from '@/openapi'
-import type { TypesArchive } from '@/openapi/index.schemas'
+import type { TypesArchive, TypesScheduleArchive } from '@/openapi/index.schemas'
 import { useComponentActions } from '@/zustand/component'
 import { useSystemStore } from '@/zustand/system'
 import ArchiveOutlinedIcon from '@mui/icons-material/ArchiveOutlined'
 import DeleteOutlinedIcon from '@mui/icons-material/DeleteOutlined'
-import FilterAltOutlinedIcon from '@mui/icons-material/FilterAltOutlined'
-import {
-  Alert,
-  Box,
-  Button,
-  Checkbox,
-  IconButton,
-  Link,
-  Option,
-  Select,
-  Tab,
-  TabList,
-  TabPanel,
-  Tabs,
-  Typography,
-} from '@mui/joy'
+import { Box, Button, Checkbox, IconButton, Link, Tab, TabList, TabPanel, Tabs, Typography } from '@mui/joy'
 import { useState } from 'react'
 import { useIntl } from 'react-intl'
 import { Link as RouterLink, useSearchParams } from 'react-router'
 
 import DataTable from '@/components/DataTable'
+import ResourceListToolbar from '@/components/DataTable/ResourceListToolbar'
 import SelectionSummary from '@/components/DataTable/SelectionSummary'
+import filterByName from '@/components/DataTable/filterByName'
+import { selectionTableStyles } from '@/components/DataTable/selectionLayout'
+import ExperimentTypeBadge from '@/components/ExperimentTypeBadge'
+import ExperimentTypeFilter from '@/components/ExperimentTypeBadge/TypeFilter'
+import ListTimestamp from '@/components/ListTimestamp'
+import LoadErrorAlert from '@/components/LoadErrorAlert'
 import LoadingOverlay from '@/components/LoadingOverlay'
 import NotFound from '@/components/NotFound'
 import PageHeader from '@/components/PageHeader'
 import PanelCard from '@/components/PanelCard'
 import i18n from '@/components/T'
 
-import { transByKind } from '@/lib/byKind'
-import { format, toRelative } from '@/lib/luxon'
-
 import { type ArchiveKind, archiveKindTitles, getArchiveKind } from './kind'
 
 const compactIconSx = { fontSize: 16 }
 const archiveKinds = Object.keys(archiveKindTitles) as ArchiveKind[]
 
-function archiveTypeLabel(kind: string) {
-  return transByKind(kind as Parameters<typeof transByKind>[0])
+interface ArchiveListProps {
+  kind: ArchiveKind
+  nameQuery: string
+  onNameQueryChange: (query: string) => void
 }
 
-function ArchiveList({ kind }: { kind: ArchiveKind }) {
+function ArchiveList({ kind, nameQuery, onNameQueryChange }: ArchiveListProps) {
   const intl = useIntl()
   const lang = useSystemStore((state) => state.lang)
   const { setAlert, setConfirm } = useComponentActions()
@@ -79,13 +71,29 @@ function ArchiveList({ kind }: { kind: ArchiveKind }) {
   const [typeFilter, setTypeFilter] = useState('all')
   const [selection, setSelection] = useState<Set<string>>(() => new Set())
 
-  const experiments = useGetArchives({ namespace }, { query: { enabled: kind === 'experiment' } })
-  const schedules = useGetArchivesSchedules({ namespace }, { query: { enabled: kind === 'schedule' } })
-  const workflows = useGetArchivesWorkflows({ namespace }, { query: { enabled: kind === 'workflow' } })
+  const experiments = useGetArchives(
+    { namespace },
+    {
+      query: { ...resourceQueryOptions.query, enabled: kind === 'experiment' },
+    },
+  )
+  const schedules = useGetArchivesSchedules(
+    { namespace },
+    {
+      query: { ...resourceQueryOptions.query, enabled: kind === 'schedule' },
+    },
+  )
+  const workflows = useGetArchivesWorkflows(
+    { namespace },
+    {
+      query: { ...resourceQueryOptions.query, enabled: kind === 'workflow' },
+    },
+  )
   const {
     data: archives = [],
     isLoading,
     isError,
+    error,
     isFetching,
     refetch,
   } = {
@@ -103,10 +111,22 @@ function ArchiveList({ kind }: { kind: ArchiveKind }) {
   const deleteOne = { experiment: deleteExperiment, schedule: deleteSchedule, workflow: deleteWorkflow }[kind]
   const deleteMany = { experiment: deleteExperiments, schedule: deleteSchedules, workflow: deleteWorkflows }[kind]
 
-  const showType = kind === 'experiment'
-  const types = [...new Set(archives.flatMap((archive) => (archive.kind ? [archive.kind] : [])))]
+  const showType = kind !== 'workflow'
+  const typeLabelPrefix = kind === 'schedule' ? 'schedules' : 'experiments'
+  const archiveType = (archive: TypesScheduleArchive) => (kind === 'schedule' ? archive.schedule_type : archive.kind)
+  const types = [
+    ...new Set(
+      archives.flatMap((archive) => {
+        const type = archiveType(archive)
+        return type ? [type] : []
+      }),
+    ),
+  ]
   const activeType = types.includes(typeFilter) ? typeFilter : 'all'
-  const visibleArchives = activeType === 'all' ? archives : archives.filter((archive) => archive.kind === activeType)
+  const visibleArchives = filterByName(
+    activeType === 'all' ? archives : archives.filter((archive) => archiveType(archive) === activeType),
+    nameQuery,
+  )
   const visibleUids = visibleArchives.map((archive) => archive.uid!)
   const selectedUids = visibleUids.filter((uid) => selection.has(uid))
 
@@ -146,18 +166,13 @@ function ArchiveList({ kind }: { kind: ArchiveKind }) {
 
   if (isError && archives.length === 0) {
     return (
-      <Alert
-        color="danger"
-        variant="soft"
+      <LoadErrorAlert
+        error={error}
+        message={i18n('archives.loadFailed', intl)}
+        onRetry={() => void refetch()}
+        retrying={isFetching}
         sx={{ m: 2 }}
-        endDecorator={
-          <Button size="sm" color="danger" variant="soft" disabled={isFetching} onClick={() => void refetch()}>
-            {i18n('common.retry', intl)}
-          </Button>
-        }
-      >
-        {i18n('archives.loadFailed', intl)}
-      </Alert>
+      />
     )
   }
 
@@ -173,64 +188,46 @@ function ArchiveList({ kind }: { kind: ArchiveKind }) {
 
   return (
     <>
-      <Box
-        sx={{
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          flexWrap: 'wrap',
-          gap: 1,
-          minHeight: 48,
-          px: 2,
-          py: 1,
-          borderBottom: '1px solid',
-          borderColor: 'divider',
+      <ResourceListToolbar
+        query={nameQuery}
+        onQueryChange={(value) => {
+          onNameQueryChange(value)
+          setSelection(new Set())
         }}
+        typeFilter={
+          showType && (
+            <ExperimentTypeFilter
+              label={i18n(`${typeLabelPrefix}.typeFilter`, intl)}
+              allTypesLabel={i18n(`${typeLabelPrefix}.allTypes`, intl)}
+              kinds={types}
+              value={activeType}
+              onChange={(value) => {
+                setTypeFilter(value ?? 'all')
+                setSelection(new Set())
+              }}
+            />
+          )
+        }
       >
-        <Box sx={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 1 }}>
-          <SelectionSummary
-            selectableCount={visibleUids.length}
-            selectedCount={selectedUids.length}
-            totalCount={visibleArchives.length}
-            countMessages={{ selected: 'archives.selectedCount', total: 'archives.totalCount' }}
-            onSelectAll={(checked) => setSelection(new Set(checked ? visibleUids : []))}
-          />
-          {selectedUids.length > 0 && (
-            <Button
-              size="sm"
-              variant="plain"
-              color="danger"
-              startDecorator={<DeleteOutlinedIcon sx={compactIconSx} />}
-              onClick={() => confirmDelete()}
-            >
-              {i18n('common.delete', intl)}
-            </Button>
-          )}
-        </Box>
-
-        {showType && (
-          <Select
+        <SelectionSummary
+          selectableCount={visibleUids.length}
+          selectedCount={selectedUids.length}
+          totalCount={visibleArchives.length}
+          countMessages={{ selected: 'archives.selectedCount', total: 'archives.totalCount' }}
+          onSelectAll={(checked) => setSelection(new Set(checked ? visibleUids : []))}
+        />
+        {selectedUids.length > 0 && (
+          <Button
             size="sm"
-            variant="soft"
-            color="neutral"
-            value={activeType}
-            aria-label={i18n('experiments.typeFilter', intl)}
-            startDecorator={<FilterAltOutlinedIcon sx={compactIconSx} />}
-            onChange={(_, value) => {
-              setTypeFilter(value ?? 'all')
-              setSelection(new Set())
-            }}
-            sx={{ minWidth: 144 }}
+            variant="plain"
+            color="danger"
+            startDecorator={<DeleteOutlinedIcon sx={compactIconSx} />}
+            onClick={() => confirmDelete()}
           >
-            <Option value="all">{i18n('experiments.allTypes', intl)}</Option>
-            {types.map((type) => (
-              <Option key={type} value={type}>
-                {archiveTypeLabel(type)}
-              </Option>
-            ))}
-          </Select>
+            {i18n('common.delete', intl)}
+          </Button>
         )}
-      </Box>
+      </ResourceListToolbar>
 
       <DataTable
         label={i18n(archiveKindTitles[kind], intl)}
@@ -238,14 +235,14 @@ function ArchiveList({ kind }: { kind: ArchiveKind }) {
         size="sm"
         stickyHeader
         sx={{
-          '--TableCell-paddingX': '0.875rem',
+          ...selectionTableStyles,
           '--Table-headerUnderlineThickness': '1px',
           '& tbody :is(th, td)': { paddingBlock: '0.75rem', verticalAlign: 'middle' },
         }}
       >
         <thead>
           <tr>
-            <th scope="col" style={{ width: 40 }} aria-label={i18n('common.selectAll', intl)} />
+            <th scope="col" aria-label={i18n('common.selectAll', intl)} />
             <th scope="col">{i18n('common.name', intl)}</th>
             {showType && <th scope="col">{i18n('experiments.type', intl)}</th>}
             <th scope="col">{i18n('k8s.namespace', intl)}</th>
@@ -288,11 +285,15 @@ function ArchiveList({ kind }: { kind: ArchiveKind }) {
                   {archive.uid}
                 </Typography>
               </th>
-              {showType && <td>{archive.kind && archiveTypeLabel(archive.kind)}</td>}
+              {showType && (
+                <td>
+                  <ExperimentTypeBadge kind={archiveType(archive)} />
+                </td>
+              )}
               <td>{archive.namespace}</td>
               <td>
-                <Typography level="body-sm" title={format(archive.created_at!, lang)}>
-                  {toRelative(archive.created_at!, lang)}
+                <Typography level="body-sm">
+                  <ListTimestamp timestamp={archive.created_at} locale={lang} />
                 </Typography>
               </td>
               <td>
@@ -317,6 +318,7 @@ function ArchiveList({ kind }: { kind: ArchiveKind }) {
 
 export default function Archives() {
   const intl = useIntl()
+  const [nameQuery, setNameQuery] = useState('')
   const [params, setParams] = useSearchParams()
   const kind = getArchiveKind(params.get('kind'))
   const title = i18n('archives.title', intl)
@@ -345,7 +347,7 @@ export default function Archives() {
           </TabList>
           {archiveKinds.map((category) => (
             <TabPanel key={category} value={category} sx={{ p: 0 }}>
-              <ArchiveList kind={category} />
+              <ArchiveList kind={category} nameQuery={nameQuery} onNameQueryChange={setNameQuery} />
             </TabPanel>
           ))}
         </Tabs>

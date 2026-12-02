@@ -18,56 +18,70 @@ import { useComponentActions } from '@/zustand/component'
 import FileOpenIcon from '@mui/icons-material/FileOpen'
 import Button from '@mui/joy/Button'
 import type { ButtonProps as JoyButtonProps } from '@mui/joy/Button'
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 
 import { T } from '@/components/T'
 
 interface YAMLProps {
-  callback: (y: any) => void
-  ButtonProps?: JoyButtonProps<'label'>
+  callback: (source: string, signal: AbortSignal) => void | Promise<void>
+  ButtonProps?: JoyButtonProps
 }
 
 const YAML: ReactFCWithChildren<YAMLProps> = ({ children, callback, ButtonProps }) => {
   const [loading, setLoading] = useState(false)
+  const fileInput = useRef<HTMLInputElement>(null)
+  const upload = useRef<AbortController | null>(null)
+
+  useEffect(() => () => upload.current?.abort(), [])
 
   const { setAlert } = useComponentActions()
 
-  const handleUploadYAML = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const input = e.currentTarget
-    const f = input.files?.[0]
-    if (!f) return
+  const handleUploadYAML = async (event: React.ChangeEvent<HTMLInputElement>) => {
+    const input = event.currentTarget
+    const file = input.files?.[0]
+    if (!file) return
 
     input.value = ''
+    upload.current?.abort()
+    const controller = new AbortController()
+    upload.current = controller
     setLoading(true)
 
-    const reader = new FileReader()
-    reader.onload = function () {
-      const y = reader.result
+    try {
+      const source = await file.text()
+      if (controller.signal.aborted) return
 
-      callback(y)
+      await callback(source, controller.signal)
+      if (controller.signal.aborted) return
+
+      setAlert({ type: 'success', message: <T id="confirm.success.load" /> })
+    } catch (error) {
+      if (controller.signal.aborted) return
 
       setAlert({
-        type: 'success',
-        message: <T id="confirm.success.load" />,
+        type: 'error',
+        message: error instanceof Error && error.message ? error.message : <T id="common.fileLoadFailed" />,
       })
-
-      setLoading(false)
+    } finally {
+      if (!controller.signal.aborted) setLoading(false)
     }
-    reader.readAsText(f)
   }
 
   return (
-    <Button
-      {...ButtonProps}
-      component="label"
-      loading={loading}
-      variant="outlined"
-      size="sm"
-      startDecorator={<FileOpenIcon />}
-    >
-      {children || <T id="common.upload" />}
-      <input type="file" hidden onChange={handleUploadYAML} />
-    </Button>
+    <>
+      <Button
+        variant="outlined"
+        size="sm"
+        startDecorator={<FileOpenIcon />}
+        {...ButtonProps}
+        type="button"
+        loading={loading}
+        onClick={() => fileInput.current?.click()}
+      >
+        {children || <T id="common.upload" />}
+      </Button>
+      <input ref={fileInput} type="file" accept=".yaml,.yml" hidden onChange={handleUploadYAML} />
+    </>
   )
 }
 

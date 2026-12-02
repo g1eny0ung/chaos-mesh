@@ -33,14 +33,25 @@ export default function Expressions({ name, error }: { name: string; error?: str
   return (
     <FieldArray name={name}>
       {({ push, remove }) => (
-        <Stack spacing={1}>
+        <Stack spacing={1} sx={{ container: 'expressions / inline-size' }}>
           <FormLabel>
             <T id="k8s.expressionSelectors" />
           </FormLabel>
           {rows.map((row, i) => {
             const path = `${name}[${i}]`
             return (
-              <Stack key={i} direction={{ xs: 'column', sm: 'row' }} spacing={1} alignItems={{ sm: 'flex-end' }}>
+              <Stack
+                key={i}
+                spacing={1}
+                useFlexGap
+                sx={{
+                  '@container expressions (min-width: 30rem)': {
+                    flexDirection: 'row',
+                    alignItems: 'flex-end',
+                    '& > .MuiFormControl-root': { flex: 1, minWidth: 0 },
+                  },
+                }}
+              >
                 <TextField name={`${path}.key`} label={<T id="newE.scope.expressionKey" />} sx={{ flex: 1 }} />
                 <FormControl>
                   <FormLabel>
@@ -78,6 +89,7 @@ export default function Expressions({ name, error }: { name: string; error?: str
                 <IconButton
                   size="sm"
                   variant="plain"
+                  sx={{ alignSelf: 'flex-end' }}
                   onClick={() => remove(i)}
                   aria-label={intl.formatMessage({ id: 'newE.scope.removeExpression' })}
                 >

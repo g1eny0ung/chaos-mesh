@@ -14,8 +14,35 @@
  * limitations under the License.
  *
  */
-import { QueryClient } from '@tanstack/react-query'
+import { isPrivilegeError } from '@/api/queryUtils'
+import { useComponentStore } from '@/zustand/component'
+import { MutationCache, QueryClient } from '@tanstack/react-query'
+import { isAxiosError } from 'axios'
+import { createElement } from 'react'
+import { FormattedMessage } from 'react-intl'
 
-const queryClient = new QueryClient()
+declare module '@tanstack/react-query' {
+  interface Register {
+    mutationMeta: Record<string, unknown> & { permissionErrorToast?: string | false }
+  }
+}
+
+export function showActionPermissionError(error: unknown, messageId = 'common.actionPermissionDenied') {
+  if (isAxiosError<{ type?: string }>(error) && isPrivilegeError(error.response?.data?.type)) {
+    useComponentStore.getState().actions.setAlert({
+      type: 'error',
+      message: createElement(FormattedMessage, { id: messageId }),
+    })
+  }
+}
+
+const queryClient = new QueryClient({
+  mutationCache: new MutationCache({
+    onError: (error, _variables, _onMutateResult, mutation) => {
+      const messageId = mutation.meta?.permissionErrorToast
+      if (messageId !== false) showActionPermissionError(error, messageId)
+    },
+  }),
+})
 
 export default queryClient

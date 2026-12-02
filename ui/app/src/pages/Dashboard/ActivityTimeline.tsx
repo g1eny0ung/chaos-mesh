@@ -24,6 +24,7 @@ import { type CSSProperties, useId, useState } from 'react'
 import { useIntl } from 'react-intl'
 import { Link as RouterLink } from 'react-router'
 
+import { TimestampTooltip } from '@/components/ListTimestamp'
 import LoadingOverlay from '@/components/LoadingOverlay'
 import PanelCard from '@/components/PanelCard'
 import { T } from '@/components/T'
@@ -321,7 +322,7 @@ export default function ActivityTimeline({
   const hasError = errors.length > 0
 
   return (
-    <PanelCard component="section" aria-labelledby={id} sx={{ gap: 0, p: 0, minWidth: 0, my: 1.5, overflow: 'hidden' }}>
+    <PanelCard component="section" aria-labelledby={id} sx={{ gap: 0, p: 0, minWidth: 0, overflow: 'hidden' }}>
       <Stack
         direction="row"
         useFlexGap
@@ -423,28 +424,30 @@ export default function ActivityTimeline({
             <ol className="activity-timeline-feed">
               {chronological.map(({ lane, mark }) => (
                 <li key={`${lane.id}:${mark.id}`}>
-                  <button
-                    type="button"
-                    data-kind={lane.kind}
-                    data-warning={isWarning(mark)}
-                    aria-pressed={isSelected(lane, [mark])}
-                    onClick={() => selectMarks(lane, [mark])}
-                  >
-                    <span className="activity-timeline-feed-dot" aria-hidden="true" />
-                    <span>
-                      <Typography level="title-sm" component="span">
-                        {lane.kind === 'event' && (mark.type === 'event' || mark.type === 'trigger')
-                          ? (mark.event.name ?? objectName(lane))
-                          : objectName(lane)}
+                  <TimestampTooltip timestamp={mark.timestamp}>
+                    <button
+                      type="button"
+                      data-kind={lane.kind}
+                      data-warning={isWarning(mark)}
+                      aria-pressed={isSelected(lane, [mark])}
+                      onClick={() => selectMarks(lane, [mark])}
+                    >
+                      <span className="activity-timeline-feed-dot" aria-hidden="true" />
+                      <span>
+                        <Typography level="title-sm" component="span">
+                          {lane.kind === 'event' && (mark.type === 'event' || mark.type === 'trigger')
+                            ? (mark.event.name ?? objectName(lane))
+                            : objectName(lane)}
+                        </Typography>
+                        <Typography level="body-xs" component="span">
+                          {kindLabel(lane.kind)} · {markName(mark)}
+                        </Typography>
+                      </span>
+                      <Typography level="body-xs" component="time" dateTime={mark.timestamp}>
+                        {formatAxisTime(mark.at)}
                       </Typography>
-                      <Typography level="body-xs" component="span">
-                        {kindLabel(lane.kind)} · {markName(mark)}
-                      </Typography>
-                    </span>
-                    <Typography level="body-xs" component="span">
-                      {formatAxisTime(mark.at)}
-                    </Typography>
-                  </button>
+                    </button>
+                  </TimestampTooltip>
                 </li>
               ))}
             </ol>
@@ -496,7 +499,16 @@ export default function ActivityTimeline({
                     </Typography>
                   )}
                 </Typography>
-                <Typography level="body-xs">{markTime(mark)}</Typography>
+                <Typography level="body-xs">
+                  <TimestampTooltip
+                    timestamp={mark.timestamp}
+                    endTimestamp={mark.type === 'interval' ? mark.endTimestamp : undefined}
+                  >
+                    <time dateTime={mark.timestamp} tabIndex={0}>
+                      {markTime(mark)}
+                    </time>
+                  </TimestampTooltip>
+                </Typography>
                 {(mark.type === 'event' || mark.type === 'trigger') && mark.event.message && (
                   <Typography level="body-sm">{mark.event.message}</Typography>
                 )}

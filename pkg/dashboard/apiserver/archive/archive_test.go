@@ -49,6 +49,7 @@ type MockExperimentStore struct {
 
 // MockScheduleStore is a mock type for ScheduleStore
 type MockScheduleStore struct {
+	core.ScheduleStore
 	mock.Mock
 }
 
@@ -237,25 +238,23 @@ func (m *MockExperimentStore) DeleteByUIDs(context.Context, []string) error {
 	panic("implement me")
 }
 
-func (m *MockScheduleStore) ListMeta(_ context.Context, _, name string, _ bool) ([]*core.ScheduleMeta, error) {
-	var res []*core.ScheduleMeta
-	var err error
-	if name == "testScheduleName" {
-		schMeta := &core.ScheduleMeta{
-			UID:        "testUID",
-			Kind:       "testKind",
-			Name:       "testScheduleName",
-			Namespace:  "testNamespace",
-			Action:     "testAction",
-			StartTime:  time.Time{},
-			FinishTime: &time.Time{},
-			Archived:   true,
-		}
-		res = append(res, schMeta)
-	} else {
-		err = errors.New("test err")
+func (m *MockScheduleStore) ListArchived(_ context.Context, _, name string) ([]*core.Schedule, error) {
+	if name != "testScheduleName" {
+		return nil, errors.New("test err")
 	}
-	return res, err
+	meta := core.ScheduleMeta{
+		UID:       "testUID",
+		Kind:      "Schedule",
+		Name:      "testScheduleName",
+		Namespace: "testNamespace",
+		Archived:  true,
+	}
+	older := meta
+	older.UID = "olderUID"
+	return []*core.Schedule{
+		{ScheduleMeta: meta, Schedule: `{"spec":{"type":"PodChaos"}}`},
+		{ScheduleMeta: older, Schedule: `{"spec":{}}`},
+	}, nil
 }
 
 func (m *MockScheduleStore) FindByUID(_ context.Context, UID string) (*core.Schedule, error) {
@@ -576,14 +575,26 @@ var _ = Describe("event", func() {
 	})
 
 	Context("ListSchedule", func() {
-		It("success", func() {
-			response := []types.Archive{
+		It("returns the scheduled type when the archive snapshot contains it", func() {
+			response := []types.ScheduleArchive{
 				{
-					UID:       "testUID",
-					Kind:      "testKind",
-					Namespace: "testNamespace",
-					Name:      "testScheduleName",
-					Created:   time.Time{}.Format(time.RFC3339),
+					Archive: types.Archive{
+						UID:       "testUID",
+						Kind:      "Schedule",
+						Namespace: "testNamespace",
+						Name:      "testScheduleName",
+						Created:   time.Time{}.Format(time.RFC3339),
+					},
+					ScheduleType: "PodChaos",
+				},
+				{
+					Archive: types.Archive{
+						UID:       "olderUID",
+						Kind:      "Schedule",
+						Namespace: "testNamespace",
+						Name:      "testScheduleName",
+						Created:   time.Time{}.Format(time.RFC3339),
+					},
 				},
 			}
 			rr := httptest.NewRecorder()

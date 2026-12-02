@@ -14,12 +14,7 @@
  * limitations under the License.
  *
  */
-import { Option, Typography } from '@mui/joy'
-import { FormikProps, FormikValues, getIn } from 'formik'
 import { number, string } from 'yup'
-
-import { SelectField, TextField } from '@/components/FormField'
-import { T } from '@/components/T'
 
 export interface ScheduleSpecific {
   schedule: string
@@ -34,63 +29,6 @@ export const data: ScheduleSpecific = {
   concurrencyPolicy: 'Forbid',
   startingDeadlineSeconds: undefined,
 }
-
-export const Fields = ({ errors, touched }: Pick<FormikProps<FormikValues>, 'errors' | 'touched'>) => (
-  <>
-    <TextField
-      fast
-      type="number"
-      name="spec.historyLimit"
-      label={<T id="newS.basic.historyLimit" />}
-      helperText={
-        getIn(errors, 'spec.historyLimit') && getIn(touched, 'spec.historyLimit') ? (
-          getIn(errors, 'spec.historyLimit')
-        ) : (
-          <T id="newS.basic.historyLimitHelper" />
-        )
-      }
-      error={getIn(errors, 'spec.historyLimit') && getIn(touched, 'spec.historyLimit')}
-    />
-    <SelectField
-      name="spec.concurrencyPolicy"
-      label={<T id="newS.basic.concurrencyPolicy" />}
-      helperText={
-        getIn(errors, 'spec.concurrencyPolicy') && getIn(touched, 'spec.concurrencyPolicy') ? (
-          getIn(errors, 'spec.concurrencyPolicy')
-        ) : (
-          <T id="newS.basic.concurrencyPolicyHelper" />
-        )
-      }
-      error={getIn(errors, 'spec.concurrencyPolicy') && getIn(touched, 'spec.concurrencyPolicy')}
-    >
-      <Option value="Forbid">
-        <T id="newS.basic.forbid" />
-      </Option>
-      <Option value="Allow">
-        <T id="newS.basic.allow" />
-      </Option>
-    </SelectField>
-    <TextField
-      fast
-      type="number"
-      name="spec.startingDeadlineSeconds"
-      label={<T id="newS.basic.startingDeadlineSeconds" />}
-      endDecorator={
-        <Typography level="body-sm">
-          <T id="common.seconds" />
-        </Typography>
-      }
-      helperText={
-        getIn(errors, 'spec.startingDeadlineSeconds') && getIn(touched, 'spec.startingDeadlineSeconds') ? (
-          getIn(errors, 'spec.startingDeadlineSeconds')
-        ) : (
-          <T id="newS.basic.startingDeadlineSecondsHelper" />
-        )
-      }
-      error={getIn(errors, 'spec.startingDeadlineSeconds') && getIn(touched, 'spec.startingDeadlineSeconds')}
-    />
-  </>
-)
 
 export const schema = {
   historyLimit: number().min(1, 'The historyLimit is at least 1'),

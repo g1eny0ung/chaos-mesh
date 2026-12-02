@@ -15,34 +15,13 @@
  *
  */
 import { physicalMachineActionGroups } from '@/formik/hostActions'
-import ComputerOutlinedIcon from '@mui/icons-material/ComputerOutlined'
-import EditOutlinedIcon from '@mui/icons-material/EditOutlined'
-import FileOpenIcon from '@mui/icons-material/FileOpen'
 import { Stack, Typography } from '@mui/joy'
-import KafkaIcon from '@thesvg/react/apache-kafka'
-import RedisIcon from '@thesvg/react/redis'
-import type { ReactNode } from 'react'
 
-import { iconByKind } from '@/lib/byKind'
+import HostActionGroupIcon from '@/components/HostActionGroupIcon'
 
 import DraggableBareNode from './DraggableBareNode'
 import NodeGrid from './NodeGrid'
 import { ElementTypes, SearchableElementsProps } from './types'
-
-const groupIcons: Partial<Record<string, ReactNode>> = {
-  Stress: iconByKind('StressChaos', 'inherit'),
-  Disk: iconByKind('DiskChaos', 'inherit'),
-  Network: iconByKind('NetworkChaos', 'inherit'),
-  Process: iconByKind('ProcessChaos', 'inherit'),
-  JVM: iconByKind('JVMChaos', 'inherit'),
-  Clock: iconByKind('TimeChaos', 'inherit'),
-  Redis: <RedisIcon variant="mono" width="1rem" height="1rem" aria-hidden focusable="false" />,
-  Kafka: <KafkaIcon variant="mono" width="1rem" height="1rem" aria-hidden focusable="false" />,
-  File: <FileOpenIcon />,
-  VM: <ComputerOutlinedIcon />,
-  HTTP: iconByKind('HTTPChaos', 'inherit'),
-  Custom: <EditOutlinedIcon />,
-}
 
 const groups = Object.entries(physicalMachineActionGroups).map(([name, actions]) => ({
   name,
@@ -70,7 +49,7 @@ export default function PhysicalNodes({ onElementClick, query }: SearchableEleme
             component="h4"
             level="title-sm"
             fontWeight="lg"
-            startDecorator={groupIcons[name] ?? iconByKind('PhysicalMachineChaos', 'inherit')}
+            startDecorator={<HostActionGroupIcon name={name} />}
             sx={{ '& .MuiSvgIcon-root': { fontSize: '1rem' } }}
           >
             {name}

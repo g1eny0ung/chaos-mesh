@@ -316,7 +316,7 @@ func (s *Service) batchDelete(c *gin.Context) {
 // @Produce json
 // @Param namespace query string false "namespace"
 // @Param name query string false "name"
-// @Success 200 {array} types.Archive
+// @Success 200 {array} types.ScheduleArchive
 // @Router /archives/schedules [get]
 // @Failure 500 {object} u.APIError
 func (s *Service) listSchedule(c *gin.Context) {
@@ -326,22 +326,32 @@ func (s *Service) listSchedule(c *gin.Context) {
 		ns = s.conf.TargetNamespace
 	}
 
-	metas, err := s.scheduleStore.ListMeta(c.Request.Context(), ns, name, true)
+	schedules, err := s.scheduleStore.ListArchived(c.Request.Context(), ns, name)
 	if err != nil {
 		u.SetAPIError(c, u.ErrInternalServer.NewWithNoMessage())
 		return
 	}
 
-	archives := make([]types.Archive, 0)
-
-	for _, meta := range metas {
-		archives = append(archives, types.Archive{
-			UID:       meta.UID,
-			Kind:      meta.Kind,
-			Namespace: meta.Namespace,
-			Name:      meta.Name,
-			Created:   meta.StartTime.Format(time.RFC3339),
-		})
+	archives := make([]types.ScheduleArchive, 0, len(schedules))
+	for _, schedule := range schedules {
+		entry := types.ScheduleArchive{
+			Archive: types.Archive{
+				UID:       schedule.UID,
+				Kind:      schedule.Kind,
+				Namespace: schedule.Namespace,
+				Name:      schedule.Name,
+				Created:   schedule.StartTime.Format(time.RFC3339),
+			},
+		}
+		var snapshot struct {
+			Spec struct {
+				Type string `json:"type"`
+			} `json:"spec"`
+		}
+		if err := json.Unmarshal([]byte(schedule.Schedule), &snapshot); err == nil {
+			entry.ScheduleType = snapshot.Spec.Type
+		}
+		archives = append(archives, entry)
 	}
 
 	c.JSON(http.StatusOK, archives)

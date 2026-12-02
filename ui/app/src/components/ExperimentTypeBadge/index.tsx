@@ -20,6 +20,15 @@ import { Chip } from '@mui/joy'
 import { T } from '@/components/T'
 
 import { iconByKind, transByKind } from '@/lib/byKind'
+import { experimentDefinition } from '@/lib/experimentCatalog'
+
+export function ExperimentTypeIcon({ kind }: { kind?: string }) {
+  return kind && (experimentDefinition(kind) || kind === 'Workflow' || kind === 'Schedule') ? (
+    iconByKind(kind, 'inherit')
+  ) : (
+    <ScienceOutlinedIcon />
+  )
+}
 
 export default function ExperimentTypeBadge({ kind }: { kind?: string }) {
   return (
@@ -27,7 +36,7 @@ export default function ExperimentTypeBadge({ kind }: { kind?: string }) {
       component="span"
       size="sm"
       color="neutral"
-      startDecorator={kind && kind !== 'AzureChaos' ? iconByKind(kind, 'inherit') : <ScienceOutlinedIcon />}
+      startDecorator={<ExperimentTypeIcon kind={kind} />}
       sx={{ maxWidth: '100%', '& svg': { fontSize: 14 } }}
     >
       {kind ? transByKind(kind) : <T id="status.unknown" />}

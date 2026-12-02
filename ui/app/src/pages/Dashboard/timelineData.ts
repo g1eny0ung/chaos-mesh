@@ -18,9 +18,9 @@ import type { CoreEvent, CoreWorkflowMeta, TypesExperiment, TypesSchedule } from
 
 export type TimelineKind = 'workflow' | 'schedule' | 'experiment' | 'event'
 export type TimelineWindow = { start: number; end: number }
-export type TimelineMark = { id: string; at: number } & (
+export type TimelineMark = { id: string; at: number; timestamp: string } & (
   | { type: 'created' | 'started' }
-  | { type: 'interval'; end: number; ongoing: boolean }
+  | { type: 'interval'; end: number; endTimestamp?: string; ongoing: boolean }
   | { type: 'event' | 'trigger'; event: CoreEvent }
 )
 export type TimelineLane = {
@@ -43,7 +43,7 @@ type TimelineInput = {
 function timestamp(value?: string) {
   if (!value || value.startsWith('0001-01-01')) return undefined
   const at = Date.parse(value)
-  return Number.isFinite(at) ? at : undefined
+  return Number.isFinite(at) ? { at, timestamp: value } : undefined
 }
 
 const kindOrder: Record<TimelineKind, number> = { workflow: 0, schedule: 1, experiment: 2, event: 3 }
@@ -74,17 +74,24 @@ export function buildTimeline({
 
   for (const workflow of workflows) {
     const lane = addObject('workflow', workflow)
-    const at = timestamp(workflow.created_at)
-    if (!lane || at === undefined) continue
+    const start = timestamp(workflow.created_at)
+    if (!lane || !start) continue
 
     const completedAt = timestamp(workflow.end_time)
     const ongoing =
       completedAt === undefined && workflow.status === 'running' && timestamp(workflow.finish_time) === undefined
-    const end = ongoing ? window.end : completedAt
-    if (end !== undefined && end >= at) {
-      lane.marks.push({ id: 'interval', type: 'interval', at, end, ongoing })
+    const end = ongoing ? window.end : completedAt?.at
+    if (end !== undefined && end >= start.at) {
+      lane.marks.push({
+        id: 'interval',
+        type: 'interval',
+        ...start,
+        end,
+        endTimestamp: completedAt?.timestamp,
+        ongoing,
+      })
     } else {
-      lane.marks.push({ id: 'started', type: 'started', at })
+      lane.marks.push({ id: 'started', type: 'started', ...start })
     }
   }
 
@@ -94,19 +101,24 @@ export function buildTimeline({
   ] as const) {
     for (const object of objectsOfKind) {
       const lane = addObject(kind, object)
-      const at = timestamp(object.created_at)
-      if (lane && at !== undefined) lane.marks.push({ id: 'created', type: 'created', at })
+      const start = timestamp(object.created_at)
+      if (lane && start) lane.marks.push({ id: 'created', type: 'created', ...start })
     }
   }
 
   const seenEventIds = new Set<number>()
   events.forEach((event, index) => {
-    const at = timestamp(event.created_at)
-    if (at === undefined || (event.id !== undefined && seenEventIds.has(event.id))) return
+    const start = timestamp(event.created_at)
+    if (!start || (event.id !== undefined && seenEventIds.has(event.id))) return
     if (event.id !== undefined) seenEventIds.add(event.id)
     const lane = objects.get(event.object_id ?? '') ?? other
     const isTrigger = event.reason === 'Spawned' && (lane.kind === 'schedule' || event.kind === 'Schedule')
-    lane.marks.push({ id: `event-${event.id ?? `row-${index}`}`, type: isTrigger ? 'trigger' : 'event', at, event })
+    lane.marks.push({
+      id: `event-${event.id ?? `row-${index}`}`,
+      type: isTrigger ? 'trigger' : 'event',
+      ...start,
+      event,
+    })
   })
 
   const lanes = [...objects.values(), other]

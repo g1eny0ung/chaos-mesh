@@ -16,12 +16,12 @@
  */
 import { Stale } from '@/api/queryUtils'
 import { useGetCommonConfig } from '@/openapi'
-import { Env, useExperimentActions, useExperimentStore } from '@/zustand/experiment'
+import { useExperimentActions, useExperimentStore } from '@/zustand/experiment'
 import CheckCircleRoundedIcon from '@mui/icons-material/CheckCircleRounded'
 import EditOutlinedIcon from '@mui/icons-material/EditOutlined'
-import RadioButtonCheckedOutlinedIcon from '@mui/icons-material/RadioButtonCheckedOutlined'
-import RadioButtonUncheckedOutlinedIcon from '@mui/icons-material/RadioButtonUncheckedOutlined'
-import { Box, Button, Card, Divider, Grid, Typography } from '@mui/joy'
+import { Box, Button, Divider, Typography } from '@mui/joy'
+import type { FormikValues } from 'formik'
+import { memo } from 'react'
 
 import KubernetesActionEditor from '@/components/AutoForm/KubernetesActionFields'
 import { type KubernetesKind, kubernetesActions, kubernetesKinds } from '@/components/AutoForm/kubernetesActionForm'
@@ -30,76 +30,15 @@ import i18n from '@/components/T'
 
 import { iconByKind, transByKind } from '@/lib/byKind'
 
+import SelectionCard, { SelectionGrid } from './SelectionCard'
 import HostTarget from './form/HostTarget'
 
-const cardSx = (active: boolean, minHeight = 64) => ({
-  cursor: 'pointer',
-  width: '100%',
-  minWidth: 0,
-  minHeight,
-  height: '100%',
-  p: 1.5,
-  flexDirection: 'row',
-  alignItems: 'center',
-  gap: 1.5,
-  font: 'inherit',
-  textAlign: 'left',
-  ...(active && {
-    color: 'primary.500',
-    borderColor: 'primary.outlinedBorder',
-    bgcolor: 'primary.softBg',
-  }),
-  '&:hover': {
-    color: 'primary.500',
-    borderColor: 'primary.outlinedBorder',
-    bgcolor: 'primary.softHoverBg',
-  },
-})
-
-const iconSx = (active: boolean) => ({
-  display: 'grid',
-  placeItems: 'center',
-  flex: '0 0 auto',
-  width: 36,
-  height: 36,
-  borderRadius: 'sm',
-  color: active ? 'primary.softColor' : 'neutral.600',
-  bgcolor: active ? 'primary.softHoverBg' : 'neutral.softBg',
-  '& svg': {
-    fontSize: 'xl2',
-  },
-})
-
-interface TypeCardProp {
-  name: Env
-  handleSwitchEnv: (env: Env) => () => void
-  env: Env
-}
-
-const TypeCard: ReactFCWithChildren<TypeCardProp> = ({ name, handleSwitchEnv, env }) => {
-  const title = name === 'k8s' ? 'k8s.title' : 'physics.single'
-  const active = env === name
-
-  return (
-    <Card
-      component="button"
-      type="button"
-      aria-pressed={active}
-      variant="outlined"
-      sx={cardSx(active)}
-      onClick={handleSwitchEnv(name)}
-    >
-      <Box sx={iconSx(active)}>{iconByKind(name)}</Box>
-      <Typography level="title-sm">{i18n(title)}</Typography>
-    </Card>
-  )
-}
-
-const Step1 = ({ inSchedule }: { inSchedule?: boolean }) => {
+const Step1 = ({ inSchedule, onDraft }: { inSchedule?: boolean; onDraft: (values: FormikValues) => void }) => {
   const {
     env,
     kindAction: [kind, action],
     step1,
+    externalRevision,
   } = useExperimentStore()
   const { setEnv, setKindAction, setSpec, setStep1 } = useExperimentActions()
 
@@ -111,16 +50,14 @@ const Step1 = ({ inSchedule }: { inSchedule?: boolean }) => {
   })
 
   const kinds = kubernetesKinds(config?.dns_server_create === true, inSchedule ? 'scheduleField' : undefined)
-  const actions = kubernetesActions(kind)
+  const actions = kubernetesActions(kind, action)
 
-  const handleSelectTarget = (key: KubernetesKind) => () => {
-    if (key === kind) return
+  const handleSelectTarget = (key: KubernetesKind) => {
     setKindAction([key, ''])
     setSpec({})
   }
 
-  const handleSelectAction = (newAction: string) => () => {
-    if (newAction === action) return
+  const handleSelectAction = (newAction: string) => {
     setKindAction([kind, newAction])
     setSpec({})
   }
@@ -142,10 +79,6 @@ const Step1 = ({ inSchedule }: { inSchedule?: boolean }) => {
   }
 
   const handleEdit = () => setStep1(false)
-
-  const handleSwitchEnv = (nextEnv: Env) => () => {
-    if (nextEnv !== env) setEnv(nextEnv)
-  }
 
   return (
     <PanelCard sx={{ p: step1 ? 1.5 : undefined }}>
@@ -182,87 +115,56 @@ const Step1 = ({ inSchedule }: { inSchedule?: boolean }) => {
         )}
       </Box>
       <Box hidden={step1}>
-        <Grid container spacing={3}>
-          <Grid xs={12} sm={6} md={4} xl={3}>
-            <TypeCard name="k8s" handleSwitchEnv={handleSwitchEnv} env={env} />
-          </Grid>
-          <Grid xs={12} sm={6} md={4} xl={3}>
-            <TypeCard name="physic" handleSwitchEnv={handleSwitchEnv} env={env} />
-          </Grid>
-        </Grid>
+        <SelectionGrid>
+          {(['k8s', 'physic'] as const).map((option) => (
+            <SelectionCard
+              key={option}
+              label={i18n(option === 'k8s' ? 'k8s.title' : 'physics.single')}
+              icon={iconByKind(option)}
+              selected={env === option}
+              onSelect={() => setEnv(option)}
+            />
+          ))}
+        </SelectionGrid>
         <Divider sx={{ my: 4 }} />
       </Box>
       <Box hidden={step1}>
         {env === 'physic' ? (
-          <HostTarget action={action} onSubmit={handleSubmitStep1} />
+          <HostTarget key={externalRevision} action={action} onDraft={onDraft} onSubmit={handleSubmitStep1} />
         ) : (
           kind !== 'PhysicalMachineChaos' && (
             <>
-              <Grid container spacing={3}>
+              <SelectionGrid>
                 {kinds.map((key) => (
-                  <Grid key={key} xs={12} sm={6} md={4} xl={3}>
-                    <Card
-                      component="button"
-                      type="button"
-                      aria-pressed={kind === key}
-                      variant="outlined"
-                      sx={cardSx(kind === key)}
-                      onClick={handleSelectTarget(key)}
-                    >
-                      <Box sx={iconSx(kind === key)}>{iconByKind(key)}</Box>
-                      <Typography level="title-sm">{transByKind(key)}</Typography>
-                    </Card>
-                  </Grid>
+                  <SelectionCard
+                    key={key}
+                    label={transByKind(key)}
+                    icon={iconByKind(key)}
+                    selected={kind === key}
+                    onSelect={() => handleSelectTarget(key)}
+                  />
                 ))}
-              </Grid>
+              </SelectionGrid>
               {kind && (
-                <Box
-                  sx={{
-                    overflow: 'hidden',
-                  }}
-                >
-                  <Box
-                    sx={{
-                      mt: 4,
-                      mb: 3,
-                    }}
-                  >
-                    <Divider />
-                  </Box>
-                  {actions.length > 0 && (
-                    <Grid container spacing={3}>
-                      {actions.map(({ key, name }) => (
-                        <Grid key={key} xs={12} sm={6} md={4} xl={3}>
-                          <Card
-                            component="button"
-                            type="button"
-                            aria-pressed={action === key}
-                            variant="outlined"
-                            sx={cardSx(action === key, 52)}
-                            onClick={handleSelectAction(key)}
-                          >
-                            <Box sx={{ display: 'grid', placeItems: 'center', flex: '0 0 auto' }}>
-                              {action === key ? (
-                                <RadioButtonCheckedOutlinedIcon />
-                              ) : (
-                                <RadioButtonUncheckedOutlinedIcon />
-                              )}
-                            </Box>
-                            <Typography level="title-sm">{name}</Typography>
-                          </Card>
-                        </Grid>
-                      ))}
-                    </Grid>
-                  )}
-                </Box>
+                <SelectionGrid withDivider>
+                  {actions.map(({ key, name }) => (
+                    <SelectionCard
+                      key={key}
+                      label={name}
+                      selected={action === key}
+                      onSelect={() => handleSelectAction(key)}
+                    />
+                  ))}
+                </SelectionGrid>
               )}
               {kind && (action || actions.length === 0) && (
                 <>
                   <Divider sx={{ my: 4 }} />
                   <KubernetesActionEditor
-                    key={kind + action}
+                    key={`${kind}-${action}-${externalRevision}`}
                     kind={kind}
                     action={action || undefined}
+                    onDraft={onDraft}
                     onSubmit={handleSubmitStep1}
                   />
                 </>
@@ -275,4 +177,4 @@ const Step1 = ({ inSchedule }: { inSchedule?: boolean }) => {
   )
 }
 
-export default Step1
+export default memo(Step1)

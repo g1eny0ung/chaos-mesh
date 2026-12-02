@@ -23,6 +23,7 @@ import { T } from '@/components/T'
 
 interface MoreOptionsProps {
   isOpen?: boolean
+  lazyMount?: boolean
   beforeOpen?: () => void
   afterClose?: () => void
   title?: string | React.JSX.Element
@@ -30,12 +31,14 @@ interface MoreOptionsProps {
 
 const MoreOptions: ReactFCWithChildren<MoreOptionsProps> = ({
   isOpen = false,
+  lazyMount = false,
   beforeOpen,
   afterClose,
   title,
   children,
 }) => {
   const [open, _setOpen] = useState(isOpen)
+  const [hasOpened, setHasOpened] = useState(isOpen)
 
   const setOpen = () => {
     if (open) {
@@ -43,6 +46,7 @@ const MoreOptions: ReactFCWithChildren<MoreOptionsProps> = ({
       typeof afterClose === 'function' && afterClose()
     } else {
       typeof beforeOpen === 'function' && beforeOpen()
+      setHasOpened(true)
       _setOpen(true)
     }
   }
@@ -64,7 +68,7 @@ const MoreOptions: ReactFCWithChildren<MoreOptionsProps> = ({
         </Button>
       </Box>
       <Stack spacing={1.5} sx={{ display: open ? 'flex' : 'none' }}>
-        {children}
+        {(!lazyMount || hasOpened) && children}
       </Stack>
     </Stack>
   )

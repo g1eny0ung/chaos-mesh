@@ -13,23 +13,27 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-import type { CoreEvent, CoreKubeObjectDesc } from '@/openapi/index.schemas'
+import type { useEventList } from '@/api/events'
+import type { CoreKubeObjectDesc } from '@/openapi/index.schemas'
 import { Box, Stack, Typography } from '@mui/joy'
 import { dump } from 'js-yaml'
 import { type ReactNode, Suspense, lazy, useRef } from 'react'
 
 import EventsTimeline from '@/components/EventsTimeline'
+import LoadErrorAlert from '@/components/LoadErrorAlert'
 import LoadingOverlay from '@/components/LoadingOverlay'
 import PanelCard from '@/components/PanelCard'
 import { T } from '@/components/T'
 import type { YAMLEditorHandle } from '@/components/YAMLEditor'
 import YAMLActions from '@/components/YAMLEditor/Actions'
 
+import SectionHeader from './SectionHeader'
+
 const YAMLEditor = lazy(() => import('@/components/YAMLEditor'))
 
 interface ResourceDetailContentProps {
   information: ReactNode
-  events?: CoreEvent[]
+  eventsQuery: Pick<ReturnType<typeof useEventList>, 'data' | 'error' | 'isError' | 'isFetching' | 'refetch'>
   definition?: CoreKubeObjectDesc
   name?: string
   archived?: boolean
@@ -37,19 +41,13 @@ interface ResourceDetailContentProps {
 
 export default function ResourceDetailContent({
   information,
-  events,
+  eventsQuery,
   definition,
   name,
   archived,
 }: ResourceDetailContentProps) {
   const editor = useRef<YAMLEditorHandle>(null)
   const yaml = definition && dump(definition)
-  const headingRowSx = {
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 1,
-    minHeight: yaml !== undefined ? '2rem' : undefined,
-  }
 
   return (
     <Stack spacing={2}>
@@ -72,13 +70,16 @@ export default function ResourceDetailContent({
             contain: { lg: yaml !== undefined ? 'size' : undefined },
           }}
         >
-          <Stack direction="row" sx={headingRowSx}>
-            <Typography component="h2" level="title-md" fontWeight="lg">
-              <T id="events.title" />
-            </Typography>
-          </Stack>
-          {events?.length ? (
-            <EventsTimeline events={events} />
+          <SectionHeader title={<T id="events.title" />} compact={yaml === undefined} />
+          {eventsQuery.isError ? (
+            <LoadErrorAlert
+              error={eventsQuery.error}
+              message={<T id="events.loadFailed" />}
+              onRetry={() => void eventsQuery.refetch()}
+              retrying={eventsQuery.isFetching}
+            />
+          ) : eventsQuery.data?.length ? (
+            <EventsTimeline events={eventsQuery.data} />
           ) : (
             <Typography level="body-sm" color="neutral">
               <T id="events.notFound" />
@@ -88,15 +89,18 @@ export default function ResourceDetailContent({
 
         {yaml !== undefined && (
           <PanelCard>
-            <Stack direction="row" sx={headingRowSx}>
-              <Typography component="h2" level="title-md" fontWeight="lg">
-                <T id="common.definition" /> (YAML)
-              </Typography>
+            <SectionHeader
+              title={
+                <>
+                  <T id="common.definition" /> (YAML)
+                </>
+              }
+            >
               <YAMLActions
                 getValue={() => editor.current?.getValue() ?? yaml}
                 downloadName={archived ? undefined : (name ?? 'definition')}
               />
-            </Stack>
+            </SectionHeader>
             <Box sx={{ height: 'clamp(18rem, 55dvh, 36rem)', position: 'relative' }}>
               <Suspense fallback={<LoadingOverlay contained />}>
                 <YAMLEditor ref={editor} data={yaml} readOnly={archived} />

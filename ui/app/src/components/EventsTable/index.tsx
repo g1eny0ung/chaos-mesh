@@ -24,10 +24,10 @@ import { Box, Button, FormControl, FormLabel, IconButton, Option, Select, Typogr
 import { useIntl } from 'react-intl'
 
 import DataTable from '@/components/DataTable'
+import EventText from '@/components/EventText'
+import ListTimestamp from '@/components/ListTimestamp'
 import PanelCard from '@/components/PanelCard'
 import i18n from '@/components/T'
-
-import { format } from '@/lib/luxon'
 
 const headCells: { id: EventSort; label: string }[] = [
   { id: 'object_id', label: 'uuid' },
@@ -115,9 +115,11 @@ const EventsTable: ReactFCWithChildren<EventsTableProps> = ({
             <tr key={event.id}>
               <td>{event.object_id}</td>
               <td>{event.namespace}</td>
-              <td>{event.name}</td>
+              <td>{event.name && <EventText text={event.name} maxInlineSize="min(18rem, 35vw)" />}</td>
               <td>{event.kind}</td>
-              <td>{format(event.created_at!)}</td>
+              <td>
+                <ListTimestamp timestamp={event.created_at} mode="absolute" />
+              </td>
               <td>
                 <Box sx={{ minWidth: '16rem', maxWidth: '36rem', whiteSpace: 'normal', overflowWrap: 'anywhere' }}>
                   {event.message}

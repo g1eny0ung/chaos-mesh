@@ -78,6 +78,7 @@ import type {
   TypesPhysicalMachine,
   TypesPod,
   TypesSchedule,
+  TypesScheduleArchive,
   TypesScheduleDetail,
   TypesStatusCheckTemplate,
   TypesStatusCheckTemplateBase,
@@ -135,12 +136,13 @@ export const getDeleteArchivesSchedulesResponseMock = (
   overrideResponse: Partial<Extract<UtilsResponse, object>> = {},
 ): UtilsResponse => ({ status: faker.string.alpha({ length: { min: 10, max: 20 } }), ...overrideResponse })
 
-export const getGetArchivesSchedulesResponseMock = (): TypesArchive[] =>
+export const getGetArchivesSchedulesResponseMock = (): TypesScheduleArchive[] =>
   Array.from({ length: faker.number.int({ min: 1, max: 10 }) }, (_, i) => i + 1).map(() => ({
     created_at: faker.string.alpha({ length: { min: 10, max: 20 } }),
     kind: faker.string.alpha({ length: { min: 10, max: 20 } }),
     name: faker.string.alpha({ length: { min: 10, max: 20 } }),
     namespace: faker.string.alpha({ length: { min: 10, max: 20 } }),
+    schedule_type: faker.string.alpha({ length: { min: 10, max: 20 } }),
     uid: faker.string.alpha({ length: { min: 10, max: 20 } }),
   }))
 

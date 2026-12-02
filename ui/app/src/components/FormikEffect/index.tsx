@@ -17,15 +17,15 @@
 import { useFormikContext } from 'formik'
 import { useEffect } from 'react'
 
-interface FormikEffectProps {
-  didUpdate?: (values: any) => void
+interface FormikEffectProps<T> {
+  didUpdate?: (values: T) => void
 }
 
-export default function FormikEffect({ didUpdate }: FormikEffectProps) {
-  const { values } = useFormikContext()
+export default function FormikEffect<T>({ didUpdate }: FormikEffectProps<T>) {
+  const { values } = useFormikContext<T>()
 
   useEffect(() => {
-    didUpdate && didUpdate(values)
+    didUpdate?.(values)
   }, [didUpdate, values])
 
   return null

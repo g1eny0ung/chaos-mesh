@@ -22,7 +22,8 @@ import * as yaml from 'js-yaml'
 import _ from 'lodash'
 import { v4 as uuidv4 } from 'uuid'
 
-import { Schedule, scheduleInitialValues } from '@/components/AutoForm/data'
+import { scheduleInitialValues } from '@/components/AutoForm/data'
+import type { ScheduleSpecific } from '@/components/Schedule/types'
 
 import { experimentDefinition } from '@/lib/experimentCatalog'
 import { decodeKubernetesSpec, encodeKubernetesSpec } from '@/lib/kubernetesSpec'
@@ -42,7 +43,7 @@ export interface Template extends Pick<V1alpha1Template, 'statusCheck' | 'abortW
   name: string
   templateType: SpecialTemplateType | ExperimentKind | 'Schedule'
   deadline?: string
-  schedule?: { type: string; [key: string]: any } & Schedule
+  schedule?: { type: string; [key: string]: any } & ScheduleSpecific
   children?: string[]
 }
 

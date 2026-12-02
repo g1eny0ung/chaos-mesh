@@ -67,7 +67,6 @@ export function encodePhysicalMachineSpec(form: Record<string, any>, preferSelec
     ...(usesPhysicalMachineSelector(form, preferSelector)
       ? { selector: encodeSelector('physic', selector) }
       : { address }),
-    action,
-    [action]: _.pickBy(form[action], hasValue),
+    ...(action && { action, [action]: _.pickBy(form[action], hasValue) }),
   }
 }

@@ -14,7 +14,7 @@
  * limitations under the License.
  *
  */
-import { resourceDetailRefetchInterval } from '@/api/queryUtils'
+import { resourceDetailRefetchInterval, resourceQueryOptions } from '@/api/queryUtils'
 import { useDeleteWorkflowsUid, useGetEventsWorkflowUid, useGetWorkflowsUid } from '@/openapi'
 import type { CoreWorkflowDetail, V1alpha1WorkflowSpec } from '@/openapi/index.schemas'
 import { useComponentActions } from '@/zustand/component'
@@ -28,10 +28,11 @@ import { useNavigate, useParams } from 'react-router'
 import AppDialog from '@/components/AppDialog'
 import EventsTimeline from '@/components/EventsTimeline'
 import HeadTitle from '@/components/HeadTitle'
+import LoadErrorAlert from '@/components/LoadErrorAlert'
 import NodeConfiguration from '@/components/ObjectConfiguration/Node'
 import PanelCard from '@/components/PanelCard'
-import PanelHeader from '@/components/PanelHeader'
 import ResourceDetailHeader from '@/components/ResourceDetailContent/Header'
+import SectionHeader from '@/components/ResourceDetailContent/SectionHeader'
 import i18n from '@/components/T'
 import type { YAMLEditorHandle } from '@/components/YAMLEditor'
 import YAMLActions from '@/components/YAMLEditor/Actions'
@@ -57,15 +58,24 @@ export default function Single() {
   const [selectedName, setSelectedName] = useState<string>()
   const workflowEditor = useRef<YAMLEditorHandle>(null)
   const nodeEditor = useRef<YAMLEditorHandle>(null)
-  const { data: workflow, isSuccess } = useGetWorkflowsUid(uuid!, {
-    query: { select: transformWorkflow, refetchInterval: resourceDetailRefetchInterval },
+  const {
+    data: workflow,
+    isSuccess,
+    isError,
+    error,
+    isFetching,
+    refetch,
+  } = useGetWorkflowsUid(uuid!, {
+    query: { ...resourceQueryOptions.query, select: transformWorkflow, refetchInterval: resourceDetailRefetchInterval },
   })
-  const { data: events } = useGetEventsWorkflowUid(
+  const events = useGetEventsWorkflowUid(
     uuid!,
     { limit: 999, namespace: workflow?.namespace },
-    { query: { enabled: isSuccess, refetchInterval: resourceDetailRefetchInterval } },
+    { query: { ...resourceQueryOptions.query, enabled: isSuccess, refetchInterval: resourceDetailRefetchInterval } },
   )
-  const { mutateAsync: deleteWorkflows } = useDeleteWorkflowsUid()
+  const { mutateAsync: deleteWorkflows } = useDeleteWorkflowsUid({
+    mutation: { meta: { permissionErrorToast: 'workflows.archivePermissionDenied' } },
+  })
 
   const workflowLabel = i18n('workflows.single', intl)
   const spec = workflow?.kube_object?.spec as V1alpha1WorkflowSpec | undefined
@@ -92,6 +102,20 @@ export default function Single() {
           .catch(console.error)
       },
     })
+
+  if (isError && !workflow) {
+    return (
+      <>
+        <HeadTitle title={workflowLabel} />
+        <LoadErrorAlert
+          error={error}
+          message={i18n('workflows.loadFailed', intl)}
+          onRetry={() => void refetch()}
+          retrying={isFetching}
+        />
+      </>
+    )
+  }
 
   return (
     <>
@@ -131,16 +155,30 @@ export default function Single() {
             gap: 2,
           }}
         >
-          <EventsTimeline events={events} paperProps={{ sx: { height: { xs: 320, lg: 600 } } }} />
-          <PanelCard sx={{ height: { xs: 480, lg: 600 }, px: 3, pt: 0, pb: 2, gap: 0, overflow: 'hidden' }}>
+          {events.isError ? (
+            <Box>
+              <LoadErrorAlert
+                error={events.error}
+                message={i18n('events.loadFailed', intl)}
+                onRetry={() => void events.refetch()}
+                retrying={events.isFetching}
+              />
+            </Box>
+          ) : (
+            <PanelCard sx={{ height: { xs: 320, lg: 600 } }}>
+              <SectionHeader title={i18n('events.title')} />
+              <EventsTimeline events={events.data} />
+            </PanelCard>
+          )}
+          <PanelCard sx={{ height: { xs: 480, lg: 600 }, overflow: 'hidden' }}>
             {workflow && (
               <>
-                <PanelHeader title={i18n('common.definition')} boxProps={{ sx: { pt: 3, pb: 2, gap: 1 } }}>
+                <SectionHeader title={i18n('common.definition')}>
                   <YAMLActions
                     getValue={() => workflowEditor.current?.getValue() ?? workflowYAML ?? ''}
                     downloadName={workflow.name ?? 'workflow'}
                   />
-                </PanelHeader>
+                </SectionHeader>
                 <Box sx={{ flex: 1, minHeight: 0 }}>
                   <YAMLEditor ref={workflowEditor} data={workflowYAML} />
                 </Box>

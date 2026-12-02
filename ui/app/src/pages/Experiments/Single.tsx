@@ -15,7 +15,7 @@
  *
  */
 import { useEventList } from '@/api/events'
-import { resourceDetailRefetchInterval } from '@/api/queryUtils'
+import { isNotFound, resourceDetailRefetchInterval, resourceQueryOptions } from '@/api/queryUtils'
 import {
   useDeleteExperimentsUid,
   useGetExperimentsUid,
@@ -31,6 +31,7 @@ import { useIntl } from 'react-intl'
 import { useNavigate, useParams } from 'react-router'
 
 import HeadTitle from '@/components/HeadTitle'
+import LoadErrorAlert from '@/components/LoadErrorAlert'
 import LoadingOverlay from '@/components/LoadingOverlay'
 import NotFound from '@/components/NotFound'
 import ResourceOverview from '@/components/ObjectConfiguration/ResourceOverview'
@@ -53,15 +54,18 @@ export default function Single() {
     data: experiment,
     isLoading: isLoading1,
     isSuccess,
+    isError,
+    error,
+    isFetching,
     refetch,
   } = useGetExperimentsUid(uuid!, {
-    query: { refetchInterval: resourceDetailRefetchInterval },
+    query: { ...resourceQueryOptions.query, refetchInterval: resourceDetailRefetchInterval },
   })
-  const { data: events, isLoading: isLoading2 } = useEventList(
+  const events = useEventList(
     { object_id: uuid, limit: 999, namespace: experiment?.namespace },
     { enabled: isSuccess, refresh: isSuccess },
   )
-  const loading = isLoading1 || isLoading2
+  const loading = isLoading1 || events.isLoading
   const { mutateAsync: deleteExperiments } = useDeleteExperimentsUid()
   const { mutateAsync: pauseExperiments } = usePutExperimentsPauseUid()
   const { mutateAsync: startExperiments } = usePutExperimentsStartUid()
@@ -197,7 +201,7 @@ export default function Single() {
             <ResourceDetailContent
               key={uuid}
               information={<ResourceOverview type="experiment" resource={experiment} />}
-              events={events}
+              eventsQuery={events}
               definition={experiment.kube_object}
               name={experiment.name}
             />
@@ -205,13 +209,22 @@ export default function Single() {
         </Box>
       )}
 
-      {!loading && !experiment && (
-        <PanelCard sx={{ flexGrow: 1 }}>
-          <NotFound illustrated>
-            <Typography>{i18n('experiments.notFound')}</Typography>
-          </NotFound>
-        </PanelCard>
-      )}
+      {!loading &&
+        !experiment &&
+        (isError && !isNotFound(error) ? (
+          <LoadErrorAlert
+            error={error}
+            message={i18n('experiments.loadFailed', intl)}
+            onRetry={() => void refetch()}
+            retrying={isFetching}
+          />
+        ) : (
+          <PanelCard sx={{ flexGrow: 1 }}>
+            <NotFound illustrated>
+              <Typography>{i18n('experiments.notFound')}</Typography>
+            </NotFound>
+          </PanelCard>
+        ))}
 
       {loading && <LoadingOverlay />}
     </>

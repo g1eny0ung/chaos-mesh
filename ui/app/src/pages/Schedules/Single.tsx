@@ -15,6 +15,7 @@
  *
  */
 import { useEventList } from '@/api/events'
+import { resourceQueryOptions } from '@/api/queryUtils'
 import { useDeleteSchedulesUid, useGetSchedulesUid, usePutSchedulesPauseUid, usePutSchedulesStartUid } from '@/openapi'
 import { useComponentActions } from '@/zustand/component'
 import ArchiveOutlinedIcon from '@mui/icons-material/ArchiveOutlined'
@@ -25,6 +26,7 @@ import { useIntl } from 'react-intl'
 import { useNavigate, useParams } from 'react-router'
 
 import HeadTitle from '@/components/HeadTitle'
+import LoadErrorAlert from '@/components/LoadErrorAlert'
 import LoadingOverlay from '@/components/LoadingOverlay'
 import ResourceOverview from '@/components/ObjectConfiguration/ResourceOverview'
 import ResourceDetailContent from '@/components/ResourceDetailContent'
@@ -39,13 +41,22 @@ const Single = () => {
 
   const { setConfirm, setAlert } = useComponentActions()
 
-  const { data: schedule, isLoading: isLoading1, refetch } = useGetSchedulesUid(uuid!)
-  const { data: events, isLoading: isLoading2 } = useEventList(
+  const {
+    data: schedule,
+    isLoading: isLoading1,
+    isError,
+    error,
+    isFetching,
+    refetch,
+  } = useGetSchedulesUid(uuid!, resourceQueryOptions)
+  const events = useEventList(
     { object_id: uuid, limit: 999, namespace: schedule?.namespace },
     { enabled: Boolean(schedule) },
   )
-  const loading = isLoading1 || isLoading2
-  const { mutateAsync: deleteSchedules } = useDeleteSchedulesUid()
+  const loading = isLoading1 || events.isLoading
+  const { mutateAsync: deleteSchedules } = useDeleteSchedulesUid({
+    mutation: { meta: { permissionErrorToast: 'schedules.archivePermissionDenied' } },
+  })
   const { mutateAsync: pauseSchedules } = usePutSchedulesPauseUid()
   const { mutateAsync: startSchedules } = usePutSchedulesStartUid()
 
@@ -123,6 +134,13 @@ const Single = () => {
       <HeadTitle title={`${i18n('schedules.single', intl)}${schedule?.name ? ` ${schedule.name}` : ''}`} />
       {loading ? (
         <LoadingOverlay />
+      ) : isError && !schedule ? (
+        <LoadErrorAlert
+          error={error}
+          message={i18n('schedules.loadFailed', intl)}
+          onRetry={() => void refetch()}
+          retrying={isFetching}
+        />
       ) : (
         <Stack
           spacing={2}
@@ -176,7 +194,7 @@ const Single = () => {
           <ResourceDetailContent
             key={uuid}
             information={schedule && <ResourceOverview type="schedule" resource={schedule} />}
-            events={events}
+            eventsQuery={events}
             definition={schedule?.kube_object}
             name={schedule?.name}
           />

@@ -82,6 +82,7 @@ import type {
   TypesPhysicalMachine,
   TypesPod,
   TypesSchedule,
+  TypesScheduleArchive,
   TypesScheduleDetail,
   TypesStatusCheckTemplate,
   TypesStatusCheckTemplateBase,
@@ -272,8 +273,10 @@ export const getDeleteArchivesSchedulesMockHandler = (
 
 export const getGetArchivesSchedulesMockHandler = (
   overrideResponse?:
-    | TypesArchive[]
-    | ((info: Parameters<Parameters<typeof http.get>[1]>[0]) => Promise<TypesArchive[]> | TypesArchive[]),
+    | TypesScheduleArchive[]
+    | ((
+        info: Parameters<Parameters<typeof http.get>[1]>[0],
+      ) => Promise<TypesScheduleArchive[]> | TypesScheduleArchive[]),
   options?: RequestHandlerOptions,
 ) => {
   return http.get(
@@ -662,8 +665,7 @@ export const getPostCommonPhysicalmachinesMockHandler = (
 
 export const getPostCommonPodsMockHandler = (
   overrideResponse?:
-    | TypesPod[]
-    | ((info: Parameters<Parameters<typeof http.post>[1]>[0]) => Promise<TypesPod[]> | TypesPod[]),
+    TypesPod[] | ((info: Parameters<Parameters<typeof http.post>[1]>[0]) => Promise<TypesPod[]> | TypesPod[]),
   options?: RequestHandlerOptions,
 ) => {
   return http.post(
@@ -712,8 +714,7 @@ export const getGetCommonRbacConfigMockHandler = (
 
 export const getGetEventsMockHandler = (
   overrideResponse?:
-    | CoreEvent[]
-    | ((info: Parameters<Parameters<typeof http.get>[1]>[0]) => Promise<CoreEvent[]> | CoreEvent[]),
+    CoreEvent[] | ((info: Parameters<Parameters<typeof http.get>[1]>[0]) => Promise<CoreEvent[]> | CoreEvent[]),
   options?: RequestHandlerOptions,
 ) => {
   return http.get(
@@ -736,8 +737,7 @@ export const getGetEventsMockHandler = (
 
 export const getGetEventsIdMockHandler = (
   overrideResponse?:
-    | CoreEvent
-    | ((info: Parameters<Parameters<typeof http.get>[1]>[0]) => Promise<CoreEvent> | CoreEvent),
+    CoreEvent | ((info: Parameters<Parameters<typeof http.get>[1]>[0]) => Promise<CoreEvent> | CoreEvent),
   options?: RequestHandlerOptions,
 ) => {
   return http.get(
@@ -784,8 +784,7 @@ export const getGetEventsPageMockHandler = (
 
 export const getGetEventsWorkflowUidMockHandler = (
   overrideResponse?:
-    | CoreEvent[]
-    | ((info: Parameters<Parameters<typeof http.get>[1]>[0]) => Promise<CoreEvent[]> | CoreEvent[]),
+    CoreEvent[] | ((info: Parameters<Parameters<typeof http.get>[1]>[0]) => Promise<CoreEvent[]> | CoreEvent[]),
   options?: RequestHandlerOptions,
 ) => {
   return http.get(
@@ -928,8 +927,7 @@ export const getGetExperimentsUidMockHandler = (
 
 export const getPutExperimentsPauseUidMockHandler = (
   overrideResponse?:
-    | UtilsResponse
-    | ((info: Parameters<Parameters<typeof http.put>[1]>[0]) => Promise<UtilsResponse> | UtilsResponse),
+    UtilsResponse | ((info: Parameters<Parameters<typeof http.put>[1]>[0]) => Promise<UtilsResponse> | UtilsResponse),
   options?: RequestHandlerOptions,
 ) => {
   return http.put(
@@ -952,8 +950,7 @@ export const getPutExperimentsPauseUidMockHandler = (
 
 export const getPutExperimentsStartUidMockHandler = (
   overrideResponse?:
-    | UtilsResponse
-    | ((info: Parameters<Parameters<typeof http.put>[1]>[0]) => Promise<UtilsResponse> | UtilsResponse),
+    UtilsResponse | ((info: Parameters<Parameters<typeof http.put>[1]>[0]) => Promise<UtilsResponse> | UtilsResponse),
   options?: RequestHandlerOptions,
 ) => {
   return http.put(
@@ -1120,8 +1117,7 @@ export const getGetSchedulesUidMockHandler = (
 
 export const getPutSchedulesPauseUidMockHandler = (
   overrideResponse?:
-    | UtilsResponse
-    | ((info: Parameters<Parameters<typeof http.put>[1]>[0]) => Promise<UtilsResponse> | UtilsResponse),
+    UtilsResponse | ((info: Parameters<Parameters<typeof http.put>[1]>[0]) => Promise<UtilsResponse> | UtilsResponse),
   options?: RequestHandlerOptions,
 ) => {
   return http.put(
@@ -1144,8 +1140,7 @@ export const getPutSchedulesPauseUidMockHandler = (
 
 export const getPutSchedulesStartUidMockHandler = (
   overrideResponse?:
-    | UtilsResponse
-    | ((info: Parameters<Parameters<typeof http.put>[1]>[0]) => Promise<UtilsResponse> | UtilsResponse),
+    UtilsResponse | ((info: Parameters<Parameters<typeof http.put>[1]>[0]) => Promise<UtilsResponse> | UtilsResponse),
   options?: RequestHandlerOptions,
 ) => {
   return http.put(

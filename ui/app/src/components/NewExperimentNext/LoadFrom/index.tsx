@@ -14,22 +14,24 @@
  * limitations under the License.
  *
  */
+import { resourceQueryOptions } from '@/api/queryUtils'
 import {
+  getArchivesSchedulesUid,
+  getArchivesUid,
+  getExperimentsUid,
+  getSchedulesUid,
   useGetArchives,
   useGetArchivesSchedules,
-  useGetArchivesSchedulesUid,
-  useGetArchivesUid,
   useGetExperiments,
-  useGetExperimentsUid,
   useGetSchedules,
-  useGetSchedulesUid,
 } from '@/openapi'
-import type { TypesArchiveDetail, TypesExperimentDetail, TypesScheduleDetail } from '@/openapi/index.schemas'
+import { showActionPermissionError } from '@/reactQueryClient'
 import { useComponentActions } from '@/zustand/component'
 import { Box, Divider, Radio, RadioGroup, Skeleton, Stack, Typography } from '@mui/joy'
-import { useEffect, useState } from 'react'
+import { type ChangeEvent, useEffect, useRef, useState } from 'react'
 import { useIntl } from 'react-intl'
 
+import LoadErrorAlert from '@/components/LoadErrorAlert'
 import PanelCard from '@/components/PanelCard'
 import i18n from '@/components/T'
 
@@ -44,216 +46,96 @@ interface LoadFromProps {
 
 const LoadFrom: ReactFCWithChildren<LoadFromProps> = ({ callback, inSchedule, namespace }) => {
   const intl = useIntl()
-
   const { setAlert } = useComponentActions()
-
-  const [metaInfo, setMetaInfo] = useState<{
-    id: string
-    type: string
-  }>({
-    id: '',
-    type: '',
-  })
   const [radio, setRadio] = useState('')
+  const request = useRef<AbortController | null>(null)
 
-  const { data: experiments, isLoading: loading1 } = useGetExperiments(
-    { namespace },
-    { query: { enabled: !inSchedule } },
-  )
-  const { data: schedules, isLoading: loading2 } = useGetSchedules({ namespace }, { query: { enabled: inSchedule } })
-  const experimentArchivesQuery = useGetArchives({ namespace }, { query: { enabled: !inSchedule } })
-  const scheduleArchivesQuery = useGetArchivesSchedules({ namespace }, { query: { enabled: inSchedule } })
-  const { data: archives, isLoading: loading3 } = inSchedule ? scheduleArchivesQuery : experimentArchivesQuery
-  const loading = loading1 || loading2 || loading3
+  useEffect(() => () => request.current?.abort(), [])
 
-  const { data: scheduleData } = useGetSchedulesUid(metaInfo.id, {
-    query: {
-      enabled: metaInfo.type === 'schedule',
-    },
-  })
-  const { data: experimentData } = useGetExperimentsUid(metaInfo.id, {
-    query: {
-      enabled: metaInfo.type === 'experiment',
-    },
-  })
-  const { data: scheduleArchiveData } = useGetArchivesSchedulesUid(metaInfo.id, {
-    query: {
-      enabled: metaInfo.type === 'scheduleArchive',
-    },
-  })
-  const { data: archiveData } = useGetArchivesUid(metaInfo.id, {
-    query: {
-      enabled: metaInfo.type === 'archive',
-    },
-  })
+  const options = (enabled: boolean) => ({ query: { ...resourceQueryOptions.query, enabled } })
+  const experiments = useGetExperiments({ namespace }, options(!inSchedule))
+  const schedules = useGetSchedules({ namespace }, options(Boolean(inSchedule)))
+  const experimentArchives = useGetArchives({ namespace }, options(!inSchedule))
+  const scheduleArchives = useGetArchivesSchedules({ namespace }, options(Boolean(inSchedule)))
+  const resource = inSchedule ? 'schedules' : 'experiments'
+  const sections = [
+    { label: resource, query: inSchedule ? schedules : experiments },
+    { label: 'archives', query: inSchedule ? scheduleArchives : experimentArchives },
+  ]
 
-  useEffect(() => {
-    function afterLoad(data: TypesScheduleDetail | TypesExperimentDetail | TypesArchiveDetail) {
-      if (callback) {
-        callback(data.kube_object)
-      }
+  const onRadioChange = async (event: ChangeEvent<HTMLInputElement>) => {
+    const { value } = event.target
+    const [type, uid] = value.split('+')
+    const load =
+      type === 'archives'
+        ? inSchedule
+          ? getArchivesSchedulesUid
+          : getArchivesUid
+        : inSchedule
+          ? getSchedulesUid
+          : getExperimentsUid
 
+    request.current?.abort()
+    const controller = new AbortController()
+    request.current = controller
+    setRadio(value)
+
+    const detail = await load(uid, controller.signal).catch((error: unknown) => {
+      showActionPermissionError(error)
+    })
+    if (controller.signal.aborted) return
+    if (!detail) {
+      setRadio('')
+      return
+    }
+
+    try {
+      callback?.(detail.kube_object)
+      setAlert({ type: 'success', message: i18n('confirm.success.load', intl) })
+    } catch (error) {
+      setRadio('')
       setAlert({
-        type: 'success',
-        message: i18n('confirm.success.load', intl),
+        type: 'error',
+        message: error instanceof Error ? error.message : i18n(`${type}.loadFailed`, intl),
       })
     }
-
-    if (scheduleData) {
-      afterLoad(scheduleData)
-    }
-
-    if (experimentData) {
-      afterLoad(experimentData)
-    }
-
-    if (scheduleArchiveData) {
-      afterLoad(scheduleArchiveData)
-    }
-
-    if (archiveData) {
-      afterLoad(archiveData)
-    }
-
-    setMetaInfo({
-      id: '',
-      type: '',
-    })
-  }, [scheduleData, experimentData, scheduleArchiveData, archiveData])
-
-  const onRadioChange = (e: any) => {
-    const [type, uuid] = e.target.value.split('+')
-
-    switch (type) {
-      case 's':
-        setMetaInfo({
-          id: uuid,
-          type: 'schedule',
-        })
-
-        break
-      case 'e':
-        setMetaInfo({
-          id: uuid,
-          type: 'experiment',
-        })
-
-        break
-      case 'a':
-        if (inSchedule) {
-          setMetaInfo({
-            id: uuid,
-            type: 'scheduleArchive',
-          })
-        } else {
-          setMetaInfo({
-            id: uuid,
-            type: 'archive',
-          })
-        }
-
-        break
-    }
-
-    setRadio(e.target.value)
   }
 
   return (
     <PanelCard>
       <RadioGroup value={radio} onChange={onRadioChange}>
-        <Stack spacing={1.5}>
-          {inSchedule && (
-            <>
-              <Typography>{i18n('schedules.title')}</Typography>
-
-              {loading ? (
+        <Stack divider={<Divider />} spacing={1.5}>
+          {sections.map(({ label, query }) => (
+            <Stack key={label} spacing={1.5}>
+              <Typography>{i18n(`${label}.title`, intl)}</Typography>
+              {query.isLoading ? (
                 Array.from({ length: 3 }, (_, index) => <Skeleton key={index} variant="text" level="body-sm" />)
-              ) : schedules && schedules.length > 0 ? (
-                <Box
-                  sx={{
-                    display: 'flex',
-                    flexWrap: 'wrap',
-                  }}
-                >
-                  {schedules.map((d) => (
-                    <Radio
-                      key={d.uid}
-                      value={`s+${d.uid}`}
-                      label={RadioLabel(d.name!, d.uid)}
-                      color="primary"
-                      sx={{ mr: 2, mb: 1 }}
-                    />
-                  ))}
-                </Box>
-              ) : (
-                <Typography level="body-sm" color="neutral">
-                  {i18n('schedules.notFound')}
-                </Typography>
-              )}
-
-              <Divider />
-            </>
-          )}
-
-          {!inSchedule && (
-            <>
-              <Typography>{i18n('experiments.title')}</Typography>
-
-              {loading ? (
-                Array.from({ length: 3 }, (_, index) => <Skeleton key={index} variant="text" level="body-sm" />)
-              ) : experiments && experiments.length > 0 ? (
-                <Box
-                  sx={{
-                    display: 'flex',
-                    flexWrap: 'wrap',
-                  }}
-                >
-                  {experiments.map((d) => (
-                    <Radio
-                      key={d.uid}
-                      value={`e+${d.uid}`}
-                      label={RadioLabel(d.name!, d.uid)}
-                      color="primary"
-                      sx={{ mr: 2, mb: 1 }}
-                    />
-                  ))}
-                </Box>
-              ) : (
-                <Typography level="body-sm" color="neutral">
-                  {i18n('experiments.notFound')}
-                </Typography>
-              )}
-
-              <Divider />
-            </>
-          )}
-
-          <Typography>{i18n('archives.title')}</Typography>
-
-          {loading ? (
-            Array.from({ length: 3 }, (_, index) => <Skeleton key={index} variant="text" level="body-sm" />)
-          ) : archives && archives.length > 0 ? (
-            <Box
-              sx={{
-                display: 'flex',
-                flexWrap: 'wrap',
-              }}
-            >
-              {archives.map((d) => (
-                <Radio
-                  key={d.uid}
-                  value={`a+${d.uid}`}
-                  label={RadioLabel(d.name!, d.uid)}
-                  color="primary"
-                  sx={{ mr: 2, mb: 1 }}
+              ) : query.isError ? (
+                <LoadErrorAlert
+                  error={query.error}
+                  message={i18n(`${label}.loadFailed`, intl)}
+                  onRetry={() => void query.refetch()}
+                  retrying={query.isFetching}
                 />
-              ))}
-            </Box>
-          ) : (
-            <Typography level="body-sm" color="neutral">
-              {i18n('archives.notFound')}
-            </Typography>
-          )}
+              ) : query.data?.length ? (
+                <Box sx={{ display: 'flex', flexWrap: 'wrap' }}>
+                  {query.data.map((item) => (
+                    <Radio
+                      key={item.uid}
+                      value={`${label}+${item.uid}`}
+                      label={RadioLabel(item.name!, item.uid)}
+                      color="primary"
+                      sx={{ mr: 2, mb: 1 }}
+                    />
+                  ))}
+                </Box>
+              ) : (
+                <Typography level="body-sm" color="neutral">
+                  {i18n(`${label}.notFound`, intl)}
+                </Typography>
+              )}
+            </Stack>
+          ))}
         </Stack>
       </RadioGroup>
     </PanelCard>

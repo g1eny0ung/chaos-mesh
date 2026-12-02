@@ -28,18 +28,22 @@ import { useComponentActions } from '@/zustand/component'
 import { useSystemStore } from '@/zustand/system'
 import AddIcon from '@mui/icons-material/Add'
 import ArchiveOutlinedIcon from '@mui/icons-material/ArchiveOutlined'
-import FilterAltOutlinedIcon from '@mui/icons-material/FilterAltOutlined'
 import PauseCircleOutlineIcon from '@mui/icons-material/PauseCircleOutlineOutlined'
 import PlayCircleOutlineIcon from '@mui/icons-material/PlayCircleOutlineOutlined'
 import ScienceOutlinedIcon from '@mui/icons-material/ScienceOutlined'
-import { Box, Button, Checkbox, IconButton, Link, Option, Select, Tooltip, Typography } from '@mui/joy'
+import { Box, Button, Checkbox, IconButton, Link, Tooltip, Typography } from '@mui/joy'
 import { useState } from 'react'
 import { useIntl } from 'react-intl'
 import { useNavigate } from 'react-router'
 
 import DataTable from '@/components/DataTable'
+import ResourceListToolbar from '@/components/DataTable/ResourceListToolbar'
 import SelectionSummary from '@/components/DataTable/SelectionSummary'
+import filterByName from '@/components/DataTable/filterByName'
+import { selectionTableStyles } from '@/components/DataTable/selectionLayout'
 import ExperimentTypeBadge from '@/components/ExperimentTypeBadge'
+import ExperimentTypeFilter from '@/components/ExperimentTypeBadge/TypeFilter'
+import ListTimestamp from '@/components/ListTimestamp'
 import LoadErrorAlert from '@/components/LoadErrorAlert'
 import LoadingOverlay from '@/components/LoadingOverlay'
 import NotFound from '@/components/NotFound'
@@ -48,17 +52,8 @@ import PanelCard from '@/components/PanelCard'
 import StatusLabel from '@/components/StatusLabel'
 import i18n from '@/components/T'
 
-import { transByKind } from '@/lib/byKind'
-import DateTime, { format } from '@/lib/luxon'
-
 type ExperimentAction = 'archive' | 'pause' | 'start'
 const compactIconSx = { fontSize: 16 }
-
-function experimentKindLabel(kind?: string) {
-  if (!kind) return i18n('status.unknown')
-
-  return transByKind(kind)
-}
 
 export default function Experiments() {
   const intl = useIntl()
@@ -68,6 +63,7 @@ export default function Experiments() {
   const { setAlert, setConfirm } = useComponentActions()
 
   const namespace = useNamespace()
+  const [nameQuery, setNameQuery] = useState('')
   const [batch, setBatch] = useState<Record<uuid, boolean>>({})
   const [kindFilter, setKindFilter] = useState('all')
 
@@ -80,10 +76,12 @@ export default function Experiments() {
     refetch,
   } = useGetExperiments({ namespace }, resourceQueryOptions)
   const isEmpty = !loading && experiments.length === 0
-  const experimentKinds = Array.from(new Set(experiments.map((experiment) => experiment.kind).filter(Boolean)))
+  const experimentKinds = [...new Set(experiments.flatMap(({ kind }) => (kind ? [kind] : [])))]
   const activeKindFilter = kindFilter === 'all' || experimentKinds.includes(kindFilter) ? kindFilter : 'all'
-  const filteredExperiments =
-    activeKindFilter === 'all' ? experiments : experiments.filter((experiment) => experiment.kind === activeKindFilter)
+  const filteredExperiments = filterByName(
+    activeKindFilter === 'all' ? experiments : experiments.filter((experiment) => experiment.kind === activeKindFilter),
+    nameQuery,
+  )
   const visibleUids = filteredExperiments.flatMap((experiment) =>
     experiment.uid && experiment.status !== 'deleting' ? [experiment.uid] : [],
   )
@@ -231,17 +229,21 @@ export default function Experiments() {
           </Box>
         ) : !isEmpty ? (
           <Box sx={{ display: 'flex', flex: 1, minHeight: 0, flexDirection: 'column' }}>
-            <Box
-              sx={{
-                display: 'flex',
-                justifyContent: 'space-between',
-                alignItems: 'center',
-                minHeight: 48,
-                px: 2,
-                py: 1,
-                borderBottom: '1px solid',
-                borderColor: 'divider',
+            <ResourceListToolbar
+              query={nameQuery}
+              onQueryChange={(value) => {
+                setNameQuery(value)
+                setBatch({})
               }}
+              typeFilter={
+                <ExperimentTypeFilter
+                  label={i18n('experiments.typeFilter', intl)}
+                  allTypesLabel={i18n('experiments.allTypes', intl)}
+                  kinds={experimentKinds}
+                  value={activeKindFilter}
+                  onChange={handleKindFilterChange}
+                />
+              }
             >
               <SelectionSummary
                 selectableCount={visibleUids.length}
@@ -250,52 +252,32 @@ export default function Experiments() {
                 countMessages={{ selected: 'experiments.selectedCount', total: 'experiments.totalCount' }}
                 onSelectAll={handleBatchSelectAll}
               />
-
-              <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-                {selectedCount > 0 && (
-                  <Button
-                    size="sm"
-                    variant="plain"
-                    color="neutral"
-                    startDecorator={<ArchiveOutlinedIcon sx={compactIconSx} />}
-                    onClick={handleBatchDelete}
-                  >
-                    {i18n('archives.single')}
-                  </Button>
-                )}
-                <Select
+              {selectedCount > 0 && (
+                <Button
                   size="sm"
-                  variant="soft"
+                  variant="plain"
                   color="neutral"
-                  value={activeKindFilter}
-                  aria-label={i18n('experiments.typeFilter', intl)}
-                  startDecorator={<FilterAltOutlinedIcon sx={compactIconSx} />}
-                  onChange={(_, value) => handleKindFilterChange(value)}
-                  sx={{ minWidth: 160 }}
+                  startDecorator={<ArchiveOutlinedIcon sx={compactIconSx} />}
+                  onClick={handleBatchDelete}
                 >
-                  <Option value="all">{i18n('experiments.allTypes', intl)}</Option>
-                  {experimentKinds.map((kind) => (
-                    <Option key={kind} value={kind}>
-                      {experimentKindLabel(kind)}
-                    </Option>
-                  ))}
-                </Select>
-              </Box>
-            </Box>
+                  {i18n('archives.single')}
+                </Button>
+              )}
+            </ResourceListToolbar>
 
             <DataTable
               label={i18n('experiments.title', intl)}
               scrollSx={{ maxHeight: 'calc(100dvh - 210px)' }}
               size="sm"
               sx={{
-                '--TableCell-paddingX': '0.875rem',
+                ...selectionTableStyles,
                 '--Table-headerUnderlineThickness': '1px',
                 '& tbody td': { paddingBlock: '0.75rem', verticalAlign: 'middle' },
               }}
             >
               <thead>
                 <tr>
-                  <th style={{ width: 24 }} />
+                  <th />
                   <th>{i18n('common.name')}</th>
                   <th>{i18n('experiments.type')}</th>
                   <th>{i18n('k8s.namespace')}</th>
@@ -346,8 +328,8 @@ export default function Experiments() {
                       <StatusLabel status={experiment.status ?? 'unknown'} />
                     </td>
                     <td>
-                      <Typography level="body-sm" title={format(experiment.created_at!)}>
-                        {DateTime.fromISO(experiment.created_at!, { locale: lang }).toRelative()}
+                      <Typography level="body-sm">
+                        <ListTimestamp timestamp={experiment.created_at} locale={lang} />
                       </Typography>
                     </td>
                     <td>
@@ -356,7 +338,7 @@ export default function Experiments() {
                           <IconButton
                             size="sm"
                             variant="plain"
-                            color="primary"
+                            color="neutral"
                             title={i18n('common.start', intl)}
                             onClick={() => confirmExperimentAction('start', experiment)}
                           >

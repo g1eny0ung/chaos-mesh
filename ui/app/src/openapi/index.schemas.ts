@@ -6856,6 +6856,15 @@ export interface TypesSchedule {
   uid?: string
 }
 
+export interface TypesScheduleArchive {
+  created_at?: string
+  kind?: string
+  name?: string
+  namespace?: string
+  schedule_type?: string
+  uid?: string
+}
+
 export interface TypesScheduleDetail {
   created_at?: string
   experiment_uids?: string[]

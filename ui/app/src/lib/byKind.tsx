@@ -31,6 +31,7 @@ import { SvgIcon } from '@mui/joy'
 import AWSIcon from '@thesvg/react/aws'
 import GCPIcon from '@thesvg/react/google-cloud'
 import KubernetesIcon from '@thesvg/react/kubernetes'
+import type { IntlShape } from 'react-intl'
 
 import { T } from '@/components/T'
 
@@ -130,7 +131,9 @@ export function iconByKind(kind: string, size: 'small' | 'inherit' | 'medium' | 
   )
 }
 
-export function transByKind(kind: string) {
+export function transByKind(kind: string): React.ReactElement
+export function transByKind(kind: string, intl: IntlShape): string
+export function transByKind(kind: string, intl?: IntlShape) {
   let id: string
 
   if (kind === 'Workflow') {
@@ -141,5 +144,5 @@ export function transByKind(kind: string) {
     id = `newE.target.${kind.replace('Chaos', '').toLowerCase()}.title`
   }
 
-  return <T id={id} defaultMessage={kind} />
+  return intl ? intl.formatMessage({ id, defaultMessage: kind }) : <T id={id} defaultMessage={kind} />
 }

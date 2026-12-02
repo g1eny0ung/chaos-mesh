@@ -66,9 +66,11 @@ const RBACGenerator = ({ expanded, setupId, children }: RBACGeneratorProps) => {
   const describeNamespaceArg = clustered ? '' : ` -n ${namespace}`
 
   const copyCode = (text: string) => {
-    if (containerRef.current && copy(text, { target: containerRef.current })) {
-      setAlert({ type: 'success', message: intl.formatMessage({ id: 'common.copied' }) })
-    }
+    const copied = containerRef.current !== null && copy(text, { target: containerRef.current })
+    setAlert({
+      type: copied ? 'success' : 'error',
+      message: intl.formatMessage({ id: copied ? 'common.copied' : 'common.copyFailed' }),
+    })
   }
 
   const reveal = {

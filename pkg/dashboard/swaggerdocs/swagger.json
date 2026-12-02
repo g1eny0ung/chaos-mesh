@@ -135,7 +135,7 @@
                         "schema": {
                             "type": "array",
                             "items": {
-                                "$ref": "#/definitions/github_com_chaos-mesh_chaos-mesh_pkg_dashboard_apiserver_types.Archive"
+                                "$ref": "#/definitions/github_com_chaos-mesh_chaos-mesh_pkg_dashboard_apiserver_types.ScheduleArchive"
                             }
                         }
                     },
@@ -6856,6 +6856,29 @@
                 },
                 "status": {
                     "$ref": "#/definitions/github_com_chaos-mesh_chaos-mesh_pkg_status.ScheduleStatus"
+                },
+                "uid": {
+                    "type": "string"
+                }
+            }
+        },
+        "github_com_chaos-mesh_chaos-mesh_pkg_dashboard_apiserver_types.ScheduleArchive": {
+            "type": "object",
+            "properties": {
+                "created_at": {
+                    "type": "string"
+                },
+                "kind": {
+                    "type": "string"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "namespace": {
+                    "type": "string"
+                },
+                "schedule_type": {
+                    "type": "string"
                 },
                 "uid": {
                     "type": "string"

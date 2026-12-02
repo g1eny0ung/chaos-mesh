@@ -16,6 +16,8 @@
  */
 import _ from 'lodash'
 
+import { data as scheduleDefaults } from '@/components/Schedule/types'
+
 export enum Belong {
   Experiment = 'Experiment',
   Schedule = 'Schedule',
@@ -34,17 +36,8 @@ export const scopeInitialValues = ({ hasSelector }: { hasSelector: boolean }) =>
   value: undefined,
 })
 
-export interface Schedule {
-  schedule: string
-  historyLimit?: number
-  concurrencyPolicy?: 'Forbid' | 'Allow'
-  startingDeadlineSeconds?: number
-}
-
-export const scheduleInitialValues: Schedule = {
-  schedule: '',
-  historyLimit: 1,
-  concurrencyPolicy: 'Forbid',
+export const scheduleInitialValues = {
+  ...scheduleDefaults,
   startingDeadlineSeconds: 0,
 }
 

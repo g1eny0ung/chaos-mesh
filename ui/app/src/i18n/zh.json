@@ -85,8 +85,9 @@
       "runSettings": "运行设置"
     },
     "loadExistingExperiment": "从已有实验加载",
-    "createFromYAML": "通过 YAML 创建",
-    "createFromYAMLDescription": "填写或上传 YAML，以创建实验或定时任务。",
+    "yamlPreview": "YAML 预览",
+    "yamlDraft": "YAML 草稿",
+    "importFromYAML": "从 YAML 导入",
     "basic": {
       "nameHelper": "填写实验名称。",
       "resourceNamespaceHelper": "选择用于创建实验资源的命名空间。"
@@ -233,7 +234,8 @@
     "typeFilter": "按计划类型筛选",
     "allTypes": "全部类型",
     "deleteMulti": "归档所选计划",
-    "deleteDesc": "你仍然可以在归档中找到此计划"
+    "deleteDesc": "你仍然可以在归档中找到此计划",
+    "archivePermissionDenied": "你没有权限归档计划。"
   },
   "newW": {
     "title": "新的工作流",
@@ -307,12 +309,17 @@
     "notFound": "未发现工作流",
     "totalCount": "共 {count} 个工作流",
     "selectedCount": "已选择 {count} 个",
-    "createdAt": "创建于：{time}",
-    "endedAt": "结束于：{time}",
+    "startTime": "开始时间",
+    "endTime": "结束时间",
     "rerun": "重新运行",
     "rerunTitle": "重新运行 {name}",
     "rerunDesc": "这将使用相同的配置重新创建一个工作流。",
-    "deleteDesc": "你仍然可以在归档中找到此工作流"
+    "deleteDesc": "你仍然可以在归档中找到此工作流",
+    "deleteMulti": "归档所选工作流",
+    "deleteMultiDesc": "你仍然可以在归档中找到这些工作流。",
+    "archiveFailed": "无法归档 {count} 个工作流。",
+    "archivePermissionDenied": "你没有权限归档这个工作流。",
+    "archiveFailedWithPermissionDenied": "有 {count} 个工作流归档失败，其中 {denied} 个是因为权限不足。"
   },
   "workflow": {
     "fitView": "适应视图",
@@ -328,7 +335,6 @@
     },
     "templates": "模板数",
     "entry": "入口",
-    "time": "时间",
     "status": {
       "Succeed": "完成"
     },
@@ -416,7 +422,7 @@
     },
     "eventTimeFormat": {
       "title": "具体时间",
-      "choose": "使用具体的日期和时间显示事件时间，而不是相对时间。"
+      "choose": "使用具体的日期和时间显示事件和工作流的时间。"
     },
     "tutorialCard": {
       "title": "显示教程卡片",
@@ -484,6 +490,8 @@
   "common": {
     "retry": "重试",
     "insufficientPermissions": "权限不足",
+    "actionPermissionDenied": "你没有权限执行此操作。",
+    "fileLoadFailed": "无法加载文件。",
     "add": "添加",
     "moreOptions": "更多选项",
     "batchOperation": "批量操作",
@@ -534,6 +542,9 @@
     "version": "版本"
   },
   "table": {
+    "filterByName": "按名称筛选",
+    "clearNameFilter": "清除名称筛选",
+    "noMatches": "没有符合筛选条件的资源。",
     "created": "创建于"
   },
   "status": {

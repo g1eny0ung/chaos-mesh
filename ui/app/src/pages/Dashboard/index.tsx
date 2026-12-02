@@ -39,6 +39,8 @@ import TotalStatus from './TotalStatus'
 import Welcome from './Welcome'
 import useDashboardTour from './useDashboardTour'
 
+const cardSpacing = 3
+
 const NumCard: React.FC<{
   icon: ReactNode
   title: ReactNode
@@ -136,7 +138,7 @@ export default function Dashboard() {
   return (
     <>
       {closeIcon}
-      <Grid container spacing={3}>
+      <Grid container spacing={cardSpacing}>
         {showTutorial && (
           <Grid xs={12} lg={8} sx={{ display: 'none', [`@media ${sidebarRailBreakpoint}`]: { display: 'flex' } }}>
             <Welcome onStartTour={startTour} onDismiss={dismissTutorial} />
@@ -148,8 +150,7 @@ export default function Dashboard() {
           xl={showTutorial ? 4 : 9}
           sx={{
             display: 'grid',
-            columnGap: 3,
-            rowGap: { xs: 3, lg: showTutorial ? 2 : 3 },
+            gap: cardSpacing,
             gridTemplateColumns: {
               xs: 'minmax(0, 1fr)',
               sm: 'repeat(2, minmax(0, 1fr))',
@@ -178,9 +179,6 @@ export default function Dashboard() {
             compact={showTutorial}
           />
         </Grid>
-      </Grid>
-
-      <Grid container spacing={3}>
         <Grid xs={12}>
           <ActivityTimeline
             experiments={experiments}
@@ -198,7 +196,7 @@ export default function Dashboard() {
           />
         </Grid>
         <Grid xs={12} md={6} xl={4}>
-          <PanelCard sx={{ my: 1.5 }}>
+          <PanelCard>
             <Typography
               level="h2"
               sx={{
@@ -211,7 +209,7 @@ export default function Dashboard() {
           </PanelCard>
         </Grid>
         <Grid xs={12} md={6} xl={5}>
-          <PanelCard sx={{ my: 1.5 }}>
+          <PanelCard>
             <Typography
               level="h2"
               sx={{

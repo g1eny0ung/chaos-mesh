@@ -15,12 +15,12 @@
  *
  */
 import { useExperimentStore } from '@/zustand/experiment'
-import { Box, Link, Switch, Typography } from '@mui/joy'
+import { Box, Switch, Typography } from '@mui/joy'
 import { FormikErrors, FormikTouched, getIn, useFormikContext } from 'formik'
-import { useEffect, useState } from 'react'
-import { FormattedMessage } from 'react-intl'
+import { useState } from 'react'
 
 import { TextField } from '@/components/FormField'
+import ScheduleFields from '@/components/Schedule/ScheduleFields'
 import i18n from '@/components/T'
 
 import { validateDuration, validateSchedule } from '@/lib/formikhelpers'
@@ -51,14 +51,7 @@ const Scheduler: ReactFCWithChildren<SchedulerProps> = ({
   const [kind, action] = kindAction
   const instant = isInstant(kind, action)
 
-  const [continuous, setContinuous] = useState(false)
-
-  useEffect(() => {
-    if (!inSchedule && fromExternal && (basic.spec.duration as unknown as string) === '') {
-      setContinuous(true)
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [fromExternal])
+  const [continuous, setContinuous] = useState(() => !inSchedule && fromExternal && !basic.spec?.duration)
 
   const handleChecked = (e: React.ChangeEvent<HTMLInputElement>) => {
     const checked = e.target.checked
@@ -72,64 +65,26 @@ const Scheduler: ReactFCWithChildren<SchedulerProps> = ({
 
   return (
     <>
-      <Box
-        sx={{
-          display: 'flex',
-          justifyContent: 'space-between',
-          alignItems: 'center',
-          mb: 3,
-        }}
-      >
-        <Typography
-          sx={{
-            fontWeight: 500,
-          }}
-        >
-          {i18n('newE.sections.runSettings')}
-        </Typography>
-        {!inSchedule && hasDuration && (
-          <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-            <Typography level="body-sm" color={instant ? 'neutral' : undefined}>
-              {i18n('newE.run.continuousWithoutDuration')}
-            </Typography>
-            <Switch
-              color={continuous ? 'primary' : 'neutral'}
-              variant={continuous ? 'solid' : 'outlined'}
-              size="sm"
-              checked={continuous}
-              disabled={instant}
-              onChange={handleChecked}
-              slotProps={{ input: { name: 'continuous' } }}
-            />
-          </Box>
-        )}
-      </Box>
-
-      {inSchedule && (
-        <TextField
-          fast
-          name="spec.schedule"
-          label={i18n('schedules.single')}
-          validate={validateSchedule()}
-          helperText={
-            getIn(errors, 'spec.schedule') && getIn(touched, 'spec.schedule') ? (
-              getIn(errors, 'spec.schedule')
-            ) : (
-              <FormattedMessage
-                id="newS.basic.scheduleHelper"
-                values={{
-                  crontabguru: (
-                    <Link href="https://crontab.guru/" target="_blank" underline="always">
-                      https://crontab.guru/
-                    </Link>
-                  ),
-                }}
-              />
-            )
-          }
-          error={getIn(errors, 'spec.schedule') && getIn(touched, 'spec.schedule') ? true : false}
-        />
+      <Typography sx={{ fontWeight: 500 }}>{i18n('newE.sections.runSettings')}</Typography>
+      {!inSchedule && hasDuration && (
+        <Box component="label" sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 1 }}>
+          <Typography component="span" level="body-sm" color={instant ? 'neutral' : undefined}>
+            {i18n('newE.run.continuousWithoutDuration')}
+          </Typography>
+          <Switch
+            color={continuous ? 'primary' : 'neutral'}
+            variant={continuous ? 'solid' : 'outlined'}
+            size="sm"
+            checked={continuous}
+            disabled={instant}
+            onChange={handleChecked}
+            slotProps={{ input: { name: 'continuous' } }}
+            sx={{ flexShrink: 0 }}
+          />
+        </Box>
       )}
+
+      {inSchedule && <ScheduleFields scope="spec" validateSchedule={validateSchedule()} />}
 
       {hasDuration && !continuous && (
         <TextField

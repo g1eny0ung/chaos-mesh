@@ -14,6 +14,7 @@
  * limitations under the License.
  *
  */
+import { isPermissionDenied } from '@/api/queryUtils'
 import {
   getCommonAnnotations,
   getCommonLabels,
@@ -54,6 +55,7 @@ interface ScopeProps {
   env: Env
   namespaces: string[]
   autoSelectNamespace?: boolean
+  lazyOptions?: boolean
   scope?: string
   modeScope?: string
   previewTitle?: string | React.JSX.Element
@@ -76,6 +78,7 @@ function Scope({
   modeScope = '',
   previewTitle,
   autoSelectNamespace = true,
+  lazyOptions,
 }: ScopeProps) {
   const { values, initialValues, setFieldValue, touched, submitCount } = useFormikContext()
   const form: SelectorForm = getIn(values, scope) ?? {}
@@ -190,7 +193,7 @@ function Scope({
     <Stack spacing={1.5}>
       {fields.filter(([key]) => key === 'namespaces').map(renderField)}
       {fields.filter(([key]) => key === 'labelSelectors').map(renderField)}
-      <MoreOptions>
+      <MoreOptions lazyMount={lazyOptions}>
         {fields.filter(([key]) => key !== 'namespaces' && key !== 'labelSelectors').map(renderField)}
       </MoreOptions>
       <Mode modeScope={modeScope} scope={scope} />
@@ -210,7 +213,7 @@ function Scope({
       </div>
       {status ? (
         <Typography level="body-sm" role="status">
-          <T id={`newE.scope.${status}`} />
+          <T id={isPermissionDenied(targets.error) ? 'common.insufficientPermissions' : `newE.scope.${status}`} />
         </Typography>
       ) : (
         <TargetsTable env={env} scope={scope} data={targets.data!} />

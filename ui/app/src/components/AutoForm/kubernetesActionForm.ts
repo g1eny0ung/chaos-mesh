@@ -73,9 +73,9 @@ export function kubernetesActionName(action: string) {
   return formatDisplayName(action, 'title')
 }
 
-export function kubernetesActions(kind: string) {
+export function kubernetesActions(kind: string, selectedAction?: string) {
   return (experimentDefinition(kind)?.actions ?? [])
-    .filter((key) => kind !== 'NetworkChaos' || key !== 'netem')
+    .filter((key) => key === selectedAction || kind !== 'NetworkChaos' || key !== 'netem')
     .map((key) => ({ key, name: kubernetesActionName(key) }))
 }
 
@@ -119,6 +119,14 @@ export function kubernetesActionForm(kind: string, action?: string, saved?: Form
   const hasTarget = kind === 'NetworkChaos' && prepared.some(({ label }) => label === 'target')
   const isAdvanced = ({ label }: AtomFormData) => label === 'remoteCluster' || label === 'stressngStressors'
   const editable = prepared.filter(({ label }) => !(hasTarget && label === 'target'))
+  if (kind === 'NetworkChaos' && action === 'netem') {
+    editable.push({
+      field: 'ref',
+      label: 'rate',
+      displayLabel: 'Rate control',
+      children: [{ field: 'text', label: 'rate', displayLabel: 'Rate', value: '' }],
+    })
+  }
   const fields = editable.filter((field) => !isAdvanced(field))
   const additional = editable.filter(isAdvanced)
   const initial = mergeWith(formToRecords(editable), saved, (_, value) => (Array.isArray(value) ? value : undefined))

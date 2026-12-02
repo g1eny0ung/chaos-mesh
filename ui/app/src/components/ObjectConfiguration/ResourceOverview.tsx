@@ -334,7 +334,7 @@ export function FaultOverview({
             alignItems: 'start',
             '@container (min-width: 36rem)': {
               gridTemplateColumns: 'repeat(2, minmax(0, 1fr))',
-              '& > :first-child:nth-last-child(3)': { gridColumn: '1 / -1' },
+              '& > div:first-of-type:nth-last-of-type(3)': { gridColumn: '1 / -1' },
             },
             '@container (min-width: 54rem)': {
               display: 'flex',

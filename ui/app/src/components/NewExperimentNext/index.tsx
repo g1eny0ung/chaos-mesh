@@ -15,22 +15,23 @@
  *
  */
 import { useNamespace } from '@/api/namespace'
-import { useExperimentActions, useExperimentStore } from '@/zustand/experiment'
+import { Stale } from '@/api/queryUtils'
+import { useGetCommonConfig } from '@/openapi'
+import { useExperimentActions } from '@/zustand/experiment'
+import { useSettingStore } from '@/zustand/setting'
 import { Box, Button, Stack, ToggleButtonGroup } from '@mui/joy'
 import { forwardRef, useId, useImperativeHandle, useState } from 'react'
 import { useIntl } from 'react-intl'
 
-import i18n from '@/components/T'
+import i18n, { T } from '@/components/T'
+import YAML from '@/components/YAML'
 
 import { parseYAML } from '@/lib/formikhelpers'
 
-import ByYAML from './ByYAML'
+import CreateForm from './CreateForm'
 import LoadFrom from './LoadFrom'
-import Step1 from './Step1'
-import Step2 from './Step2'
-import Step3 from './Step3'
 
-type PanelType = 'initial' | 'existing' | 'yaml'
+type PanelType = 'initial' | 'existing'
 
 export interface NewExperimentHandles {
   setPanel: React.Dispatch<React.SetStateAction<PanelType>>
@@ -49,7 +50,8 @@ const NewExperiment: React.ForwardRefRenderFunction<NewExperimentHandles, NewExp
 ) => {
   const { setExternalExp } = useExperimentActions()
   const namespace = useNamespace()
-  const env = useExperimentStore((state) => state.env)
+  const useNewPhysicalMachine = useSettingStore((state) => state.useNewPhysicalMachine)
+  const { data: config } = useGetCommonConfig({ query: { enabled: false, staleTime: Stale.DAY } })
 
   const [panel, setPanel] = useState<PanelType>('initial')
   const panelId = useId()
@@ -60,8 +62,7 @@ const NewExperiment: React.ForwardRefRenderFunction<NewExperimentHandles, NewExp
     setPanel,
   }))
 
-  const fillExperiment = (original: any) => {
-    const { env, data } = parseYAML(original)
+  const fillExperiment = ({ env, data }: ReturnType<typeof parseYAML>) => {
     const { kind, basic, spec } = data
 
     const action = spec.action ?? ''
@@ -76,56 +77,72 @@ const NewExperiment: React.ForwardRefRenderFunction<NewExperimentHandles, NewExp
     setPanel('initial')
   }
 
+  const importExperiment = async (source: string, signal: AbortSignal) => {
+    const { parseExperimentImport } = await import('@/lib/experimentImport')
+    if (signal.aborted) return
+
+    fillExperiment(
+      parseExperimentImport(source, {
+        inSchedule,
+        useNewPhysicalMachine,
+        dnsEnabled: config?.dns_server_create === true,
+      }),
+    )
+  }
+
   return (
     <Box>
       {loadFrom && (
-        <ToggleButtonGroup
-          aria-label={createLabel}
-          size="sm"
-          variant="outlined"
-          buttonFlex="1 1 auto"
-          value={panel}
-          onChange={(_, value) => {
-            if (value !== null) setPanel(value)
-          }}
-          sx={{
-            width: 'fit-content',
-            maxWidth: '100%',
-            '& > .MuiButton-root[aria-pressed="true"]': {
-              bgcolor: 'primary.softBg',
-              color: 'primary.softColor',
-            },
-          }}
+        <Stack
+          direction="row"
+          useFlexGap
+          sx={{ alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 1.5 }}
         >
-          <Button value="initial" aria-controls={panelId}>
-            {createLabel}
-          </Button>
-          <Button value="existing" aria-controls={panelId}>
-            {i18n(inSchedule ? 'newS.loadExistingSchedule' : 'newE.loadExistingExperiment', intl)}
-          </Button>
-          <Button value="yaml" aria-controls={panelId}>
-            {i18n('newE.createFromYAML', intl)}
-          </Button>
-        </ToggleButtonGroup>
+          <ToggleButtonGroup
+            aria-label={createLabel}
+            size="sm"
+            variant="outlined"
+            buttonFlex="1 1 auto"
+            value={panel}
+            onChange={(_, value) => {
+              if (value !== null) setPanel(value)
+            }}
+            sx={{
+              width: 'fit-content',
+              maxWidth: '100%',
+              '& > .MuiButton-root[aria-pressed="true"]': {
+                bgcolor: 'primary.softBg',
+                color: 'primary.softColor',
+              },
+            }}
+          >
+            <Button value="initial" aria-controls={panelId}>
+              {createLabel}
+            </Button>
+            <Button value="existing" aria-controls={panelId}>
+              {i18n(inSchedule ? 'newS.loadExistingSchedule' : 'newE.loadExistingExperiment', intl)}
+            </Button>
+          </ToggleButtonGroup>
+          <YAML
+            callback={importExperiment}
+            ButtonProps={{ color: 'neutral', startDecorator: null, sx: { marginInlineStart: 'auto' } }}
+          >
+            <T id="newE.importFromYAML" />
+          </YAML>
+        </Stack>
       )}
       <Box id={panelId} sx={{ pt: 3 }}>
-        {panel === 'initial' && (
-          <Stack spacing={3}>
-            <Step1 inSchedule={inSchedule} />
-            <Step2 key={env} inWorkflow={inWorkflow} inSchedule={inSchedule} />
-            <Step3 onSubmit={onSubmit ? onSubmit : undefined} inSchedule={inSchedule} />
-          </Stack>
-        )}
-        {panel === 'existing' && loadFrom && (
-          <LoadFrom
-            key={namespace}
-            namespace={namespace}
-            callback={fillExperiment}
-            inSchedule={inSchedule}
-            inWorkflow={inWorkflow}
-          />
-        )}
-        {panel === 'yaml' && <ByYAML callback={fillExperiment} />}
+        <CreateForm inSchedule={inSchedule} inWorkflow={inWorkflow} onSubmit={onSubmit}>
+          {panel === 'existing' && loadFrom ? (
+            <LoadFrom
+              key={namespace}
+              namespace={namespace}
+              callback={(resource) => fillExperiment(parseYAML(resource))}
+              inSchedule={inSchedule}
+              inWorkflow={inWorkflow}
+            />
+          ) : null}
+        </CreateForm>
       </Box>
     </Box>
   )

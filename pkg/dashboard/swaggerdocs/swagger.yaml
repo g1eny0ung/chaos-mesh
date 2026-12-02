@@ -3810,6 +3810,21 @@ definitions:
       uid:
         type: string
     type: object
+  github_com_chaos-mesh_chaos-mesh_pkg_dashboard_apiserver_types.ScheduleArchive:
+    properties:
+      created_at:
+        type: string
+      kind:
+        type: string
+      name:
+        type: string
+      namespace:
+        type: string
+      schedule_type:
+        type: string
+      uid:
+        type: string
+    type: object
   github_com_chaos-mesh_chaos-mesh_pkg_dashboard_apiserver_types.ScheduleDetail:
     properties:
       created_at:
@@ -8305,7 +8320,7 @@ paths:
           description: OK
           schema:
             items:
-              $ref: '#/definitions/github_com_chaos-mesh_chaos-mesh_pkg_dashboard_apiserver_types.Archive'
+              $ref: '#/definitions/github_com_chaos-mesh_chaos-mesh_pkg_dashboard_apiserver_types.ScheduleArchive'
             type: array
         "500":
           description: Internal Server Error

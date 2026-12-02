@@ -34,7 +34,10 @@ export default function DataTable({ label, scrollSx, sx, ...props }: DataTablePr
       <Table
         {...props}
         aria-label={label}
-        sx={[{ tableLayout: 'auto', '& :is(th, td)': { whiteSpace: 'nowrap' } }, ...(Array.isArray(sx) ? sx : [sx])]}
+        sx={[
+          { '--joy-fontSize-xs': '0.8125rem', tableLayout: 'auto', '& :is(th, td)': { whiteSpace: 'nowrap' } },
+          ...(Array.isArray(sx) ? sx : [sx]),
+        ]}
       />
     </Box>
   )

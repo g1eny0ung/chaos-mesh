@@ -28,6 +28,10 @@ export function isPermissionDenied(error: unknown) {
   )
 }
 
+export function isNotFound(error: unknown) {
+  return isAxiosError(error) && error.response?.status === 404
+}
+
 export function retryUnlessPermissionDenied(maxRetries: number) {
   return (failureCount: number, error: unknown) => failureCount < maxRetries && !isPermissionDenied(error)
 }

@@ -24,6 +24,12 @@ import (
 // Archive defines the basic information of an archive.
 type Archive = core.ObjectBase
 
+// ScheduleArchive describes an archived schedule and the type of resource it runs.
+type ScheduleArchive struct {
+	Archive
+	ScheduleType string `json:"schedule_type,omitempty"`
+}
+
 /*
 ArchiveDetail represents an archive instance.
 

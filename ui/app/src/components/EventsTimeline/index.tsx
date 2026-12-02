@@ -19,20 +19,18 @@ import { useSettingStore } from '@/zustand/setting'
 import { useSystemStore } from '@/zustand/system'
 import { Box, Chip, List, ListItem, ListItemContent, ListItemDecorator, Typography } from '@mui/joy'
 
-import PanelCard from '@/components/PanelCard'
-import PanelHeader from '@/components/PanelHeader'
+import EventText from '@/components/EventText'
+import ListTimestamp from '@/components/ListTimestamp'
 import i18n from '@/components/T'
 
 import { iconByKind } from '@/lib/byKind'
-import { format, toRelative } from '@/lib/luxon'
 
 interface EventsTimelineProps {
   events?: CoreEvent[]
   height?: number
-  paperProps?: React.ComponentProps<typeof PanelCard>
 }
 
-const EventsTimeline: React.FC<EventsTimelineProps> = ({ events, height, paperProps }) => {
+const EventsTimeline: React.FC<EventsTimelineProps> = ({ events, height }) => {
   const lang = useSystemStore((state) => state.lang)
   const eventTimeFormat = useSettingStore((state) => state.eventTimeFormat)
 
@@ -54,13 +52,13 @@ const EventsTimeline: React.FC<EventsTimelineProps> = ({ events, height, paperPr
                   }}
                 >
                   <Box sx={{ flex: 1, minWidth: 0 }}>
-                    <Typography level="body-sm" title={event.message} sx={{ overflowWrap: 'anywhere' }}>
-                      {event.message}
-                    </Typography>
-                    <Typography level="body-xs" color="neutral" title={format(event.created_at!)} sx={{ mt: 0.5 }}>
-                      {eventTimeFormat === 'absolute'
-                        ? format(event.created_at!, lang)
-                        : toRelative(event.created_at!, lang)}
+                    {event.message && (
+                      <Typography component="div" level="body-sm">
+                        <EventText text={event.message} maxInlineSize="18rem" />
+                      </Typography>
+                    )}
+                    <Typography level="body-xs" color="neutral" sx={{ mt: 0.5 }}>
+                      <ListTimestamp timestamp={event.created_at} locale={lang} mode={eventTimeFormat} />
                     </Typography>
                   </Box>
                   <Chip size="sm">{event.reason}</Chip>
@@ -83,15 +81,6 @@ const EventsTimeline: React.FC<EventsTimelineProps> = ({ events, height, paperPr
       )}
     </Box>
   )
-
-  if (paperProps) {
-    return (
-      <PanelCard {...paperProps}>
-        <PanelHeader title={paperProps.title || i18n('events.title')} />
-        {eventList}
-      </PanelCard>
-    )
-  }
 
   return (
     <Box

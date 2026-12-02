@@ -28,9 +28,11 @@ export function HostActionFields({
   includeRemoteCluster?: boolean
 }) {
   const props = useFormikContext<FormikValues>()
-  const fields = hostActionFields(action).map((field) =>
-    field.field === 'numbers' ? { ...field, field: 'label' as const } : field,
-  )
+  const fields = hostActionFields(action).map((field) => {
+    if (action === 'jvm-rule-data' && field.label === 'rule-data') return { ...field, field: 'textarea' as const }
+    if (field.field === 'numbers') return { ...field, field: 'label' as const }
+    return field
+  })
   return (
     <>
       {renderForm(fields, props, action)}

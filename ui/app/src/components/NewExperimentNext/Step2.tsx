@@ -20,32 +20,36 @@ import { useExperimentActions, useExperimentStore } from '@/zustand/experiment'
 import { useSettingStore } from '@/zustand/setting'
 import CheckCircleRoundedIcon from '@mui/icons-material/CheckCircleRounded'
 import EditOutlinedIcon from '@mui/icons-material/EditOutlined'
-import { Box, Button, Divider, Grid, Option, Skeleton, Stack, Typography } from '@mui/joy'
+import { Box, Button, Divider, Option, Skeleton, Stack, Typography } from '@mui/joy'
 import { Form, Formik } from 'formik'
 import _ from 'lodash'
-import { useMemo } from 'react'
+import { memo, useMemo } from 'react'
 
 import { LabelField, SelectField, TextField } from '@/components/FormField'
+import FormikEffect from '@/components/FormikEffect'
 import MoreOptions from '@/components/MoreOptions'
 import PanelCard from '@/components/PanelCard'
-import { Fields as ScheduleSpecificFields, data as scheduleSpecificData } from '@/components/Schedule/types'
+import { data as scheduleSpecificData } from '@/components/Schedule/types'
 import Scope from '@/components/Scope'
 import i18n from '@/components/T'
 
 import { experimentDefinition } from '@/lib/experimentCatalog'
+import type { ExperimentFormValues } from '@/lib/formikhelpers'
 import { usesPhysicalMachineSelector } from '@/lib/physicalMachineSpec'
 
 import basicData, { schema as basicSchema } from './data/basic'
 import Scheduler from './form/Scheduler'
 
 interface Step2Props {
+  onDraft: (values: ExperimentFormValues) => void
   inWorkflow?: boolean
   inSchedule?: boolean
 }
 
-const Step2: ReactFCWithChildren<Step2Props> = ({ inWorkflow = false, inSchedule = false }) => {
+const Step2: ReactFCWithChildren<Step2Props> = ({ inWorkflow = false, inSchedule = false, onDraft }) => {
   const {
     step2,
+    externalRevision,
     env,
     kindAction: [kind],
     basic,
@@ -131,6 +135,7 @@ const Step2: ReactFCWithChildren<Step2Props> = ({ inWorkflow = false, inSchedule
         }}
       >
         <Formik
+          key={externalRevision}
           enableReinitialize
           initialValues={init}
           validationSchema={schema}
@@ -139,8 +144,15 @@ const Step2: ReactFCWithChildren<Step2Props> = ({ inWorkflow = false, inSchedule
         >
           {({ errors, touched }) => (
             <Form>
-              <Grid container spacing={3}>
-                <Grid xs={12} md={6}>
+              <FormikEffect didUpdate={onDraft} />
+              <Box
+                sx={{
+                  display: 'grid',
+                  gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 19rem), 1fr))',
+                  gap: 3,
+                }}
+              >
+                <Box sx={{ minWidth: 0 }}>
                   <Stack spacing={1.5}>
                     <Typography
                       sx={{
@@ -157,14 +169,15 @@ const Step2: ReactFCWithChildren<Step2Props> = ({ inWorkflow = false, inSchedule
                         scope="spec.selector"
                         modeScope="spec"
                         useHostSelector={useHostSelector}
+                        lazyOptions
                         autoSelectNamespace={env !== 'physic' || !basic.spec}
                       />
                     ) : (
                       Array.from({ length: 6 }, (_, index) => <Skeleton key={index} variant="text" level="body-sm" />)
                     )}
                   </Stack>
-                </Grid>
-                <Grid xs={12} md={6}>
+                </Box>
+                <Box sx={{ minWidth: 0 }}>
                   <Stack spacing={1.5}>
                     <Typography
                       sx={{
@@ -197,8 +210,7 @@ const Step2: ReactFCWithChildren<Step2Props> = ({ inWorkflow = false, inSchedule
                         error={errors.spec?.duration && touched.spec?.duration ? true : false}
                       />
                     )}
-                    {inSchedule && <ScheduleSpecificFields errors={errors} touched={touched} />}
-                    <MoreOptions>
+                    <MoreOptions lazyMount>
                       {namespaces && (
                         <SelectField
                           name="metadata.namespace"
@@ -245,8 +257,8 @@ const Step2: ReactFCWithChildren<Step2Props> = ({ inWorkflow = false, inSchedule
                       {i18n('common.submit')}
                     </Button>
                   </Box>
-                </Grid>
-              </Grid>
+                </Box>
+              </Box>
             </Form>
           )}
         </Formik>
@@ -255,4 +267,4 @@ const Step2: ReactFCWithChildren<Step2Props> = ({ inWorkflow = false, inSchedule
   )
 }
 
-export default Step2
+export default memo(Step2)

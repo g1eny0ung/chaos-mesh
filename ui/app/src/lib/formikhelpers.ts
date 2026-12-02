@@ -25,7 +25,7 @@ import { decodeKubernetesSpec, encodeKubernetesSpec } from './kubernetesSpec'
 import { decodePhysicalMachineSpec, encodePhysicalMachineSpec } from './physicalMachineSpec'
 import { parseKeyValueLabels } from './selectorSpec'
 
-interface ExperimentFormValues {
+export interface ExperimentFormValues {
   metadata: { name: string; namespace?: string; labels?: string[]; annotations?: string[] }
   spec: Record<string, any>
 }
@@ -38,7 +38,7 @@ export function parseSubmit(
 ) {
   const type = env === 'physic' ? 'PhysicalMachineChaos' : kind
   const scheduleField = experimentDefinition(type)?.scheduleField
-  if (options.inSchedule && !scheduleField) throw new Error(`Schedule does not support ${type}.`)
+  if (options.inSchedule && type && !scheduleField) throw new Error(`Schedule does not support ${type}.`)
   const { metadata, spec } = e
   const { labels, annotations, ...resourceMetadata } = metadata
   const encode = (values: Record<string, any>) =>
@@ -51,24 +51,22 @@ export function parseSubmit(
 
   return {
     apiVersion: 'chaos-mesh.org/v1alpha1',
-    kind: options.inSchedule ? 'Schedule' : type,
+    ...(type && { kind: options.inSchedule ? 'Schedule' : type }),
     metadata: {
       ...resourceMetadata,
       namespace: metadata.namespace || (env === 'k8s' ? spec.selector?.namespaces?.[0] : undefined) || 'default',
       ...(labels?.length && { labels: parseKeyValueLabels(labels) }),
       ...(annotations?.length && { annotations: parseKeyValueLabels(annotations) }),
     },
-    spec:
-      options.inSchedule && scheduleField
-        ? {
-            schedule,
-            historyLimit,
-            concurrencyPolicy,
-            startingDeadlineSeconds,
-            type,
-            [scheduleField]: encode(parameters),
-          }
-        : encode(spec),
+    spec: options.inSchedule
+      ? {
+          schedule,
+          historyLimit,
+          concurrencyPolicy,
+          startingDeadlineSeconds,
+          ...(scheduleField && { type, [scheduleField]: encode(parameters) }),
+        }
+      : encode(spec),
   }
 }
 

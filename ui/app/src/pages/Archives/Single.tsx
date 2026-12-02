@@ -15,6 +15,7 @@
  *
  */
 import { useEventList } from '@/api/events'
+import { isNotFound, resourceQueryOptions } from '@/api/queryUtils'
 import { useGetArchivesSchedulesUid, useGetArchivesUid, useGetArchivesWorkflowsUid } from '@/openapi'
 import ArrowBackIcon from '@mui/icons-material/ArrowBack'
 import DownloadOutlinedIcon from '@mui/icons-material/DownloadOutlined'
@@ -25,6 +26,7 @@ import { useIntl } from 'react-intl'
 import { Link as RouterLink, useParams, useSearchParams } from 'react-router'
 
 import HeadTitle from '@/components/HeadTitle'
+import LoadErrorAlert from '@/components/LoadErrorAlert'
 import LoadingOverlay from '@/components/LoadingOverlay'
 import NotFound from '@/components/NotFound'
 import ResourceOverview from '@/components/ObjectConfiguration/ResourceOverview'
@@ -40,11 +42,28 @@ export default function Single() {
   const [params] = useSearchParams()
   const kind = getArchiveKind(params.get('kind'))
 
-  const experiment = useGetArchivesUid(uuid!, { query: { enabled: kind === 'experiment' } })
-  const schedule = useGetArchivesSchedulesUid(uuid!, { query: { enabled: kind === 'schedule' } })
-  const workflow = useGetArchivesWorkflowsUid(uuid!, { query: { enabled: kind === 'workflow' } })
-  const { data: archive, isLoading: loadingArchive } = { experiment, schedule, workflow }[kind]
-  const { data: events, isLoading: loadingEvents } = useEventList(
+  const experiment = useGetArchivesUid(uuid!, {
+    query: { ...resourceQueryOptions.query, enabled: kind === 'experiment' },
+  })
+  const schedule = useGetArchivesSchedulesUid(uuid!, {
+    query: { ...resourceQueryOptions.query, enabled: kind === 'schedule' },
+  })
+  const workflow = useGetArchivesWorkflowsUid(uuid!, {
+    query: { ...resourceQueryOptions.query, enabled: kind === 'workflow' },
+  })
+  const {
+    data: archive,
+    isLoading: loadingArchive,
+    isError,
+    error,
+    isFetching,
+    refetch,
+  } = {
+    experiment,
+    schedule,
+    workflow,
+  }[kind]
+  const events = useEventList(
     { object_id: uuid, limit: 999, namespace: archive?.namespace },
     { enabled: Boolean(archive) },
   )
@@ -88,7 +107,7 @@ export default function Single() {
           <Box component="header">{backLink}</Box>
         )}
 
-        {loadingArchive || loadingEvents ? (
+        {loadingArchive || events.isLoading ? (
           <Box sx={{ position: 'relative', minHeight: 360 }}>
             <LoadingOverlay contained />
           </Box>
@@ -96,9 +115,16 @@ export default function Single() {
           <ResourceDetailContent
             key={uuid}
             information={<ResourceOverview type={kind} resource={archive} />}
-            events={events}
+            eventsQuery={events}
             definition={archive.kube_object}
             archived
+          />
+        ) : isError && !isNotFound(error) ? (
+          <LoadErrorAlert
+            error={error}
+            message={i18n('archives.loadFailed', intl)}
+            onRetry={() => void refetch()}
+            retrying={isFetching}
           />
         ) : (
           <NotFound sx={{ minHeight: 360, textAlign: 'center' }}>

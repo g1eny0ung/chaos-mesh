@@ -15,7 +15,7 @@
  *
  */
 import type { CoreNode, V1alpha1WorkflowSpec } from '@/openapi/index.schemas'
-import { Box, Button, Stack, Typography } from '@mui/joy'
+import { Box, Button } from '@mui/joy'
 import { Background, MarkerType, MiniMap, ReactFlow } from '@xyflow/react'
 import type { FitViewOptions, ReactFlowInstance } from '@xyflow/react'
 import { useMemo, useRef } from 'react'
@@ -26,6 +26,7 @@ import { GroupNodeFrame } from '@/components/NewWorkflowNext/GroupNode'
 import { layoutWorkflow } from '@/components/NewWorkflowNext/utils/layout'
 import type { WorkflowGraphNode } from '@/components/NewWorkflowNext/utils/layout'
 import PanelCard from '@/components/PanelCard'
+import SectionHeader from '@/components/ResourceDetailContent/SectionHeader'
 import { T } from '@/components/T'
 
 const nodeTypes = { flowNode: FlowNode, groupNode: GroupNodeFrame }
@@ -106,10 +107,7 @@ export default function WorkflowTopology({ runtimeNodes, spec, onSelect }: Workf
 
   return (
     <PanelCard sx={{ height: 450 }}>
-      <Stack direction="row" spacing={1.5} sx={{ alignItems: 'center' }}>
-        <Typography level="title-md">
-          <T id="workflow.topology" />
-        </Typography>
+      <SectionHeader title={<T id="workflow.topology" />}>
         <Button
           size="sm"
           variant="soft"
@@ -119,7 +117,7 @@ export default function WorkflowTopology({ runtimeNodes, spec, onSelect }: Workf
         >
           <T id="workflow.fitView" />
         </Button>
-      </Stack>
+      </SectionHeader>
       <Box sx={{ flex: 1, minHeight: 0 }}>
         {nodes.length > 0 && (
           <ReactFlow<WorkflowGraphNode>

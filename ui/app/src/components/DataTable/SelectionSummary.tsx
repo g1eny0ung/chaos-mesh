@@ -18,13 +18,14 @@ import { useIntl } from 'react-intl'
 
 import i18n, { T } from '@/components/T'
 
+import { selectionLabelGap } from './selectionLayout'
+
 interface SelectionSummaryProps {
   selectableCount: number
   selectedCount: number
   totalCount: number
   countMessages: { selected: string; total: string }
   onSelectAll: (checked: boolean) => void
-  disabled?: boolean
 }
 
 export default function SelectionSummary({
@@ -33,14 +34,13 @@ export default function SelectionSummary({
   totalCount,
   countMessages,
   onSelectAll,
-  disabled,
 }: SelectionSummaryProps) {
   const intl = useIntl()
   const allSelected = selectableCount > 0 && selectedCount === selectableCount
   const indeterminate = selectedCount > 0 && !allSelected
 
   return (
-    <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+    <Box sx={{ display: 'flex', alignItems: 'center', gap: selectionLabelGap }}>
       <Checkbox
         size="sm"
         slotProps={{
@@ -48,14 +48,18 @@ export default function SelectionSummary({
         }}
         checked={allSelected}
         indeterminate={indeterminate}
-        disabled={disabled}
+        disabled={selectableCount === 0}
         onChange={(event) => onSelectAll(event.target.checked)}
       />
       <Typography level="body-sm" color="neutral" aria-live="polite">
-        <T
-          id={selectedCount > 0 ? countMessages.selected : countMessages.total}
-          values={{ count: selectedCount || totalCount }}
-        />
+        {totalCount === 0 ? (
+          i18n('table.noMatches', intl)
+        ) : (
+          <T
+            id={selectedCount > 0 ? countMessages.selected : countMessages.total}
+            values={{ count: selectedCount || totalCount }}
+          />
+        )}
       </Typography>
     </Box>
   )

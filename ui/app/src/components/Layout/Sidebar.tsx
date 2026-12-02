@@ -47,7 +47,7 @@ import Typography from '@mui/joy/Typography'
 import { useQuery } from '@tanstack/react-query'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useIntl } from 'react-intl'
-import { NavLink, matchPath, useLocation } from 'react-router'
+import { Link, NavLink, matchPath, useLocation } from 'react-router'
 
 import { useLogout } from '@/lib/useLogout'
 
@@ -246,6 +246,7 @@ export default function Sidebar({ config, ready }: { config?: ConfigChaosDashboa
   const expandLabel = intl.formatMessage({ id: 'sidebar.expand' })
   const dashboardLabel = intl.formatMessage({ id: 'dashboard.title' })
   const docsLabel = intl.formatMessage({ id: 'common.doc' })
+  const accountLabel = intl.formatMessage({ id: 'auth.account' })
   const logoutLabel = intl.formatMessage({ id: 'common.logout' })
   const preferences = securityMode ? [authItem, settingsItem] : [settingsItem]
 
@@ -566,19 +567,34 @@ export default function Sidebar({ config, ready }: { config?: ConfigChaosDashboa
                 sx={{
                   display: 'flex',
                   alignItems: 'center',
-                  justifyContent: isCollapsed ? 'center' : 'space-between',
-                  gap: 1,
-                  pl: isCollapsed ? 0 : 1,
+                  flexDirection: isCollapsed ? 'column' : 'row',
+                  gap: isCollapsed ? 0.5 : 1,
                 }}
               >
-                {!isCollapsed && (
-                  <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, minWidth: 0 }}>
+                <Tooltip title={isCollapsed ? accountLabel : ''} placement="right">
+                  <ListItemButton
+                    component={Link}
+                    to="/auth"
+                    aria-label={isCollapsed ? accountLabel : undefined}
+                    onClick={() => closeMobileSidebar()}
+                    sx={{
+                      borderRadius: 'sm',
+                      flex: isCollapsed ? '0 0 auto' : 1,
+                      gap: 1,
+                      justifyContent: isCollapsed ? 'center' : 'flex-start',
+                      minHeight: 32,
+                      minWidth: 0,
+                      px: 1,
+                    }}
+                  >
                     <AccountIcon sx={{ fontSize: 18, flexShrink: 0, color: 'text.secondary' }} />
-                    <Typography level="title-sm" noWrap title={sessionName} sx={{ minWidth: 0 }}>
-                      {sessionName}
-                    </Typography>
-                  </Box>
-                )}
+                    {!isCollapsed && (
+                      <Typography level="title-sm" noWrap title={sessionName} sx={{ minWidth: 0 }}>
+                        {sessionName}
+                      </Typography>
+                    )}
+                  </ListItemButton>
+                </Tooltip>
                 <Tooltip title={logoutLabel} placement="right">
                   <IconButton
                     type="button"

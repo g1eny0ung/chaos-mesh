@@ -64,6 +64,7 @@ import type {
   TypesPhysicalMachine,
   TypesPod,
   TypesSchedule,
+  TypesScheduleArchive,
   TypesScheduleDetail,
   TypesStatusCheckTemplate,
   TypesStatusCheckTemplateBase,
@@ -477,7 +478,7 @@ export const useDeleteArchivesSchedules = <TError = UtilsAPIError, TContext = un
  * @summary Get archived schedule experiments.
  */
 export const getArchivesSchedules = (params?: GetArchivesSchedulesParams, signal?: AbortSignal) => {
-  return customInstance<TypesArchive[]>({ url: `/archives/schedules`, method: 'GET', params, signal })
+  return customInstance<TypesScheduleArchive[]>({ url: `/archives/schedules`, method: 'GET', params, signal })
 }
 
 export const getGetArchivesSchedulesQueryKey = (params?: GetArchivesSchedulesParams) => {

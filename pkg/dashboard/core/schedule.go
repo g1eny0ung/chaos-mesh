@@ -27,6 +27,9 @@ type ScheduleStore interface {
 	// ListMeta returns schedule metadata list from the datastore.
 	ListMeta(ctx context.Context, namespace, name string, archived bool) ([]*ScheduleMeta, error)
 
+	// ListArchived returns archived schedules and their saved definitions.
+	ListArchived(ctx context.Context, namespace, name string) ([]*Schedule, error)
+
 	// FindByUID returns a schedule by UID.
 	FindByUID(ctx context.Context, UID string) (*Schedule, error)
 

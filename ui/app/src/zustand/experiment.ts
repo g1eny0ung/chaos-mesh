@@ -29,6 +29,7 @@ export const useExperimentStore = create(
   combine(
     {
       fromExternal: false,
+      externalRevision: 0,
       step1: false,
       step2: false,
       env: 'k8s' as Env,
@@ -75,15 +76,16 @@ export const useExperimentStore = create(
           spec: AnyObject
           basic: AnyObject
         }) => {
-          set({
+          set((state) => ({
             fromExternal: true,
+            externalRevision: state.externalRevision + 1,
             step1: false,
             step2: false,
             env,
             kindAction,
             spec,
             basic,
-          })
+          }))
         },
         reset: () => {
           set({

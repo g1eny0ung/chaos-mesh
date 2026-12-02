@@ -17,7 +17,6 @@
 import { usePostSchedules } from '@/openapi'
 import { useComponentActions } from '@/zustand/component'
 import { useExperimentActions } from '@/zustand/experiment'
-import { Grid } from '@mui/joy'
 import { useIntl } from 'react-intl'
 import { useNavigate } from 'react-router'
 
@@ -48,13 +47,7 @@ const New = () => {
       .catch(console.error)
   }
 
-  return (
-    <Grid container spacing={3}>
-      <Grid xs={12} xl={9}>
-        <NewExperiment inSchedule={true} onSubmit={onSubmit} />
-      </Grid>
-    </Grid>
-  )
+  return <NewExperiment inSchedule onSubmit={onSubmit} />
 }
 
 export default New

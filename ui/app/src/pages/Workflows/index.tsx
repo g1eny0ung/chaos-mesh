@@ -15,10 +15,12 @@
  *
  */
 import { useNamespace } from '@/api/namespace'
-import { resourceQueryOptions } from '@/api/queryUtils'
+import { isPermissionDenied, resourceQueryOptions } from '@/api/queryUtils'
 import { getWorkflowsUid, useDeleteWorkflowsUid, useGetWorkflows, usePostWorkflows } from '@/openapi'
 import type { CoreWorkflowMeta } from '@/openapi/index.schemas'
+import { showActionPermissionError } from '@/reactQueryClient'
 import { useComponentActions } from '@/zustand/component'
+import { useSettingStore } from '@/zustand/setting'
 import { useSystemStore } from '@/zustand/system'
 import AccountTreeOutlinedIcon from '@mui/icons-material/AccountTreeOutlined'
 import AddIcon from '@mui/icons-material/Add'
@@ -31,7 +33,11 @@ import { useNavigate } from 'react-router'
 import { v4 as uuidv4 } from 'uuid'
 
 import DataTable from '@/components/DataTable'
+import ResourceListToolbar from '@/components/DataTable/ResourceListToolbar'
 import SelectionSummary from '@/components/DataTable/SelectionSummary'
+import filterByName from '@/components/DataTable/filterByName'
+import { selectionTableStyles } from '@/components/DataTable/selectionLayout'
+import ListTimestamp from '@/components/ListTimestamp'
 import LoadErrorAlert from '@/components/LoadErrorAlert'
 import LoadingOverlay from '@/components/LoadingOverlay'
 import NotFound from '@/components/NotFound'
@@ -40,7 +46,7 @@ import PanelCard from '@/components/PanelCard'
 import StatusLabel from '@/components/StatusLabel'
 import i18n, { T } from '@/components/T'
 
-import { comparator, format, toRelative } from '@/lib/luxon'
+import { comparator } from '@/lib/luxon'
 
 const compactIconSx = { fontSize: 16 }
 
@@ -52,8 +58,10 @@ export default function Workflows() {
   const navigate = useNavigate()
   const intl = useIntl()
   const lang = useSystemStore((state) => state.lang)
+  const eventTimeFormat = useSettingStore((state) => state.eventTimeFormat)
 
   const namespace = useNamespace()
+  const [nameQuery, setNameQuery] = useState('')
   const [selectedUids, setSelectedUids] = useState<Set<string>>(() => new Set())
 
   const { setAlert, setConfirm } = useComponentActions()
@@ -75,9 +83,12 @@ export default function Workflows() {
     },
   )
   const isEmpty = !isLoading && workflows.length === 0
-  const selectableUids = workflows.flatMap(({ uid }) => (uid ? [uid] : []))
-  const selectedCount = selectableUids.filter((uid) => selectedUids.has(uid)).length
-  const { mutateAsync: deleteWorkflows } = useDeleteWorkflowsUid()
+  const filteredWorkflows = filterByName(workflows, nameQuery)
+  const selectableUids = filteredWorkflows.flatMap(({ uid }) => (uid ? [uid] : []))
+  const selectedVisibleUids = selectableUids.filter((uid) => selectedUids.has(uid))
+  const { mutateAsync: deleteWorkflows } = useDeleteWorkflowsUid({
+    mutation: { meta: { permissionErrorToast: false } },
+  })
   const { mutateAsync: createWorkflows } = usePostWorkflows()
 
   const selectWorkflow = (uid: string | undefined, checked: boolean) => {
@@ -94,27 +105,46 @@ export default function Workflows() {
     })
   }
 
+  const archiveWorkflows = async (uids: string[]) => {
+    const results = await Promise.allSettled(uids.map((uid) => deleteWorkflows({ uid })))
+    const archived = new Set(uids.filter((_, index) => results[index].status === 'fulfilled'))
+
+    setSelectedUids((current) => new Set([...current].filter((uid) => !archived.has(uid))))
+
+    const failures = results.filter((result) => result.status === 'rejected')
+    const denied = failures.filter(({ reason }) => isPermissionDenied(reason)).length
+    if (failures.length === 0) {
+      setAlert({ type: 'success', message: i18n('confirm.success.archive', intl) })
+    } else if (denied === 1 && uids.length === 1) {
+      setAlert({ type: 'error', message: i18n('workflows.archivePermissionDenied', intl) })
+    } else if (uids.length > 1) {
+      const id = denied > 0 ? 'workflows.archiveFailedWithPermissionDenied' : 'workflows.archiveFailed'
+      setAlert({ type: 'error', message: intl.formatMessage({ id }, { count: failures.length, denied }) })
+    }
+    await refetch()
+  }
+
   const handleArchive = (workflow: CoreWorkflowMeta) =>
     setConfirm({
       title: `${i18n('archives.single', intl)} ${workflow.name}`,
       description: i18n('workflows.deleteDesc', intl),
-      handle: () => {
-        deleteWorkflows({ uid: workflow.uid! })
-          .then(() => {
-            setAlert({
-              type: 'success',
-              message: i18n('confirm.success.archive', intl),
-            })
+      handle: () => archiveWorkflows([workflow.uid!]),
+    })
 
-            refetch()
-          })
-          .catch(console.error)
-      },
+  const handleBatchArchive = () =>
+    setConfirm({
+      title: i18n('workflows.deleteMulti', intl),
+      description: i18n('workflows.deleteMultiDesc', intl),
+      handle: () => archiveWorkflows(selectedVisibleUids),
     })
 
   const handleReRun = async (uid: uuid) => {
-    const { name, kube_object } = await getWorkflowsUid(uid)
+    const workflow = await getWorkflowsUid(uid).catch((error: unknown) => {
+      showActionPermissionError(error)
+    })
+    if (!workflow) return
 
+    const { name, kube_object } = workflow
     setConfirm({
       title: intl.formatMessage({ id: 'workflows.rerunTitle' }, { name }),
       description: i18n('workflows.rerunDesc', intl),
@@ -143,15 +173,11 @@ export default function Workflows() {
     })
   }
 
-  const workflowTime = (workflow: CoreWorkflowMeta) => {
-    if (workflow.status === 'finished' && workflow.end_time) {
-      return intl.formatMessage({ id: 'workflows.endedAt' }, { time: format(workflow.end_time, lang) })
-    }
-
-    return workflow.created_at
-      ? intl.formatMessage({ id: 'workflows.createdAt' }, { time: toRelative(workflow.created_at, lang) ?? '-' })
-      : '-'
-  }
+  const renderTime = (timestamp?: string) => (
+    <Typography component="span" level="body-sm">
+      <ListTimestamp timestamp={timestamp} locale={lang} mode={eventTimeFormat} fallback="—" />
+    </Typography>
+  )
 
   return (
     <>
@@ -187,51 +213,59 @@ export default function Workflows() {
             <LoadingOverlay contained />
           </Box>
         ) : !isEmpty ? (
-          <>
-            <Box
-              sx={{
-                display: 'flex',
-                alignItems: 'center',
-                gap: 1,
-                minHeight: 48,
-                px: 2,
-                py: 1,
-                borderBottom: '1px solid',
-                borderColor: 'divider',
+          <Box sx={{ display: 'flex', flex: 1, minHeight: 0, flexDirection: 'column' }}>
+            <ResourceListToolbar
+              query={nameQuery}
+              onQueryChange={(value) => {
+                setNameQuery(value)
+                setSelectedUids(new Set())
               }}
             >
               <SelectionSummary
                 selectableCount={selectableUids.length}
-                selectedCount={selectedCount}
-                totalCount={workflows.length}
+                selectedCount={selectedVisibleUids.length}
+                totalCount={filteredWorkflows.length}
                 countMessages={{ selected: 'workflows.selectedCount', total: 'workflows.totalCount' }}
-                disabled={selectableUids.length === 0}
                 onSelectAll={(checked) => setSelectedUids(new Set(checked ? selectableUids : []))}
               />
-            </Box>
+              {selectedVisibleUids.length > 0 && (
+                <Button
+                  size="sm"
+                  variant="plain"
+                  color="neutral"
+                  startDecorator={<ArchiveOutlinedIcon sx={compactIconSx} />}
+                  onClick={handleBatchArchive}
+                >
+                  {i18n('archives.single', intl)}
+                </Button>
+              )}
+            </ResourceListToolbar>
 
             <DataTable
               label={i18n('workflows.title', intl)}
               scrollSx={{ maxHeight: 'calc(100dvh - 210px)' }}
               size="sm"
               sx={{
-                '--TableCell-paddingX': '0.875rem',
+                ...selectionTableStyles,
                 '--Table-headerUnderlineThickness': '1px',
                 '& tbody td': { paddingBlock: '0.75rem', verticalAlign: 'middle' },
               }}
             >
               <thead>
                 <tr>
-                  <th style={{ width: 44 }} />
+                  <th />
                   <th>{i18n('common.name', intl)}</th>
                   <th>{i18n('k8s.namespace', intl)}</th>
-                  <th>{i18n('workflow.time', intl)}</th>
-                  <th style={{ width: 150 }}>{i18n('common.status', intl)}</th>
+                  <th scope="col" style={{ width: 150 }}>
+                    {i18n('common.status', intl)}
+                  </th>
+                  <th scope="col">{i18n('workflows.startTime', intl)}</th>
+                  <th scope="col">{i18n('workflows.endTime', intl)}</th>
                   <th style={{ width: '1%', paddingLeft: 20 }}>{i18n('common.operation', intl)}</th>
                 </tr>
               </thead>
               <tbody>
-                {workflows.map((workflow) => (
+                {filteredWorkflows.map((workflow) => (
                   <tr key={workflow.uid ?? workflow.id}>
                     <td>
                       <Checkbox
@@ -259,18 +293,17 @@ export default function Workflows() {
                     </td>
                     <td>{workflow.namespace}</td>
                     <td>
-                      <Typography level="body-sm">{workflowTime(workflow)}</Typography>
-                    </td>
-                    <td>
                       <StatusLabel status={workflow.status ?? 'unknown'} />
                     </td>
+                    <td>{renderTime(workflow.created_at)}</td>
+                    <td>{renderTime(workflow.end_time)}</td>
                     <td>
                       <Box sx={{ display: 'flex', alignItems: 'center' }}>
                         {workflow.status === 'finished' && (
                           <IconButton
                             size="sm"
                             variant="plain"
-                            color="primary"
+                            color="neutral"
                             title={i18n('workflows.rerun', intl)}
                             onClick={() => handleReRun(workflow.uid!)}
                           >
@@ -292,7 +325,7 @@ export default function Workflows() {
                 ))}
               </tbody>
             </DataTable>
-          </>
+          </Box>
         ) : !isError ? (
           <NotFound illustrated>
             <Typography>{i18n('workflows.notFound', intl)}</Typography>

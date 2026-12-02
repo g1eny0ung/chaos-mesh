@@ -21,6 +21,7 @@ import { Checkbox, Stack } from '@mui/joy'
 import { Form, Formik, type FormikValues, useFormikContext } from 'formik'
 
 import { Submit } from '@/components/FormField'
+import FormikEffect from '@/components/FormikEffect'
 import MoreOptions from '@/components/MoreOptions'
 import Scope from '@/components/Scope'
 import { T } from '@/components/T'
@@ -79,9 +80,11 @@ export default function KubernetesActionEditor({
   kind,
   action,
   onSubmit,
+  onDraft,
 }: {
   kind: string
   action?: string
+  onDraft: (values: FormikValues) => void
   onSubmit: (values: FormikValues) => void
 }) {
   const saved = useExperimentStore((state) => state.spec)
@@ -96,6 +99,7 @@ export default function KubernetesActionEditor({
       onSubmit={onSubmit}
     >
       <Form>
+        <FormikEffect didUpdate={onDraft} />
         <Stack spacing={1.5}>
           <KubernetesActionFields form={form} />
           <Submit />

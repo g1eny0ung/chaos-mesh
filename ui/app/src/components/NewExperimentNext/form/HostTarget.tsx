@@ -16,18 +16,32 @@
  */
 import { physicalMachineActionGroups } from '@/formik/hostActions'
 import { useExperimentActions, useExperimentStore } from '@/zustand/experiment'
-import { FormControl, FormLabel, Option, Select, Stack } from '@mui/joy'
+import { Divider, Stack } from '@mui/joy'
 import { Form, Formik, type FormikValues } from 'formik'
 import { useState } from 'react'
+import { useIntl } from 'react-intl'
 
 import { HostActionFields } from '@/components/AutoForm/HostActionFields'
 import { hostActionInitialValues, hostActionSchema } from '@/components/AutoForm/hostActionForm'
 import { Submit } from '@/components/FormField'
-import { T } from '@/components/T'
+import FormikEffect from '@/components/FormikEffect'
+import HostActionGroupIcon from '@/components/HostActionGroupIcon'
+import i18n from '@/components/T'
+
+import SelectionCard, { SelectionGrid } from '../SelectionCard'
 
 const groups = Object.entries(physicalMachineActionGroups).map(([name, actions]) => ({ name, actions }))
 
-export default function HostTarget({ action, onSubmit }: { action: string; onSubmit: (values: FormikValues) => void }) {
+export default function HostTarget({
+  action,
+  onSubmit,
+  onDraft,
+}: {
+  action: string
+  onSubmit: (values: FormikValues) => void
+  onDraft: (values: FormikValues) => void
+}) {
+  const intl = useIntl()
   const spec = useExperimentStore((state) => state.spec)
   const { setKindAction, setSpec } = useExperimentActions()
   const [selectedGroup, setSelectedGroup] = useState('')
@@ -41,64 +55,48 @@ export default function HostTarget({ action, onSubmit }: { action: string; onSub
   }
 
   return (
-    <Stack spacing={1.5}>
-      <FormControl>
-        <FormLabel>
-          <T id="newE.target.hostActionGroup" />
-        </FormLabel>
-        <Select
-          size="sm"
-          value={group?.name ?? null}
-          onChange={(_, name) => {
-            if (name) {
+    <>
+      <SelectionGrid label={i18n('newE.target.hostActionGroup', intl)}>
+        {groups.map(({ name }) => (
+          <SelectionCard
+            key={name}
+            label={name}
+            icon={<HostActionGroupIcon name={name} />}
+            selected={group?.name === name}
+            onSelect={() => {
               setSelectedGroup(name)
               selectAction('')
-            }
-          }}
-        >
-          {groups.map(({ name }) => (
-            <Option key={name} value={name}>
-              {name}
-            </Option>
-          ))}
-        </Select>
-      </FormControl>
-      {group && (
-        <FormControl>
-          <FormLabel>
-            <T id="newE.target.hostAction" />
-          </FormLabel>
-          <Select
-            size="sm"
-            value={action || null}
-            onChange={(_, next) => {
-              if (next) selectAction(next)
             }}
-          >
-            {group.actions.map((item) => (
-              <Option key={item} value={item}>
-                {item}
-              </Option>
-            ))}
-          </Select>
-        </FormControl>
+          />
+        ))}
+      </SelectionGrid>
+      {group && (
+        <SelectionGrid withDivider label={i18n('newE.target.hostAction', intl)}>
+          {group.actions.map((item) => (
+            <SelectionCard key={item} label={item} selected={action === item} onSelect={() => selectAction(item)} />
+          ))}
+        </SelectionGrid>
       )}
       {action && group?.actions.some((item) => item === action) && (
-        <Formik
-          key={action}
-          enableReinitialize
-          initialValues={hostActionInitialValues(action, spec)}
-          validationSchema={hostActionSchema(action)}
-          onSubmit={(values) => onSubmit(hostActionSchema(action).cast(values))}
-        >
-          <Form>
-            <Stack spacing={1.5}>
-              <HostActionFields action={action} />
-              <Submit />
-            </Stack>
-          </Form>
-        </Formik>
+        <>
+          <Divider sx={{ my: 4 }} />
+          <Formik
+            key={action}
+            enableReinitialize
+            initialValues={hostActionInitialValues(action, spec)}
+            validationSchema={hostActionSchema(action)}
+            onSubmit={(values) => onSubmit(hostActionSchema(action).cast(values))}
+          >
+            <Form>
+              <FormikEffect didUpdate={onDraft} />
+              <Stack spacing={1.5}>
+                <HostActionFields action={action} />
+                <Submit />
+              </Stack>
+            </Form>
+          </Formik>
+        </>
       )}
-    </Stack>
+    </>
   )
 }

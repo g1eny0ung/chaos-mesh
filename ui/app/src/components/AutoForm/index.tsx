@@ -23,6 +23,7 @@ import type { FormikConfig, FormikValues } from 'formik'
 
 import { SelectField, Submit } from '@/components/FormField'
 import { SpecialTemplateType } from '@/components/NewWorkflowNext/utils/convert'
+import ScheduleFields from '@/components/Schedule/ScheduleFields'
 import Scope from '@/components/Scope'
 import { T } from '@/components/T'
 
@@ -33,7 +34,6 @@ import { concatKindAction } from '@/lib/utils'
 import { HostActionFields } from './HostActionFields'
 import Info from './Info'
 import { KubernetesActionFields } from './KubernetesActionFields'
-import Schedule from './Schedule'
 import StatusCheckFields from './StatusCheckFields'
 import {
   Belong,
@@ -181,7 +181,7 @@ const AutoForm: ReactFCWithChildren<AutoFormProps> = ({
                     />
                     <FormHelperText>{`Check the box to convert ${kindAction} into a Schedule.`}</FormHelperText>
                   </FormControl>
-                  {scheduled && <Schedule />}
+                  {scheduled && <ScheduleFields />}
                 </>
               )}
               <Submit />

@@ -30,6 +30,7 @@ const Welcome = ({ onStartTour, onDismiss }: { onStartTour: () => void; onDismis
       variant="outlined"
       sx={{
         width: '100%',
+        overflow: 'clip',
         display: 'grid',
         alignItems: 'center',
         gap: 2,
