@@ -459,6 +459,8 @@
       "manager": "Manager",
       "clustered": "Cluster scoped",
       "role": "Role",
+      "allowPhysicalMachine": "Allow physical machine operations",
+      "allowPhysicalMachineHelp": "Adds cluster-wide permission for physical machine operations.",
       "nameValidation": "The token name is required",
       "token": "Token",
       "tokenValidation": "The token is required",

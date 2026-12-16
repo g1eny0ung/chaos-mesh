@@ -1587,6 +1587,8 @@ spec:
             required:
             - experiment
             type: object
+        required:
+        - spec
         type: object
     served: true
     storage: true
@@ -1911,6 +1913,7 @@ spec:
                 type: string
               volumePath:
                 description: VolumePath represents the mount path of injected volume
+                minLength: 1
                 type: string
             required:
             - action
@@ -2011,6 +2014,8 @@ spec:
             required:
             - experiment
             type: object
+        required:
+        - spec
         type: object
     served: true
     storage: true
@@ -2393,6 +2398,8 @@ spec:
             required:
             - experiment
             type: object
+        required:
+        - spec
         type: object
     served: true
     storage: true
@@ -5224,6 +5231,18 @@ spec:
                     source:
                       description: Source represents the source of current rules
                       type: string
+                    target:
+                      description: Target overrides the default container and mount
+                        path.
+                      properties:
+                        container:
+                          type: string
+                        volumeMountPath:
+                          type: string
+                      required:
+                      - container
+                      - volumeMountPath
+                      type: object
                     type:
                       description: IOChaosType represents the type of IOChaos Action
                       type: string
@@ -5237,6 +5256,8 @@ spec:
                   type: object
                 type: array
               container:
+                description: Container and VolumeMountPath identify the default target
+                  for actions.
                 type: string
               volumeMountPath:
                 description: |-
@@ -5261,6 +5282,32 @@ spec:
                 description: StartTime represents the start time of a toda process
                 format: int64
                 type: integer
+              targets:
+                description: Targets contains active mounts and mounts with a pending
+                  error.
+                items:
+                  description: PodIOTargetStatus records the helper and rules applied
+                    to a single mount.
+                  properties:
+                    container:
+                      type: string
+                    failedMessage:
+                      type: string
+                    pid:
+                      format: int64
+                      type: integer
+                    rulesHash:
+                      type: string
+                    startTime:
+                      format: int64
+                      type: integer
+                    volumeMountPath:
+                      type: string
+                  required:
+                  - container
+                  - volumeMountPath
+                  type: object
+                type: array
             type: object
         type: object
     served: true
@@ -5316,7 +5363,7 @@ spec:
                     cidrAndPorts:
                       description: |-
                         The contents of ipset.
-                        Only available when IPSetType is NetPortIPSet.
+                        Only available when IPSetType is NetPortIPSet or NetPortIPSetV6.
                       items:
                         description: CidrAndPort represents CIDR and port pair
                         properties:
@@ -5334,7 +5381,7 @@ spec:
                     cidrs:
                       description: |-
                         The contents of ipset.
-                        Only available when IPSetType is NetIPSet.
+                        Only available when IPSetType is NetIPSet or NetIPSetV6.
                       items:
                         type: string
                       type: array
@@ -5371,6 +5418,13 @@ spec:
                     direction:
                       description: The block direction of this iptables rule
                       type: string
+                    ipVersion:
+                      description: IPVersion is the address family of the iptables
+                        chain.
+                      enum:
+                      - ipv4
+                      - ipv6
+                      type: string
                     ipsets:
                       description: The name of related ipset
                       items:
@@ -5380,6 +5434,10 @@ spec:
                     name:
                       description: The name of iptables chain
                       type: string
+                    optional:
+                      description: Optional allows skipping the rule when the firewall
+                        table for its IP version is unavailable.
+                      type: boolean
                     partitionBehavior:
                       description: |-
                         PartitionBehavior defines whether matching packets are dropped or rejected.
@@ -5499,8 +5557,19 @@ spec:
                       - duplicate
                       type: object
                     ipset:
-                      description: The name of target ipset
+                      description: The name of target IPv4 ipset
                       type: string
+                    ipsetOptional:
+                      description: IPSetOptional allows skipping the IPv4 filter when
+                        the IPv4 firewall table is unavailable.
+                      type: boolean
+                    ipsetV6:
+                      description: The name of target IPv6 ipset
+                      type: string
+                    ipsetV6Optional:
+                      description: IPSetV6Optional allows skipping the IPv6 filter
+                        when the IPv6 firewall table is unavailable.
+                      type: boolean
                     loss:
                       description: Loss represents the detail about loss action
                       properties:
@@ -6761,6 +6830,7 @@ spec:
                   volumePath:
                     description: VolumePath represents the mount path of injected
                       volume
+                    minLength: 1
                     type: string
                 required:
                 - action
@@ -10363,6 +10433,7 @@ spec:
                             volumePath:
                               description: VolumePath represents the mount path of
                                 injected volume
+                              minLength: 1
                               type: string
                           required:
                           - action
@@ -13620,6 +13691,7 @@ spec:
                                 volumePath:
                                   description: VolumePath represents the mount path
                                     of injected volume
+                                  minLength: 1
                                   type: string
                               required:
                               - action
@@ -16237,6 +16309,14 @@ spec:
                                   description: Criteria defines how to determine the
                                     result of the status check.
                                   properties:
+                                    expression:
+                                      description: |-
+                                        Expression is an optional CEL expression evaluated against the response
+                                        body, which is decoded as JSON and exposed as `response`.
+                                        It must evaluate to a bool, and the check only passes when both the
+                                        status code matches and the expression returns true.
+                                        For example: `double(response.data.result[0].value[1]) < 0.15`.
+                                      type: string
                                     statusCode:
                                       description: |-
                                         StatusCode defines the expected http status code for the request.
@@ -20552,6 +20632,14 @@ spec:
                     description: Criteria defines how to determine the result of the
                       status check.
                     properties:
+                      expression:
+                        description: |-
+                          Expression is an optional CEL expression evaluated against the response
+                          body, which is decoded as JSON and exposed as `response`.
+                          It must evaluate to a bool, and the check only passes when both the
+                          status code matches and the expression returns true.
+                          For example: `double(response.data.result[0].value[1]) < 0.15`.
+                        type: string
                       statusCode:
                         description: |-
                           StatusCode defines the expected http status code for the request.
@@ -22482,6 +22570,7 @@ spec:
                   volumePath:
                     description: VolumePath represents the mount path of injected
                       volume
+                    minLength: 1
                     type: string
                 required:
                 - action
@@ -25658,6 +25747,7 @@ spec:
                       volumePath:
                         description: VolumePath represents the mount path of injected
                           volume
+                        minLength: 1
                         type: string
                     required:
                     - action
@@ -29288,6 +29378,7 @@ spec:
                                 volumePath:
                                   description: VolumePath represents the mount path
                                     of injected volume
+                                  minLength: 1
                                   type: string
                               required:
                               - action
@@ -32589,6 +32680,7 @@ spec:
                                     volumePath:
                                       description: VolumePath represents the mount
                                         path of injected volume
+                                      minLength: 1
                                       type: string
                                   required:
                                   - action
@@ -35238,6 +35330,14 @@ spec:
                                       description: Criteria defines how to determine
                                         the result of the status check.
                                       properties:
+                                        expression:
+                                          description: |-
+                                            Expression is an optional CEL expression evaluated against the response
+                                            body, which is decoded as JSON and exposed as `response`.
+                                            It must evaluate to a bool, and the check only passes when both the
+                                            status code matches and the expression returns true.
+                                            For example: `double(response.data.result[0].value[1]) < 0.15`.
+                                          type: string
                                         statusCode:
                                           description: |-
                                             StatusCode defines the expected http status code for the request.
@@ -39501,6 +39601,14 @@ spec:
                         description: Criteria defines how to determine the result
                           of the status check.
                         properties:
+                          expression:
+                            description: |-
+                              Expression is an optional CEL expression evaluated against the response
+                              body, which is decoded as JSON and exposed as `response`.
+                              It must evaluate to a bool, and the check only passes when both the
+                              status code matches and the expression returns true.
+                              For example: `double(response.data.result[0].value[1]) < 0.15`.
+                            type: string
                           statusCode:
                             description: |-
                               StatusCode defines the expected http status code for the request.
@@ -44887,6 +44995,7 @@ spec:
                         volumePath:
                           description: VolumePath represents the mount path of injected
                             volume
+                          minLength: 1
                           type: string
                       required:
                       - action
@@ -48117,6 +48226,7 @@ spec:
                             volumePath:
                               description: VolumePath represents the mount path of
                                 injected volume
+                              minLength: 1
                               type: string
                           required:
                           - action
@@ -50699,6 +50809,14 @@ spec:
                               description: Criteria defines how to determine the result
                                 of the status check.
                               properties:
+                                expression:
+                                  description: |-
+                                    Expression is an optional CEL expression evaluated against the response
+                                    body, which is decoded as JSON and exposed as `response`.
+                                    It must evaluate to a bool, and the check only passes when both the
+                                    status code matches and the expression returns true.
+                                    For example: `double(response.data.result[0].value[1]) < 0.15`.
+                                  type: string
                                 statusCode:
                                   description: |-
                                     StatusCode defines the expected http status code for the request.

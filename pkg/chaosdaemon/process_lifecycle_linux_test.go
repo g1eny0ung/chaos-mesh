@@ -192,13 +192,13 @@ wait "$worker"
 		Expect(runtimeClient.containerCalls).To(Equal(1))
 	})
 
-	for _, mode := range []string{"ready", "reject update", "not ready"} {
+	for _, mode := range []string{"ready", "reject update", "not ready", "unresponsive"} {
 		It("manages the I/O helper when it is "+mode, func(ctx SpecContext) {
 			executable, err := os.Executable()
 			Expect(err).NotTo(HaveOccurred())
 			DeferCleanup(mock.With("MockProcessBuild", func(_ context.Context, command string, args ...string) *exec.Cmd {
 				Expect(command).To(Equal(todaBin))
-				Expect(args).To(Equal([]string{"--path", "/fixture", "--verbose", "info"}))
+				Expect(args).To(Or(Equal([]string{"--path", "/fixture", "--verbose", "info"}), Equal([]string{"--path", "/more", "--verbose", "info"})))
 				child := exec.CommandContext(ctx, executable, "-test.run=^TestIOHelperFixture$")
 				child.Env = append(os.Environ(), "CHAOS_MESH_IO_TEST_MODE="+mode)
 				return child
@@ -206,13 +206,19 @@ wait "$worker"
 			Expect(mock.On("MockProcessBuild")).NotTo(BeNil(), "run with the repository's failpoint instrumentation")
 
 			req := &pb.ApplyIOChaosRequest{ContainerId: "fixture", Volume: "/fixture", Actions: `[{"type":"latency","path":"/sample","percent":100,"latency":"5ms"}]`}
+			if mode == "unresponsive" {
+				server.todaStartupTimeout = 100 * time.Millisecond
+			}
 			if mode != "ready" {
 				for range 2 {
 					response, err := server.ApplyIOChaos(ctx, req)
 					Expect(response).To(BeNil())
 					msg := "toda update RPC failed"
-					if mode == "not ready" {
+					switch mode {
+					case "not ready":
 						msg = "startup takes too long"
+					case "unresponsive":
+						msg = "toda startup timed out after 100ms"
 					}
 					Expect(err).To(MatchError(ContainSubstring(msg)))
 				}
@@ -225,6 +231,10 @@ wait "$worker"
 			Expect(first.GetInstance()).To(BeNumerically(">", 0))
 			Expect(first.GetStartTime()).To(BeNumerically(">", 0))
 
+			other, err := server.ApplyIOChaos(ctx, &pb.ApplyIOChaosRequest{ContainerId: req.ContainerId, Volume: "/more", Actions: req.Actions})
+			Expect(err).NotTo(HaveOccurred())
+			Expect(other.InstanceUid).NotTo(Equal(first.InstanceUid))
+
 			// A replacement from an older controller identifies the first process by PID and start time.
 			req.Instance, req.StartTime = first.Instance, first.StartTime
 			second, err := server.ApplyIOChaos(ctx, req)
@@ -236,6 +246,11 @@ wait "$worker"
 			Expect(server.ApplyIOChaos(ctx, &pb.ApplyIOChaosRequest{InstanceUid: second.InstanceUid, Actions: "[]"})).
 				To(Equal(&pb.ApplyIOChaosResponse{}))
 			Expect(server.backgroundProcessManager.GetUID(bpm.ProcessPair{Pid: int(second.Instance), CreateTime: second.StartTime})).To(BeEmpty())
+			uid, found := server.backgroundProcessManager.GetUID(bpm.ProcessPair{Pid: int(other.Instance), CreateTime: other.StartTime})
+			Expect(found).To(BeTrue())
+			Expect(uid).To(Equal(other.InstanceUid))
+			Expect(server.ApplyIOChaos(ctx, &pb.ApplyIOChaosRequest{InstanceUid: other.InstanceUid, Actions: "[]"})).
+				To(Equal(&pb.ApplyIOChaosResponse{}))
 		}, SpecTimeout(10*time.Second))
 	}
 })
@@ -268,6 +283,8 @@ func TestIOHelperFixture(t *testing.T) {
 		}
 		body := map[string]any{"jsonrpc": "2.0", "id": request.ID}
 		switch {
+		case mode == "unresponsive":
+			continue
 		case request.Method == "update" && mode != "reject update":
 			var params [][]v1alpha1.IOChaosAction
 			if err := json.Unmarshal(request.Params, &params); err != nil {

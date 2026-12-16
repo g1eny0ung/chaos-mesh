@@ -22,6 +22,7 @@ import {
   Button,
   Checkbox,
   FormControl,
+  FormHelperText,
   FormLabel,
   Option,
   Select,
@@ -47,8 +48,13 @@ const RBACGenerator = ({ expanded, setupId, children }: RBACGeneratorProps) => {
   const intl = useIntl()
   const { setAlert } = useComponentActions()
   const containerRef = useRef<HTMLDivElement>(null)
-  const [options, setOptions] = useState({ namespace: 'default', role: 'viewer', clustered: false })
-  const { role, clustered } = options
+  const [options, setOptions] = useState({
+    namespace: 'default',
+    role: 'viewer',
+    clustered: false,
+    allowPhysicalMachine: false,
+  })
+  const { role, clustered, allowPhysicalMachine } = options
   const [kubernetesVersion, setKubernetesVersion] = useState<'1.24+' | '<1.24'>('1.24+')
   const useTokenRequest = kubernetesVersion === '1.24+'
 
@@ -58,7 +64,7 @@ const RBACGenerator = ({ expanded, setupId, children }: RBACGeneratorProps) => {
   const availableNamespaces = namespaces?.length ? namespaces : [options.namespace]
   const namespace = availableNamespaces.includes(options.namespace) ? options.namespace : availableNamespaces[0]
   const { data, isPending, isError } = useGetCommonRbacConfig(
-    { namespace: clustered ? '' : namespace, role },
+    { namespace: clustered ? '' : namespace, role, allowPhysicalMachine },
     { query: { enabled: expanded, staleTime: Infinity } },
   )
   const [account, yaml] = Object.entries(data ?? {})[0] ?? []
@@ -122,7 +128,12 @@ const RBACGenerator = ({ expanded, setupId, children }: RBACGeneratorProps) => {
                   <FormLabel>
                     <T id="settings.addToken.role" />
                   </FormLabel>
-                  <Select value={role} onChange={(_, value) => value && setOptions({ ...options, role: value })}>
+                  <Select
+                    value={role}
+                    onChange={(_, value) =>
+                      value && setOptions({ ...options, role: value, allowPhysicalMachine: false })
+                    }
+                  >
                     <Option value="viewer">
                       <T id="settings.addToken.viewer" />
                     </Option>
@@ -132,6 +143,19 @@ const RBACGenerator = ({ expanded, setupId, children }: RBACGeneratorProps) => {
                   </Select>
                 </FormControl>
               </Box>
+              {role === 'manager' && (
+                <FormControl size="sm">
+                  <Checkbox
+                    label={<T id="settings.addToken.allowPhysicalMachine" />}
+                    checked={allowPhysicalMachine}
+                    onChange={(event) => setOptions({ ...options, allowPhysicalMachine: event.target.checked })}
+                    slotProps={{ input: { 'aria-describedby': `${setupId}-physical-machine-help` } }}
+                  />
+                  <FormHelperText id={`${setupId}-physical-machine-help`}>
+                    <T id="settings.addToken.allowPhysicalMachineHelp" />
+                  </FormHelperText>
+                </FormControl>
+              )}
               <Stack
                 direction="row"
                 sx={{ alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 1 }}

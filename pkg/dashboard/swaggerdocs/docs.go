@@ -830,6 +830,12 @@ const docTemplate = `{
                         "description": "The role of RBAC",
                         "name": "role",
                         "in": "query"
+                    },
+                    {
+                        "type": "boolean",
+                        "description": "Include cluster-wide physical-machine use permission for managers",
+                        "name": "allowPhysicalMachine",
+                        "in": "query"
                     }
                 ],
                 "responses": {
@@ -840,6 +846,12 @@ const docTemplate = `{
                             "additionalProperties": {
                                 "type": "string"
                             }
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_chaos-mesh_chaos-mesh_pkg_dashboard_apiserver_utils.APIError"
                         }
                     },
                     "500": {
@@ -3613,6 +3625,10 @@ const docTemplate = `{
         "github_com_chaos-mesh_chaos-mesh_api_v1alpha1.HTTPCriteria": {
             "type": "object",
             "properties": {
+                "expression": {
+                    "description": "Expression is an optional CEL expression evaluated against the response\nbody, which is decoded as JSON and exposed as ` + "`" + `response` + "`" + `.\nIt must evaluate to a bool, and the check only passes when both the\nstatus code matches and the expression returns true.\nFor example: ` + "`" + `double(response.data.result[0].value[1]) \u003c 0.15` + "`" + `.\n+optional",
+                    "type": "string"
+                },
                 "statusCode": {
                     "description": "StatusCode defines the expected http status code for the request.\nA statusCode string could be a single code (e.g. 200), or\nan inclusive range (e.g. 200-400, both ` + "`" + `200` + "`" + ` and ` + "`" + `400` + "`" + ` are included).",
                     "type": "string"
@@ -3790,7 +3806,7 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "volumePath": {
-                    "description": "VolumePath represents the mount path of injected volume",
+                    "description": "VolumePath represents the mount path of injected volume\n+kubebuilder:validation:MinLength=1",
                     "type": "string"
                 }
             }

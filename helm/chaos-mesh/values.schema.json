@@ -79,6 +79,9 @@
                 "imagePullPolicy": {
                     "type": "string"
                 },
+                "iptablesMode": {
+                    "type": "string"
+                },
                 "mtls": {
                     "type": "object",
                     "properties": {
@@ -134,6 +137,9 @@
                     "type": "object"
                 },
                 "socketPath": {
+                    "type": "string"
+                },
+                "todaStartupTimeout": {
                     "type": "string"
                 },
                 "tolerations": {
@@ -977,6 +983,9 @@
                     "type": "object"
                 }
             }
+        },
+        "skipCheckForRevision": {
+            "type": "integer"
         },
         "timezone": {
             "type": "string"

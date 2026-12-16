@@ -945,6 +945,15 @@ definitions:
     type: object
   github_com_chaos-mesh_chaos-mesh_api_v1alpha1.HTTPCriteria:
     properties:
+      expression:
+        description: |-
+          Expression is an optional CEL expression evaluated against the response
+          body, which is decoded as JSON and exposed as `response`.
+          It must evaluate to a bool, and the check only passes when both the
+          status code matches and the expression returns true.
+          For example: `double(response.data.result[0].value[1]) < 0.15`.
+          +optional
+        type: string
       statusCode:
         description: |-
           StatusCode defines the expected http status code for the request.
@@ -1118,7 +1127,9 @@ definitions:
           +optional
         type: string
       volumePath:
-        description: VolumePath represents the mount path of injected volume
+        description: |-
+          VolumePath represents the mount path of injected volume
+          +kubebuilder:validation:MinLength=1
         type: string
     type: object
   github_com_chaos-mesh_chaos-mesh_api_v1alpha1.IOChaosType:
@@ -8710,6 +8721,10 @@ paths:
         in: query
         name: role
         type: string
+      - description: Include cluster-wide physical-machine use permission for managers
+        in: query
+        name: allowPhysicalMachine
+        type: boolean
       produces:
       - application/json
       responses:
@@ -8719,6 +8734,10 @@ paths:
             additionalProperties:
               type: string
             type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/github_com_chaos-mesh_chaos-mesh_pkg_dashboard_apiserver_utils.APIError'
         "500":
           description: Internal Server Error
           schema:
