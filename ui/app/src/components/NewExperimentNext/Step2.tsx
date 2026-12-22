@@ -15,218 +15,171 @@
  *
  */
 import { Stale } from '@/api/queryUtils'
-import Paper from '@/mui-extends/Paper'
-import SkeletonN from '@/mui-extends/SkeletonN'
-import Space from '@/mui-extends/Space'
 import { useGetCommonChaosAvailableNamespaces } from '@/openapi'
 import { useExperimentActions, useExperimentStore } from '@/zustand/experiment'
 import { useSettingStore } from '@/zustand/setting'
-import CheckIcon from '@mui/icons-material/Check'
-import PublishIcon from '@mui/icons-material/Publish'
-import UndoIcon from '@mui/icons-material/Undo'
-import { Box, Button, Divider, Grid, MenuItem, Typography } from '@mui/material'
-import { Form, Formik } from 'formik'
-import _ from 'lodash'
-import { useEffect, useMemo, useState } from 'react'
+import { Box, Button, Option, Skeleton, Stack, Typography } from '@mui/joy'
+import { ArrowRightIcon, CircleCheckIcon, FileTextIcon, PencilIcon } from 'lucide-react'
+import { memo, useMemo, useState } from 'react'
+import { useFormContext, useWatch } from 'react-hook-form'
+import { useIntl } from 'react-intl'
 
-import { LabelField, SelectField, TextField } from '@/components/FormField'
-import MoreOptions from '@/components/MoreOptions'
-import { Fields as ScheduleSpecificFields, data as scheduleSpecificData } from '@/components/Schedule/types'
-import Scope from '@/components/Scope'
-import DeprecatedAddress from '@/components/Scope/DeprecatedAddress'
-import i18n from '@/components/T'
+import { isInstant } from '@/components/AutoForm/validation'
+import { Form, FormDraft, LabelField, SelectField, TextField, useZodForm } from '@/components/FormField'
+import { FormSection, SectionToggle } from '@/components/FormField/FormSection'
+import PanelCard from '@/components/PanelCard'
+import ScheduleFields from '@/components/Schedule/ScheduleFields'
+import { data as scheduleSpecificData } from '@/components/Schedule/types'
+import Scope, { RemoteTargetNotice } from '@/components/Scope'
+import { T } from '@/components/T'
 
-import { isDeepEmpty } from '@/lib/utils'
+import { experimentDefinition } from '@/lib/experimentCatalog'
+import { type ExperimentFormValues, defaultNamespace } from '@/lib/experimentForm'
+import { usesPhysicalMachineSelector } from '@/lib/physicalMachineSpec'
 
 import basicData, { schema as basicSchema } from './data/basic'
 import Scheduler from './form/Scheduler'
 
 interface Step2Props {
-  inWorkflow?: boolean
+  onDraft: (values: ExperimentFormValues) => void
   inSchedule?: boolean
+  remoteCluster?: string
 }
 
-const Step2: ReactFCWithChildren<Step2Props> = ({ inWorkflow = false, inSchedule = false }) => {
-  const {
-    step2,
-    env,
-    fromExternal,
-    kindAction: [kind],
-    basic,
-  } = useExperimentStore()
-  const { setBasic, setStep2 } = useExperimentActions()
-  const useNewPhysicalMachine = useSettingStore((state) => state.useNewPhysicalMachine)
-  // Keep the targeting method of an imported experiment even if the local preference differs.
-  const useAddress =
-    env === 'physic' &&
-    (fromExternal
-      ? !!basic.spec.address?.length || (isDeepEmpty(basic.spec.selector) && !useNewPhysicalMachine)
-      : !useNewPhysicalMachine)
-  const scopeDisabled = kind === 'AWSChaos' || kind === 'GCPChaos'
-  const schema = basicSchema({ env, scopeDisabled, scheduled: inSchedule, needDeadline: inWorkflow })
-  const originalInit = useMemo(
-    () =>
-      inSchedule
-        ? {
-            metadata: basicData.metadata,
-            spec: {
-              ...basicData.spec,
-              ...scheduleSpecificData,
-            },
-          }
-        : basicData,
-    [inSchedule],
-  )
-  const [init, setInit] = useState(originalInit)
-
-  const { data: namespaces } = useGetCommonChaosAvailableNamespaces({
-    query: {
-      enabled: false,
-      staleTime: Stale.DAY,
-    },
+function BasicInformation({ hasSelector, namespaces }: { hasSelector: boolean; namespaces?: string[] }) {
+  const { getValues } = useFormContext<ExperimentFormValues>()
+  const selected = useWatch({ name: 'spec.selector.namespaces' })
+  const [expanded, setExpanded] = useState(() => {
+    const { labels, annotations } = getValues('metadata')
+    return !!(labels?.length || annotations?.length)
   })
-
-  useEffect(() => {
-    if (!_.isEmpty(basic)) {
-      setInit({
-        metadata: {
-          ...originalInit.metadata,
-          ...basic.metadata,
-        },
-        spec: {
-          ...originalInit.spec,
-          ...basic.spec,
-          selector: {
-            ...originalInit.spec.selector,
-            ...basic.spec.selector,
-          },
-        },
-      })
-    }
-  }, [originalInit, basic])
-
-  const handleOnSubmitStep2 = (_values: Record<string, any>) => {
-    const values = schema.cast(_values) as Record<string, any>
-
-    if (import.meta.env.DEV) {
-      console.info('Debug handleSubmitStep2:', values)
-    }
-
-    setBasic({ ...values, spec: _.omit(values.spec, useAddress ? 'selector' : 'address') })
-    setStep2(true)
-  }
-
-  const handleUndo = () => setStep2(false)
+  const intl = useIntl()
 
   return (
-    <Paper sx={{ borderColor: step2 ? 'success.main' : undefined }}>
-      <Box display="flex" justifyContent="space-between" mb={step2 ? 0 : 6}>
-        <Box display="flex" alignItems="center">
-          {step2 && (
-            <Box display="flex" mr={3}>
-              <CheckIcon sx={{ color: 'success.main' }} />
-            </Box>
-          )}
-          <Typography>{i18n(`${inSchedule ? 'newS' : 'newE'}.titleStep2`)}</Typography>
-        </Box>
-        {step2 && <UndoIcon onClick={handleUndo} sx={{ cursor: 'pointer' }} />}
-      </Box>
-      <Box position="relative" hidden={step2}>
-        <Formik
-          enableReinitialize
-          initialValues={init}
-          validationSchema={schema}
-          validateOnChange={false}
-          onSubmit={handleOnSubmitStep2}
-        >
-          {({ errors, touched }) => (
-            <Form>
-              <Grid container spacing={6}>
-                <Grid item xs={6}>
-                  <Space>
-                    <Typography fontWeight={500}>{i18n('newE.steps.scope')}</Typography>
-                    {useAddress ? (
-                      <DeprecatedAddress />
-                    ) : namespaces ? (
-                      <Scope env={env} kind={kind} namespaces={namespaces} scope="spec.selector" modeScope="spec" />
-                    ) : (
-                      <SkeletonN n={6} />
-                    )}
-                  </Space>
-                </Grid>
-                <Grid item xs={6}>
-                  <Space>
-                    <Typography fontWeight={500}>{i18n('newE.steps.basic')}</Typography>
-                    <TextField
-                      fast
-                      name="metadata.name"
-                      label={i18n('common.name')}
-                      helperText={
-                        errors.metadata?.name && touched.metadata?.name
-                          ? errors.metadata.name
-                          : i18n(`${inSchedule ? 'newS' : 'newE'}.basic.nameHelper`)
-                      }
-                      error={errors.metadata?.name && touched.metadata?.name ? true : false}
-                    />
-                    {inWorkflow && (
-                      <TextField
-                        fast
-                        name="spec.duration"
-                        label={i18n('newW.node.deadline')}
-                        helperText={
-                          errors.spec?.duration && touched.spec?.duration
-                            ? errors.spec?.duration
-                            : i18n('newW.node.deadlineHelper')
-                        }
-                        error={errors.spec?.duration && touched.spec?.duration ? true : false}
-                      />
-                    )}
-                    {inSchedule && <ScheduleSpecificFields errors={errors} touched={touched} />}
-                    <MoreOptions>
-                      {namespaces && (
-                        <SelectField
-                          name="metadata.namespace"
-                          label={i18n('k8s.namespace')}
-                          helperText={i18n('newE.basic.namespaceHelper')}
-                        >
-                          {namespaces.map((n) => (
-                            <MenuItem key={n} value={n}>
-                              {n}
-                            </MenuItem>
-                          ))}
-                        </SelectField>
-                      )}
-                      <LabelField
-                        name="metadata.labels"
-                        label={i18n('k8s.labels')}
-                        helperText={i18n('common.isKVHelperText')}
-                      />
-                      <LabelField
-                        name="metadata.annotations"
-                        label={i18n('k8s.annotations')}
-                        helperText={i18n('common.isKVHelperText')}
-                      />
-                    </MoreOptions>
-                    {!inWorkflow && (
-                      <>
-                        <Divider />
-                        <Scheduler errors={errors} touched={touched} inSchedule={inSchedule} />
-                      </>
-                    )}
-                  </Space>
-                  <Box mt={6} textAlign="right">
-                    <Button type="submit" variant="contained" color="primary" startIcon={<PublishIcon />}>
-                      {i18n('common.submit')}
-                    </Button>
-                  </Box>
-                </Grid>
-              </Grid>
-            </Form>
-          )}
-        </Formik>
-      </Box>
-    </Paper>
+    <FormSection
+      title="newExperiment.sections.basicInformation"
+      icon={<FileTextIcon />}
+      action={
+        <SectionToggle open={expanded} onClick={() => setExpanded(!expanded)}>
+          <T id="newExperiment.basic.labelsAndAnnotations" />
+        </SectionToggle>
+      }
+    >
+      <TextField name="metadata.name" label={<T id="common.name" />} />
+      <SelectField name="metadata.namespace" label={<T id="newExperiment.basic.resourceNamespace" />}>
+        <Option value="">
+          <T
+            id="newExperiment.basic.autoNamespace"
+            values={{ name: defaultNamespace(hasSelector, { selector: { namespaces: selected } }) }}
+          />
+        </Option>
+        {namespaces?.map((n) => (
+          <Option key={n} value={n}>
+            {n}
+          </Option>
+        ))}
+      </SelectField>
+      {expanded &&
+        ['labels', 'annotations'].map((key) => (
+          <LabelField
+            key={key}
+            name={`metadata.${key}`}
+            label={<T id={`k8s.${key}`} />}
+            placeholder={intl.formatMessage(
+              { id: 'common.optionalExample' },
+              { example: key === 'labels' ? 'team: platform' : 'owner: qa' },
+            )}
+            helperText={<T id="common.isKVHelperText" />}
+          />
+        ))}
+    </FormSection>
   )
 }
 
-export default Step2
+function Step2({ inSchedule = false, remoteCluster, onDraft }: Step2Props) {
+  const { step1, step2, env, kindAction, basic } = useExperimentStore()
+  const { confirmConfiguration, editConfiguration } = useExperimentActions()
+  const [kind] = kindAction
+  const definition = experimentDefinition(kind)
+  const hasDuration = definition?.hasDuration !== false
+  const instant = isInstant(...kindAction)
+  const [continuous, setContinuous] = useState(() => !inSchedule && !instant && !!basic.spec && !basic.spec.duration)
+  const scopeDisabled = definition?.hasSelector === false
+  const useNewPhysicalMachine = useSettingStore((state) => state.useNewPhysicalMachine)
+  const useHostSelector = usesPhysicalMachineSelector(basic.spec ?? {}, useNewPhysicalMachine)
+  const schema = basicSchema({
+    env,
+    scopeDisabled,
+    useHostSelector,
+    scheduled: inSchedule,
+    durationRequired: hasDuration && !instant && !continuous,
+  })
+  const init = useMemo<ExperimentFormValues>(() => {
+    const spec = { ...basicData.spec, ...(basic.spec ?? (inSchedule && scheduleSpecificData)) }
+    return {
+      metadata: { ...basicData.metadata, ...basic.metadata },
+      spec: { ...spec, selector: { ...basicData.spec.selector, ...spec.selector } },
+    }
+  }, [basic, inSchedule])
+
+  const form = useZodForm(init, schema)
+  const submit = ({ metadata, spec }: ExperimentFormValues) => {
+    confirmConfiguration({
+      metadata: { ...metadata, name: metadata.name.trim() },
+      spec: { ...spec, duration: spec.duration?.trim() },
+    })
+  }
+  const { data: namespaces } = useGetCommonChaosAvailableNamespaces({ query: { staleTime: Stale.DAY } })
+
+  return (
+    <PanelCard sx={{ p: step2 ? 1.5 : undefined }}>
+      <Stack direction="row" sx={{ alignItems: 'center', justifyContent: 'space-between' }}>
+        <Typography
+          level="title-md"
+          component="h2"
+          startDecorator={step2 && <CircleCheckIcon color="var(--joy-palette-success-500)" />}
+        >
+          <T id={inSchedule ? 'newSchedule.titleStep2' : 'newExperiment.sections.configuration'} />
+        </Typography>
+        {step2 && (
+          <Button size="sm" variant="plain" color="neutral" startDecorator={<PencilIcon />} onClick={editConfiguration}>
+            <T id="common.edit" />
+          </Button>
+        )}
+      </Stack>
+      {remoteCluster && !(step1 && step2) && <RemoteTargetNotice cluster={remoteCluster} />}
+      <Box hidden={step2}>
+        <Form methods={form} onSubmit={submit}>
+          <FormDraft onChange={onDraft} />
+          <BasicInformation hasSelector={env === 'k8s' && !scopeDisabled} namespaces={namespaces} />
+          {!scopeDisabled &&
+            (namespaces || remoteCluster ? (
+              <Scope
+                configuration
+                env={env}
+                namespaces={namespaces ?? []}
+                remoteCluster={remoteCluster}
+                scope="spec.selector"
+                modeScope="spec"
+                useHostSelector={useHostSelector}
+                autoSelectNamespace={env !== 'physic' || !basic.spec}
+              />
+            ) : (
+              <Skeleton variant="rectangular" height={160} />
+            ))}
+          {inSchedule && <ScheduleFields scope="spec" />}
+          {hasDuration && (
+            <Scheduler inSchedule={inSchedule} continuous={continuous} onContinuousChange={setContinuous} />
+          )}
+          <Box sx={{ pt: 2, borderTop: '1px solid', borderColor: 'divider', textAlign: 'right' }}>
+            <Button type="submit" endDecorator={<ArrowRightIcon />}>
+              <T id="newExperiment.confirmConfiguration" />
+            </Button>
+          </Box>
+        </Form>
+      </Box>
+    </PanelCard>
+  )
+}
+
+export default memo(Step2)

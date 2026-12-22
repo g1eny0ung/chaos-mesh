@@ -14,47 +14,101 @@
  * limitations under the License.
  *
  */
-import MuiExtendsAutocompleteField from '@/mui-extends/AutocompleteField'
-import type { AutocompleteFieldProps as MuiExtendsAutocompleteFieldProps } from '@/mui-extends/AutocompleteField'
-import { getIn, useFormikContext } from 'formik'
+import { Autocomplete, Chip, ChipDelete, FormControl, FormHelperText, FormLabel } from '@mui/joy'
+import type { AutocompleteProps } from '@mui/joy'
+import { useController } from 'react-hook-form'
+import { useIntl } from 'react-intl'
 
 import { T } from '@/components/T'
 
-export interface AutocompleteFieldProps extends MuiExtendsAutocompleteFieldProps {
+import { SpecLabel } from './SpecLabel'
+
+export interface AutocompleteFieldProps extends Omit<
+  AutocompleteProps<string, true, boolean, boolean>,
+  'color' | 'error' | 'multiple' | 'onChange' | 'renderTags' | 'value'
+> {
   name: string
+  label?: React.ReactNode
+  helperText?: React.ReactNode
+  multiple?: true
+  numeric?: boolean
 }
 
-const AutocompleteField: ReactFCWithChildren<AutocompleteFieldProps> = ({ name, multiple, options, ...props }) => {
-  const { values, setFieldValue } = useFormikContext()
-  const value = getIn(values, name) || []
-
-  const onChange = (_: any, newVal: string | string[] | null, reason: string) => {
-    if (reason === 'clear') {
-      setFieldValue(name, multiple ? [] : '')
-
-      return
-    }
-
-    setFieldValue(name, newVal)
-  }
-
-  const onDelete = (val: string) => () =>
-    setFieldValue(
-      name,
-      value.filter((d: string) => d !== val),
-    )
+const AutocompleteField: ReactFCWithChildren<AutocompleteFieldProps> = ({
+  name,
+  label,
+  helperText,
+  options,
+  numeric,
+  placeholder,
+  disabled,
+  size = 'sm',
+  sx,
+  ...props
+}) => {
+  const intl = useIntl()
+  const { field, fieldState } = useController({ name })
+  const message = fieldState.error?.message
+  const value: string[] = numeric ? (field.value ?? []).map(String) : (field.value ?? [])
 
   return (
-    <MuiExtendsAutocompleteField
-      name={name}
-      {...props}
-      multiple={multiple}
-      options={!props.disabled ? options : []}
-      noOptionsText={<T id="common.noOptions" />}
-      value={value}
-      onChange={onChange}
-      onRenderValueDelete={onDelete}
-    />
+    <FormControl disabled={disabled} error={!!message}>
+      {label && (
+        <FormLabel>
+          <SpecLabel name={name}>{label}</SpecLabel>
+        </FormLabel>
+      )}
+      <Autocomplete
+        clearText={intl.formatMessage({ id: 'common.clear' })}
+        openText={intl.formatMessage({ id: 'common.open' })}
+        closeText={intl.formatMessage({ id: 'common.close' })}
+        loadingText={<T id="common.loading" />}
+        {...props}
+        name={name}
+        slotProps={{ input: { ref: field.ref } }}
+        multiple
+        disabled={disabled}
+        options={!disabled ? options : []}
+        placeholder={value.length ? undefined : placeholder}
+        noOptionsText={<T id="common.noOptions" />}
+        value={value}
+        size={size}
+        sx={sx}
+        onBlur={(event) => {
+          if (!event.currentTarget.contains(event.relatedTarget)) field.onBlur()
+        }}
+        onChange={(_, next) =>
+          field.onChange(numeric ? next.map((item) => (/^-?\d+$/.test(item.trim()) ? Number(item) : item)) : next)
+        }
+        renderTags={(selected, getTagProps) =>
+          selected.map((item, index) => {
+            const { key, onClick, ...tagProps } = getTagProps({ index })
+
+            return (
+              <Chip
+                key={key}
+                color="primary"
+                size="sm"
+                endDecorator={
+                  <ChipDelete
+                    {...tagProps}
+                    aria-label={intl.formatMessage({ id: 'common.removeValue' }, { value: item })}
+                    onDelete={onClick}
+                    // Refocusing the input here would validate the previous field against stale values.
+                    onClick={(event) => event.stopPropagation()}
+                  />
+                }
+              >
+                {item}
+              </Chip>
+            )
+          })
+        }
+      />
+      {(message || helperText) && (
+        <FormHelperText role={message ? 'alert' : undefined}>{message || helperText}</FormHelperText>
+      )}
+    </FormControl>
   )
 }
 

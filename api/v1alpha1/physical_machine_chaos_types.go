@@ -417,7 +417,7 @@ type DiskFillSpec struct {
 	DiskFileSpec `json:",inline"`
 
 	// fill disk by fallocate
-	// +ui:form:default=true
+	// +ui:form:default=false
 	FillByFallocate bool `json:"fill-by-fallocate,omitempty"`
 }
 

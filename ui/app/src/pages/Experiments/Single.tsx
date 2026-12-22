@@ -14,12 +14,8 @@
  * limitations under the License.
  *
  */
-import { useEventList } from '@/api/events'
-import { retryRead } from '@/api/interceptors'
-import Loading from '@/mui-extends/Loading'
-import Paper from '@/mui-extends/Paper'
-import PaperTop from '@/mui-extends/PaperTop'
-import Space from '@/mui-extends/Space'
+import { useResourceEvents } from '@/api/events'
+import { isNotFound, resourceDetailRefetchInterval, resourceQueryOptions } from '@/api/queryUtils'
 import {
   useDeleteExperimentsUid,
   useGetExperimentsUid,
@@ -27,22 +23,21 @@ import {
   usePutExperimentsStartUid,
 } from '@/openapi'
 import { useComponentActions } from '@/zustand/component'
-import ArchiveOutlinedIcon from '@mui/icons-material/ArchiveOutlined'
-import PauseCircleOutlineIcon from '@mui/icons-material/PauseCircleOutline'
-import PlayCircleOutlineIcon from '@mui/icons-material/PlayCircleOutline'
-import Alert from '@mui/lab/Alert'
-import { Box, Button, Grid, Grow } from '@mui/material'
-import yaml from 'js-yaml'
-import { lazy } from 'react'
+import { Alert, Button, Typography } from '@mui/joy'
+import { ArchiveIcon, CirclePauseIcon, CirclePlayIcon } from 'lucide-react'
 import { useIntl } from 'react-intl'
 import { useNavigate, useParams } from 'react-router'
 
-import EventsTimeline from '@/components/EventsTimeline'
-import ObjectConfiguration from '@/components/ObjectConfiguration'
+import HeadTitle from '@/components/HeadTitle'
+import LoadErrorAlert from '@/components/LoadErrorAlert'
+import LoadingOverlay from '@/components/LoadingOverlay'
+import NotFound from '@/components/NotFound'
+import ResourceOverview from '@/components/ObjectConfiguration/ResourceOverview'
+import PanelCard from '@/components/PanelCard'
 import ReadError from '@/components/ReadError'
+import ResourceDetailContent, { ResourceDetailPage } from '@/components/ResourceDetailContent'
+import ResourceDetailHeader from '@/components/ResourceDetailContent/Header'
 import i18n from '@/components/T'
-
-const YAMLEditor = lazy(() => import('@/components/YAMLEditor'))
 
 export default function Single() {
   const navigate = useNavigate()
@@ -53,164 +48,118 @@ export default function Single() {
   const { setConfirm, setAlert } = useComponentActions()
 
   const {
-    data: experiment,
+    data: result,
     isLoading: loading,
+    isError,
     error,
+    isFetching,
     refetch,
-  } = useGetExperimentsUid(uuid!, { query: { retry: retryRead } })
-  const { data: events, error: eventError } = useEventList(
-    { object_id: uuid, limit: 999, namespace: experiment?.namespace },
-    !!experiment?.namespace,
-  )
+  } = useGetExperimentsUid(uuid!, {
+    query: { ...resourceQueryOptions.query, refetchInterval: resourceDetailRefetchInterval },
+  })
+  const experiment = isError ? undefined : result
+  const events = useResourceEvents(experiment, { refresh: true })
+  const { mutateAsync: archive } = useDeleteExperimentsUid()
+  const { mutateAsync: pause } = usePutExperimentsPauseUid()
+  const { mutateAsync: start } = usePutExperimentsStartUid()
 
-  const { mutateAsync: deleteExperiments } = useDeleteExperimentsUid()
-  const { mutateAsync: pauseExperiments } = usePutExperimentsPauseUid()
-  const { mutateAsync: startExperiments } = usePutExperimentsStartUid()
+  const handleSelect = (action: 'archive' | 'pause' | 'start') => () => {
+    const mutate = { archive, pause, start }[action]
+    const titleKey = action === 'archive' ? 'archives.single' : `common.${action}`
 
-  if (error) return <ReadError error={error} />
-  if (!loading && !experiment) {
-    return <Alert severity="warning">{i18n('experiments.notFound')}</Alert>
-  }
-
-  const handleSelect = (action: string) => () => {
-    switch (action) {
-      case 'archive':
-        setConfirm({
-          title: `${i18n('archives.single', intl)} ${experiment!.name}`,
-          description: i18n('experiments.deleteDesc', intl),
-          handle: handleAction('archive'),
-        })
-
-        break
-      case 'pause':
-        setConfirm({
-          title: `${i18n('common.pause', intl)} ${experiment!.name}`,
-          description: i18n('experiments.pauseDesc', intl),
-          handle: handleAction('pause'),
-        })
-
-        break
-      case 'start':
-        setConfirm({
-          title: `${i18n('common.start', intl)} ${experiment!.name}`,
-          description: i18n('experiments.startDesc', intl),
-          handle: handleAction('start'),
-        })
-
-        break
-    }
-  }
-
-  const handleAction = (action: string) => () => {
-    let actionFunc
-
-    switch (action) {
-      case 'archive':
-        actionFunc = deleteExperiments
-
-        break
-      case 'pause':
-        actionFunc = pauseExperiments
-
-        break
-      case 'start':
-        actionFunc = startExperiments
-
-        break
-      default:
-        break
-    }
-
-    if (actionFunc) {
-      actionFunc({ uid: uuid! })
-        .then(() => {
-          setAlert({
-            type: 'success',
-            message: i18n(`confirm.success.${action}`, intl),
+    setConfirm({
+      title: `${i18n(titleKey, intl)} ${experiment!.name}`,
+      description: i18n(`common.${action}Desc`, intl),
+      handle: () => {
+        mutate({ uid: uuid! })
+          .then(() => {
+            setAlert({ type: 'success', message: i18n(`confirm.success.${action}`, intl) })
+            if (action === 'archive') {
+              navigate('/experiments')
+            } else {
+              refetch()
+            }
           })
-
-          if (action === 'archive') {
-            navigate('/experiments')
-          }
-
-          if (action === 'pause' || action === 'start') {
-            refetch()
-          }
-        })
-        .catch(console.error)
-    }
+          .catch(console.error)
+      },
+    })
   }
 
   return (
     <>
-      <Grow in={!loading} style={{ transformOrigin: '0 0 0' }}>
-        <div>
-          {experiment && <title>{`Experiment ${experiment.name}`}</title>}
-          <Space spacing={6}>
-            <Space direction="row">
+      <HeadTitle title={`${i18n('experiments.single', intl)}${experiment?.name ? ` ${experiment.name}` : ''}`} />
+      {!loading && experiment && (
+        <ResourceDetailPage>
+          <ResourceDetailHeader
+            kind={experiment.kind ?? ''}
+            title={experiment.name ?? i18n('experiments.single', intl)}
+            status={experiment.status ?? 'unknown'}
+          >
+            {experiment.status === 'paused' ? (
+              <Button size="sm" color="primary" startDecorator={<CirclePlayIcon />} onClick={handleSelect('start')}>
+                {i18n('common.start')}
+              </Button>
+            ) : experiment.status === 'running' || experiment.status === 'injecting' ? (
               <Button
-                variant="outlined"
-                size="small"
-                startIcon={<ArchiveOutlinedIcon />}
+                size="sm"
+                variant="soft"
+                color="neutral"
+                startDecorator={<CirclePauseIcon />}
+                onClick={handleSelect('pause')}
+              >
+                {i18n('common.pause')}
+              </Button>
+            ) : null}
+            {experiment.status !== 'deleting' && (
+              <Button
+                size="sm"
+                variant="soft"
+                color="neutral"
+                startDecorator={<ArchiveIcon />}
                 onClick={handleSelect('archive')}
               >
                 {i18n('archives.single')}
               </Button>
-              {experiment?.status === 'paused' ? (
-                <Button
-                  variant="outlined"
-                  size="small"
-                  startIcon={<PlayCircleOutlineIcon />}
-                  onClick={handleSelect('start')}
-                >
-                  {i18n('common.start')}
-                </Button>
-              ) : experiment?.status !== 'finished' ? (
-                <Button
-                  variant="outlined"
-                  size="small"
-                  startIcon={<PauseCircleOutlineIcon />}
-                  onClick={handleSelect('pause')}
-                >
-                  {i18n('common.pause')}
-                </Button>
-              ) : null}
-            </Space>
-
-            {experiment?.failed_message && (
-              <Alert severity="error">
-                An error occurred: <b>{experiment.failed_message}</b>
-              </Alert>
             )}
+          </ResourceDetailHeader>
 
-            <Paper>{experiment && <ObjectConfiguration config={experiment} />}</Paper>
+          {experiment.failed_message && (
+            <Alert color="danger" variant="soft">
+              {i18n('experiments.error')} <b>{experiment.failed_message}</b>
+            </Alert>
+          )}
 
-            <Grid container>
-              <Grid item xs={12} lg={6} sx={{ pr: 3 }}>
-                {eventError ? (
-                  <ReadError error={eventError} />
-                ) : (
-                  events && <EventsTimeline events={events} paperProps={{ sx: { height: 600 } }} />
-                )}
-              </Grid>
-              <Grid item xs={12} lg={6} sx={{ pl: 3 }}>
-                <Paper sx={{ height: 600, p: 0 }}>
-                  {experiment && (
-                    <Space display="flex" flexDirection="column" height="100%">
-                      <PaperTop title={i18n('common.definition')} boxProps={{ p: 4.5, pb: 0 }} />
-                      <Box flex={1}>
-                        <YAMLEditor name={experiment.name} data={yaml.dump(experiment.kube_object)} download />
-                      </Box>
-                    </Space>
-                  )}
-                </Paper>
-              </Grid>
-            </Grid>
-          </Space>
-        </div>
-      </Grow>
+          <ResourceDetailContent
+            key={uuid}
+            equalColumns
+            information={<ResourceOverview type="experiment" resource={experiment} />}
+            eventsQuery={events}
+            definition={experiment.kube_object}
+            name={experiment.name}
+          />
+        </ResourceDetailPage>
+      )}
 
-      {loading && <Loading />}
+      {!loading &&
+        !experiment &&
+        (isNotFound(error) ? (
+          <ReadError error={error} />
+        ) : isError ? (
+          <LoadErrorAlert
+            error={error}
+            message={i18n('experiments.loadFailed', intl)}
+            onRetry={() => void refetch()}
+            retrying={isFetching}
+          />
+        ) : (
+          <PanelCard sx={{ flexGrow: 1 }}>
+            <NotFound illustrated>
+              <Typography>{i18n('experiments.notFound')}</Typography>
+            </NotFound>
+          </PanelCard>
+        ))}
+
+      {loading && <LoadingOverlay />}
     </>
   )
 }

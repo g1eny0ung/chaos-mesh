@@ -15,398 +15,220 @@
  *
  */
 import { Stale } from '@/api/queryUtils'
-import Checkbox from '@/mui-extends/Checkbox'
-import Space from '@/mui-extends/Space'
 import { useGetCommonChaosAvailableNamespaces } from '@/openapi'
 import { useSettingStore } from '@/zustand/setting'
-import AddIcon from '@mui/icons-material/Add'
-import { Box, Button, Chip, Divider, FormHelperText, MenuItem, Typography } from '@mui/material'
-import { eval as expEval, parse } from 'expression-eval'
-import { Form, Formik, FormikProps, getIn } from 'formik'
-import type { FormikConfig, FormikValues } from 'formik'
-import _ from 'lodash'
-import { Fragment, useEffect, useState } from 'react'
+import { Box, Button, Checkbox, Divider, FormControl, FormHelperText, Option, Stack, Typography } from '@mui/joy'
+import { type FieldValues, type UseFormSetError, useWatch } from 'react-hook-form'
+import { useIntl } from 'react-intl'
 
-import { AutocompleteField, SelectField, Submit, TextField, TextTextField } from '@/components/FormField'
-import { SpecialTemplateType } from '@/components/NewWorkflowNext/utils/convert'
-import Scope from '@/components/Scope'
-import Mode from '@/components/Scope/Mode'
+import { Form, SelectField, SpecLabel, TextField, useZodForm } from '@/components/FormField'
+import ScheduleFields from '@/components/Schedule/ScheduleFields'
+import Scope, { RemoteTargetNotice } from '@/components/Scope'
 import { T } from '@/components/T'
 
-import { concatKindAction, isDeepEmpty, physicalMachineParams } from '@/lib/utils'
+import { experimentDefinition } from '@/lib/experimentCatalog'
+import { usesPhysicalMachineSelector } from '@/lib/physicalMachineSpec'
 
-import Info from './Info'
-import Schedule from './Schedule'
-import {
-  Belong,
-  removeScheduleValues,
-  scheduleInitialValues,
-  scopeInitialValues,
-  workflowNodeInfoInitialValues,
-} from './data'
-import { chooseSchemaByBelong, formFieldName, isInstant, selectValue, validateFields } from './validation'
+import { HostActionFields } from './HostActionFields'
+import { KubernetesActionFields } from './KubernetesActionFields'
+import SaveFormButton from './SaveFormButton'
+import StatusCheckFields from './StatusCheckFields'
+import { removeScheduleValues, scheduleInitialValues, scopeInitialValues } from './data'
+import { hostActionInitialValues } from './hostActionForm'
+import { kubernetesActionForm } from './kubernetesActionForm'
+import { isInstant, workflowSchema } from './validation'
 
 export interface AutoFormProps {
-  belong?: Belong
-  id?: uuid
   kind: string // e.g. 'PodChaos'
   act?: string // e.g. 'pod-failure'
-  formikProps: Partial<Pick<FormikConfig<FormikValues>, 'initialValues' | 'onSubmit'>>
+  onCancel: () => void
+  initialValues?: FieldValues
+  onSubmit: (values: FieldValues, setError: UseFormSetError<FieldValues>) => void
+  children?: (dirty: boolean) => React.ReactNode
 }
 
-export interface AtomFormData {
-  field: 'text' | 'number' | 'select' | 'label' | 'numbers' | 'text-text' | 'text-label' | 'ref'
-  label: string
-  value?: string | number | boolean | unknown[] | Record<string, unknown>
-  required?: boolean
-  minimum?: number
-  maximum?: number
-  minLength?: number
-  maxLength?: number
-  pattern?: string
-  format?: string
-  serverDefault?: string | number | boolean
-  items?: any[]
-  children?: AtomFormData[]
-  multiple?: boolean
-  multiline?: boolean
-  freeSolo?: boolean
-  helperText?: string
-  when?: string
-}
+const emptyNamespaces: string[] = []
 
-const AutoForm: ReactFCWithChildren<AutoFormProps> = ({
-  belong = Belong.Experiment,
-  id,
+export default function AutoForm({
   kind,
   act: action,
-  formikProps,
-}) => {
-  const kindAction = concatKindAction(kind, action)
+  children,
+  onCancel,
+  initialValues: saved,
+  onSubmit,
+}: AutoFormProps) {
+  const intl = useIntl()
+  const kindAction = action ? `${kind} / ${action}` : kind
 
   const useNewPhysicalMachine = useSettingStore((state) => state.useNewPhysicalMachine)
-  const hasSelector =
-    kind !== 'PhysicalMachineChaos' ||
-    (formikProps.initialValues ? !!formikProps.initialValues.selector : useNewPhysicalMachine)
-  const noScope =
-    kind === SpecialTemplateType.Suspend || kind === SpecialTemplateType.Serial || kind === SpecialTemplateType.Parallel
+  const isHost = kind === 'PhysicalMachineChaos'
+  const hasHostSelector = usesPhysicalMachineSelector(saved ?? {}, useNewPhysicalMachine)
+  const isStatusCheck = kind === 'StatusCheck'
+  const definition = experimentDefinition(kind)
+  const hasTargetScope = definition?.hasSelector === true
 
-  const [initialValues, setInitialValues] = useState<FormikValues>({
-    id,
-    kind,
+  const kubernetesForm = definition && !isHost ? kubernetesActionForm(kind, action, saved, true) : undefined
+  const initialValues: FieldValues = {
+    name: '',
+    deadline: '',
+    templateType: kind,
     action,
-    ...(kind === 'NetworkChaos' && { target: scopeInitialValues({ hasSelector: true }) }),
-    ...(!noScope && scopeInitialValues({ hasSelector })),
-    ...(belong === Belong.Workflow && { ...workflowNodeInfoInitialValues, templateType: kind }),
-  })
-  const [form, setForm] = useState<AtomFormData[]>([])
+    ...(isStatusCheck && {
+      requestHeaders: '',
+      statusCheck: { type: 'HTTP', http: { url: '', criteria: { statusCode: '200' } } },
+    }),
+    ...(hasTargetScope && scopeInitialValues(isHost ? 'physic' : 'k8s', hasHostSelector)),
+    ...(isHost && !hasHostSelector && { address: [] }),
+    ...(kubernetesForm?.initial ?? saved),
+    ...(isHost &&
+      action && {
+        remoteCluster: saved?.remoteCluster ?? '',
+        ...hostActionInitialValues(action, saved),
+      }),
+  }
 
-  const { data: namespaces } = useGetCommonChaosAvailableNamespaces({
+  const { data: namespaces = emptyNamespaces } = useGetCommonChaosAvailableNamespaces({
     query: {
-      enabled: false,
+      enabled: !!initialValues.selector,
       staleTime: Stale.DAY,
     },
   })
 
-  useEffect(() => {
-    function formToRecords(form: AtomFormData[]) {
-      return form.reduce((acc, d) => {
-        if (d.field === 'ref') {
-          acc[d.label] = d.multiple ? [formToRecords(d.children!)] : formToRecords(d.children!)
-        } else {
-          acc[formFieldName(kind, d.label)] = d.value
+  const form = useZodForm(initialValues, workflowSchema(kind, action, hasHostSelector, saved, kubernetesForm))
+  const [scheduled, remoteCluster] = useWatch({ control: form.control, name: ['scheduled', 'remoteCluster'] })
+
+  function toggleSchedule(enabled: boolean) {
+    const values = form.getValues()
+    const next = enabled
+      ? { ...values, ...scheduleInitialValues, scheduled: true, duration: '', startingDeadlineSeconds: '' }
+      : {
+          ...removeScheduleValues(values),
+          ...(isInstant(kind, action) && !saved?.deadline && { deadline: '' }),
         }
-
-        return acc
-      }, {} as FormikValues)
-    }
-
-    async function loadData() {
-      if (
-        kind === SpecialTemplateType.Suspend ||
-        kind === SpecialTemplateType.Serial ||
-        kind === SpecialTemplateType.Parallel
-      ) {
-        setInitialValues((oldValues) => _.merge({}, oldValues, formikProps.initialValues))
-
-        return
-      }
-
-      const { data }: { data: AtomFormData[] } = await import(`../../formik/${kind}.ts`)
-      const form = action
-        ? data.flatMap((d) => {
-            // Since some selectors are not yet supported, ignore target for now.
-            if (kind === 'NetworkChaos' && d.label === 'target') {
-              return []
-            }
-
-            if (kind === 'PhysicalMachineChaos' && hasSelector && d.label === 'address') {
-              return []
-            }
-
-            if (d.when) {
-              const parsed = parse(d.when)
-
-              if (!expEval(parsed, { action })) {
-                // JVMChaos controller applies existing ruleData for every action.
-                // Keep a non-empty ruleData visible on edit so it can be updated or cleared.
-                if (
-                  kind === 'JVMChaos' &&
-                  d.label === 'ruleData' &&
-                  !isDeepEmpty(formikProps.initialValues?.ruleData)
-                ) {
-                  return [{ ...d, required: false }]
-                }
-
-                return []
-              }
-            }
-
-            return [d]
-          })
-        : data
-
-      setInitialValues((oldValues) => _.merge({}, oldValues, formikProps.initialValues || formToRecords(form)))
-      setForm(form)
-    }
-
-    if (kind) {
-      loadData()
-    }
-  }, [kind, action, hasSelector, formikProps.initialValues])
-
-  const renderForm = (
-    form: AtomFormData[],
-    props: FormikProps<FormikValues>,
-    parent?: string,
-    index?: number,
-  ): React.ReactNode[] => {
-    const { values, errors, touched, setFieldValue, submitCount } = props
-
-    return form.map(({ field, label, items, helperText, children, multiple, multiline, serverDefault, freeSolo }) => {
-      const prefix = index === undefined ? parent : `${parent}[${index}]`
-      const _label = prefix ? `${prefix}.${label}` : formFieldName(kind, label)
-      const error = (submitCount || getIn(touched, _label)) && getIn(errors, _label)
-      const value = getIn(values, _label)
-      const fieldProps = {
-        name: _label,
-        label,
-        error: !!error,
-        helperText: error || helperText,
-      }
-
-      switch (field) {
-        case 'text':
-        case 'number':
-          return (
-            <TextField
-              key={_label}
-              {...fieldProps}
-              type={field}
-              {...(multiline && { multiline, minRows: 3, maxRows: 12 })}
-              value={value ?? ''}
-              placeholder={serverDefault !== undefined ? `Default (${serverDefault})` : undefined}
-            />
-          )
-        case 'select': {
-          const fallback =
-            serverDefault ?? (kind === 'PhysicalMachineChaos' && label === 'flushConfig' ? true : undefined)
-          return (
-            <SelectField key={_label} {...fieldProps} value={selectValue(kind, items, value) ?? ''} displayEmpty>
-              <MenuItem value="">{fallback === undefined ? 'Unset' : `Default (${fallback})`}</MenuItem>
-              {items!.map((option) => (
-                <MenuItem key={option.toString()} value={option}>
-                  {option.toString()}
-                </MenuItem>
-              ))}
-            </SelectField>
-          )
-        }
-        case 'label':
-          return (
-            <AutocompleteField
-              key={_label}
-              {...fieldProps}
-              freeSolo={freeSolo ?? !items}
-              multiple
-              options={items ?? []}
-            />
-          )
-        case 'numbers':
-          return (
-            <TextField
-              key={_label}
-              {...fieldProps}
-              placeholder="Comma-separated numbers"
-              value={Array.isArray(value) ? value.join(',') : (value ?? '')}
-              onChange={(event) => {
-                const input = event.target.value
-                const numbers = input
-                  .split(',')
-                  .map((v) => (v.trim() && Number.isSafeInteger(Number(v)) ? Number(v) : v))
-                setFieldValue(_label, input ? numbers : [])
-              }}
-            />
-          )
-        case 'text-text':
-        case 'text-label':
-          return (
-            <TextTextField
-              key={_label}
-              name={_label}
-              label={label}
-              helperText={fieldProps.helperText}
-              valueLabeled={field === 'text-label'}
-            />
-          )
-        case 'ref': {
-          const isMultiple = multiple && _.isArray(value)
-
-          return (
-            <Box key={_label}>
-              <Typography fontWeight={500} mb={3}>
-                {label}
-              </Typography>
-              {helperText && <FormHelperText>{helperText}</FormHelperText>}
-              <Space direction="row">
-                <Divider orientation="vertical" flexItem />
-                <Space>
-                  {isMultiple
-                    ? value.map((_, index) => (
-                        <Fragment key={index}>
-                          <Box>
-                            <Chip
-                              label={`Item ${index + 1}`}
-                              color="primary"
-                              size="small"
-                              onDelete={() => {
-                                setFieldValue(
-                                  _label,
-                                  value.filter((_, i) => i !== index),
-                                )
-                              }}
-                            />
-                          </Box>
-                          {renderForm(children!, props, _label, index)}
-                        </Fragment>
-                      ))
-                    : renderForm(children!, props, _label)}
-                  {isMultiple && (
-                    <Box>
-                      <Button
-                        variant="contained"
-                        startIcon={<AddIcon />}
-                        onClick={() => {
-                          setFieldValue(_label, [...value, _.mapValues(value[0], () => '')])
-                        }}
-                      >{`Add ${label} Item`}</Button>
-                    </Box>
-                  )}
-                </Space>
-              </Space>
-            </Box>
-          )
-        }
-      }
-    })
+    form.reset(next, { keepDefaultValues: true, keepTouched: true, keepErrors: true })
+    form.clearErrors(['deadline', 'duration', ...Object.keys(scheduleInitialValues)])
   }
 
   return (
-    <Formik
-      enableReinitialize
-      initialValues={initialValues}
-      validationSchema={chooseSchemaByBelong(belong, kind, action)}
-      validate={(values) => validateFields(form, values, kind, formikProps.initialValues)}
-      onSubmit={(values, helpers) => {
-        if (kind === 'PhysicalMachineChaos' && action) {
-          values = { ...values, [action]: physicalMachineParams(values[action], formikProps.initialValues?.[action]) }
-        }
-        return formikProps.onSubmit!(values, helpers)
-      }}
+    <Form
+      methods={form}
+      onSubmit={(values) => onSubmit(values, form.setError)}
+      style={{ height: '100%', minHeight: 0, display: 'flex', flexDirection: 'column' }}
     >
-      {(props) => (
-        <Form>
-          <Space>
-            <Typography variant="h6" fontWeight="bold">
-              {kindAction}
+      <Typography
+        component="h2"
+        level="title-lg"
+        sx={{ pl: { xs: 2, sm: 3 }, pr: 6, py: 2, borderBottom: '1px solid', borderColor: 'divider' }}
+      >
+        {kindAction}
+      </Typography>
+      <Stack
+        spacing={1.5}
+        sx={{ p: { xs: 2, sm: 3 }, flex: 1, minHeight: 0, overflowY: 'auto', scrollPaddingBlock: 16 }}
+      >
+        {/* Optional controls register undefined keys that can keep isDirty true after an edit is reverted. */}
+        {children?.(Object.keys(form.formState.dirtyFields).length > 0)}
+        <Box
+          sx={{
+            display: 'grid',
+            gap: 1.5,
+            gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%,14rem),1fr))',
+          }}
+        >
+          <TextField name="name" label={<T id="common.name" />} helperText={<T id="newWorkflow.node.nameHelper" />} />
+          {(!isInstant(kind, action) || scheduled || !!initialValues.deadline) && (
+            <TextField
+              name="deadline"
+              label={<T id="newWorkflow.node.deadline" />}
+              helperText={<T id="newWorkflow.node.deadlineHelper" />}
+            />
+          )}
+        </Box>
+        {(definition || isStatusCheck) && <Divider />}
+        {action && (
+          <SelectField
+            name="action"
+            label={<T id="newExperiment.target.hostAction" />}
+            helperText={<T id="newWorkflow.node.actionHint" />}
+            disabled
+          >
+            <Option value={action}>{action}</Option>
+          </SelectField>
+        )}
+        {isStatusCheck ? (
+          <StatusCheckFields />
+        ) : isHost && action ? (
+          <HostActionFields action={action} includeRemoteCluster />
+        ) : kubernetesForm ? (
+          <KubernetesActionFields form={kubernetesForm} />
+        ) : null}
+        {!hasTargetScope && remoteCluster && <RemoteTargetNotice cluster={remoteCluster} />}
+        {hasTargetScope && (
+          <>
+            <Divider />
+            <Typography component="h6" level="title-lg">
+              <T id="newExperiment.sections.targetScope" />
             </Typography>
-            {action && (
-              <SelectField
-                name="action"
-                label="action"
-                helperText="The action of the experiment. Automatic filling."
-                disabled
-              >
-                <MenuItem value={action}>{action}</MenuItem>
-              </SelectField>
-            )}
-            {renderForm(form, props)}
-            {kind === 'NetworkChaos' && (
+            <Scope
+              env={isHost ? 'physic' : 'k8s'}
+              namespaces={namespaces}
+              remoteCluster={remoteCluster}
+              useHostSelector={hasHostSelector}
+              autoSelectNamespace={!isHost || !saved}
+            />
+            <Divider />
+          </>
+        )}
+        {definition?.scheduledNodeField && (
+          <>
+            <FormControl>
+              <Checkbox
+                size="sm"
+                label={
+                  <SpecLabel name="schedule">
+                    <T id="newWorkflow.node.scheduled" />
+                  </SpecLabel>
+                }
+                checked={!!scheduled}
+                onChange={(event) => toggleSchedule(event.target.checked)}
+              />
+              <FormHelperText>
+                <T id="newWorkflow.node.scheduleHint" values={{ name: kindAction }} />
+              </FormHelperText>
+            </FormControl>
+            {scheduled && (
               <>
-                <Typography fontWeight={500} mb={3}>
-                  target
-                </Typography>
-                <Space direction="row">
-                  <Divider orientation="vertical" flexItem />
-                  <Scope
-                    env="k8s"
-                    kind={kind}
-                    namespaces={namespaces!}
-                    scope="target.selector"
-                    modeScope="target"
-                    previewTitle={<T id="newE.target.network.target.podsPreview" />}
+                <ScheduleFields />
+                {definition.hasDuration && (!isInstant(kind, action) || initialValues.duration) && (
+                  <TextField
+                    name="duration"
+                    label={<T id="newWorkflow.node.runDuration" />}
+                    placeholder={intl.formatMessage({ id: 'common.optionalExample' }, { example: '30s' })}
+                    helperText={<T id="newWorkflow.node.runDurationHint" />}
                   />
-                </Space>
+                )}
               </>
             )}
-            {kind !== SpecialTemplateType.Suspend &&
-              kind !== SpecialTemplateType.Serial &&
-              kind !== SpecialTemplateType.Parallel && (
-                <>
-                  <Divider />
-                  <Typography variant="h6">
-                    <T id="newE.steps.scope" />
-                  </Typography>
-                  {hasSelector ? (
-                    <Scope
-                      env={kind === 'PhysicalMachineChaos' ? 'physic' : 'k8s'}
-                      kind={kind}
-                      namespaces={namespaces!}
-                    />
-                  ) : (
-                    <Mode modeScope="" />
-                  )}
-                  <Divider />
-                  <Box>
-                    <Typography variant="h6">Schedule</Typography>
-                    <Checkbox
-                      label="Scheduled"
-                      helperText={`Check the box to convert ${kindAction} into a Schedule.`}
-                      checked={!!props.values.scheduled}
-                      onChange={(_, checked) => {
-                        props.setValues(
-                          checked
-                            ? { ...props.values, ...scheduleInitialValues, scheduled: true }
-                            : {
-                                ...removeScheduleValues(props.values),
-                                ...(isInstant(kind, action) && { deadline: '' }),
-                              },
-                        )
-                      }}
-                    />
-                  </Box>
-                  {props.values.scheduled && <Schedule />}
-                  <Divider />
-                </>
-              )}
-            <Typography variant="h6">Info</Typography>
-            <Info belong={belong} kind={kind} action={action} />
-            <Submit />
-          </Space>
-        </Form>
-      )}
-    </Formik>
+          </>
+        )}
+      </Stack>
+      <Stack
+        direction="row"
+        spacing={1}
+        sx={{
+          justifyContent: 'flex-end',
+          px: { xs: 2, sm: 3 },
+          py: 1.5,
+          pb: 'max(12px, env(safe-area-inset-bottom))',
+          borderTop: '1px solid',
+          borderColor: 'divider',
+        }}
+      >
+        <Button size="sm" variant="outlined" color="neutral" type="button" onClick={onCancel}>
+          <T id="common.cancel" />
+        </Button>
+        <SaveFormButton label="newWorkflow.node.save" />
+      </Stack>
+    </Form>
   )
 }
-
-export default AutoForm

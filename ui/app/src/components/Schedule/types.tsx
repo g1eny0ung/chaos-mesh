@@ -14,18 +14,30 @@
  * limitations under the License.
  *
  */
-import { InputAdornment, MenuItem } from '@mui/material'
-import { FormikProps, FormikValues, getIn } from 'formik'
-import { number, string } from 'yup'
+import type { FieldValues } from 'react-hook-form'
+import { z } from 'zod'
 
-import { SelectField, TextField } from '@/components/FormField'
-import { T } from '@/components/T'
+import { message } from '@/components/AutoForm/constraints'
+
+import { parseSchedule } from '@/lib/cron'
 
 export interface ScheduleSpecific {
   schedule: string
   historyLimit?: number
   concurrencyPolicy?: 'Forbid' | 'Allow'
   startingDeadlineSeconds?: number
+}
+
+// Schedule and Workflow share a flat form. Cleared numeric inputs arrive as empty strings.
+export function splitSchedule(values: FieldValues) {
+  const { schedule, historyLimit, concurrencyPolicy, startingDeadlineSeconds, ...parameters } = values
+  const settings: ScheduleSpecific = {
+    schedule: schedule?.trim() ?? '',
+    ...(typeof historyLimit === 'number' && { historyLimit }),
+    ...(concurrencyPolicy && { concurrencyPolicy }),
+    ...(typeof startingDeadlineSeconds === 'number' && { startingDeadlineSeconds }),
+  }
+  return { settings, parameters }
 }
 
 export const data: ScheduleSpecific = {
@@ -35,69 +47,20 @@ export const data: ScheduleSpecific = {
   startingDeadlineSeconds: undefined,
 }
 
-export const Fields = ({ errors, touched }: Pick<FormikProps<FormikValues>, 'errors' | 'touched'>) => (
-  <>
-    <TextField
-      fast
-      type="number"
-      name="spec.historyLimit"
-      label={<T id="newS.basic.historyLimit" />}
-      helperText={
-        getIn(errors, 'spec.historyLimit') && getIn(touched, 'spec.historyLimit') ? (
-          getIn(errors, 'spec.historyLimit')
-        ) : (
-          <T id="newS.basic.historyLimitHelper" />
-        )
-      }
-      error={getIn(errors, 'spec.historyLimit') && getIn(touched, 'spec.historyLimit')}
-    />
-    <SelectField
-      name="spec.concurrencyPolicy"
-      label={<T id="newS.basic.concurrencyPolicy" />}
-      helperText={
-        getIn(errors, 'spec.concurrencyPolicy') && getIn(touched, 'spec.concurrencyPolicy') ? (
-          getIn(errors, 'spec.concurrencyPolicy')
-        ) : (
-          <T id="newS.basic.concurrencyPolicyHelper" />
-        )
-      }
-      error={getIn(errors, 'spec.concurrencyPolicy') && getIn(touched, 'spec.concurrencyPolicy')}
-    >
-      <MenuItem value="Forbid">
-        <T id="newS.basic.forbid" />
-      </MenuItem>
-      <MenuItem value="Allow">
-        <T id="newS.basic.allow" />
-      </MenuItem>
-    </SelectField>
-    <TextField
-      fast
-      type="number"
-      name="spec.startingDeadlineSeconds"
-      label={<T id="newS.basic.startingDeadlineSeconds" />}
-      endAdornment={
-        <InputAdornment position="end">
-          <T id="common.seconds" />
-        </InputAdornment>
-      }
-      helperText={
-        getIn(errors, 'spec.startingDeadlineSeconds') && getIn(touched, 'spec.startingDeadlineSeconds') ? (
-          getIn(errors, 'spec.startingDeadlineSeconds')
-        ) : (
-          <T id="newS.basic.startingDeadlineSecondsHelper" />
-        )
-      }
-      error={getIn(errors, 'spec.startingDeadlineSeconds') && getIn(touched, 'spec.startingDeadlineSeconds')}
-    />
-  </>
-)
+function optionalNumber(integer: string, minimum: string) {
+  return z
+    .union([z.number(), z.literal('')], message('validation.number'))
+    .refine((value) => value === '' || Number.isInteger(value), message(integer))
+    .refine((value) => value === '' || value >= 1, message(minimum))
+    .optional()
+}
 
 export const schema = {
-  historyLimit: number().min(1, 'The historyLimit is at least 1'),
-  concurrencyPolicy: string().required('The concurrencyPolicy is required'),
-  startingDeadlineSeconds: number()
-    .transform((value, raw) => (raw === '' ? null : value))
-    .integer()
-    .min(1)
-    .nullable(true),
+  schedule: z.string(message('validation.schedule')).superRefine((value, ctx) => {
+    const { error } = parseSchedule(value)
+    if (error) ctx.addIssue({ code: 'custom', message: error })
+  }),
+  historyLimit: optionalNumber('validation.integer', 'validation.history'),
+  concurrencyPolicy: z.enum(['Forbid', 'Allow'], message('validation.policy')),
+  startingDeadlineSeconds: optionalNumber('validation.start', 'validation.start').nullable(),
 }

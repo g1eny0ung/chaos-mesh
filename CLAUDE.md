@@ -116,7 +116,7 @@ make all
 
 ### UI development
 
-The current UI uses React, TypeScript, Vite, Material UI, TanStack Query, and Zustand. Run UI commands from `ui/`:
+The current UI uses React, TypeScript, Vite, Joy UI, TanStack Query, and Zustand. Run UI commands from `ui/`:
 
 ```bash
 pnpm install --frozen-lockfile
@@ -168,6 +168,10 @@ Keep API validation/defaulting in `api/v1alpha1/`, orchestration and status tran
 - Within each Unreleased section, sort entries by highest PR number first. List multiple PR links in descending order and preserve the order of entries tied for the same highest number.
 - Keep all relevant PR links when combining entries. Leave released sections unchanged.
 - End each entry with a link to the PR that makes the change, using the existing `[#1234](https://github.com/chaos-mesh/chaos-mesh/pull/1234)` format. If the PR number is unavailable when drafting the entry, add the link after opening the PR and before merging it.
+
+### Temporary exception for the Dashboard UI refactor
+
+Skip `CHANGELOG.md` entries for Dashboard UI changes on `refactor/optimize-ui` while the refactor is in development. Before opening a PR from this branch, remove this temporary section and apply the regular changelog rules to the PR.
 
 ## Pull requests
 

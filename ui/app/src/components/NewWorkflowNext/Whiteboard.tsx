@@ -12,476 +12,279 @@
  * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
  * See the License for the specific language governing permissions and
  * limitations under the License.
- *
  */
-import Menu from '@/mui-extends/Menu'
-import Paper from '@/mui-extends/Paper'
 import { useComponentActions } from '@/zustand/component'
-import { useWorkflowActions, useWorkflowStore } from '@/zustand/workflow'
-import ContentCopyIcon from '@mui/icons-material/ContentCopy'
-import DeleteIcon from '@mui/icons-material/Delete'
-import { Drawer, IconButton, ListItemIcon, ListItemText, MenuItem } from '@mui/material'
-import _ from 'lodash'
-import React, { useCallback, useMemo, useRef, useState } from 'react'
-import type { DropTargetMonitor, XYCoord } from 'react-dnd'
-import { useDrop } from 'react-dnd'
-import { MarkerType, Node, ReactFlowInstance, XYPosition } from 'react-flow-renderer'
-import ReactFlow, { Background, Controls, MiniMap, addEdge, useEdgesState, useNodesState } from 'react-flow-renderer'
+import { Box, Stack, Typography } from '@mui/joy'
+import { type Connection, type OnNodeDrag, type XYPosition, useReactFlow } from '@xyflow/react'
+import { WorkflowIcon } from 'lucide-react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import { type DropTargetMonitor, useDrop } from 'react-dnd'
 import { useIntl } from 'react-intl'
-import { v4 as uuidv4 } from 'uuid'
 
-import AutoForm from '@/components/AutoForm'
 import i18n, { T } from '@/components/T'
 
-import { concatKindAction } from '@/lib/utils'
-
-import { Belong } from '../AutoForm/data'
-import AdjustableEdge from './AdjustableEdge'
-import { ElementDragData } from './Elements/types'
-import FlowNode from './FlowNode'
-import GroupNode, { ResizableHandleClassName } from './GroupNode'
-import { dndAccept } from './data'
-import { SpecialTemplateType, workflowToFlow } from './utils/convert'
-
-const commonMarkerEnd = {
-  type: MarkerType.ArrowClosed,
-  width: 18,
-  height: 18,
-}
-
-export type DropItem = ElementDragData
-type Identifier = DropItem
-
-interface ControlProps {
-  id: uuid
-  onDelete: (id: uuid) => void
-}
-
-interface NodeControlProps extends ControlProps {
-  type: 'flowNode' | 'groupNode'
-  onCopy: (id: uuid) => void
-}
-
-const NodeControl = ({ id, type, onDelete, onCopy }: NodeControlProps) => {
-  const intl = useIntl()
-  const { setConfirm } = useComponentActions()
-
-  const onNode = (type: 'copy' | 'delete', onClose: any) => (e: React.SyntheticEvent) => {
-    e.stopPropagation()
-
-    let action: typeof onDelete
-    switch (type) {
-      case 'copy':
-        action = onCopy
-        break
-      case 'delete':
-        action = onDelete
-        break
-      default:
-        break
-    }
-
-    setConfirm({
-      title: `${i18n(`common.${type}`, intl)} node ${id}`,
-      description: <T id="common.deleteDesc" />,
-      handle: () => {
-        action(id)
-
-        onClose()
-      },
-    })
-  }
-  return (
-    <Menu
-      IconButtonProps={{
-        size: 'small',
-        sx: type === 'flowNode' ? { position: 'absolute', top: 1, right: 4 } : undefined,
-      }}
-      IconProps={{ fontSize: 'inherit' }}
-    >
-      {({ onClose }: any) => [
-        <MenuItem key={'copy-' + id} onClick={onNode('copy', onClose)}>
-          <ListItemIcon sx={{ fontSize: 18 }}>
-            <ContentCopyIcon fontSize="inherit" />
-          </ListItemIcon>
-          <ListItemText primaryTypographyProps={{ variant: 'button', color: 'secondary' }}>
-            <T id="common.copy" />
-          </ListItemText>
-        </MenuItem>,
-        <MenuItem key={'delete-' + id} onClick={onNode('delete', onClose)}>
-          <ListItemIcon sx={{ fontSize: 18 }}>
-            <DeleteIcon fontSize="inherit" />
-          </ListItemIcon>
-          <ListItemText primaryTypographyProps={{ variant: 'button', color: 'secondary' }}>
-            <T id="common.delete" />
-          </ListItemText>
-        </MenuItem>,
-      ]}
-    </Menu>
-  )
-}
-
-const EdgeControl = ({ id, onDelete }: ControlProps) => {
-  const intl = useIntl()
-  const { setConfirm } = useComponentActions()
-
-  const onEdgeDelete = () => {
-    setConfirm({
-      title: `Delete edge ${id}`,
-      description: <T id="common.deleteDesc" />,
-      handle: () => onDelete(id),
-    })
-  }
-
-  return (
-    <IconButton size="small" onClick={onEdgeDelete} title={i18n('common.delete', intl)} aria-label="delete">
-      <DeleteIcon fontSize="inherit" />
-    </IconButton>
-  )
-}
+import BoardToolbar from './BoardToolbar'
+import type { ElementDragData } from './Elements/types'
+import NodeControl, { type NodeControlProps } from './NodeControl'
+import WorkflowCanvas from './WorkflowCanvas'
+import { workflowNodeDragType } from './data'
+import type { useWorkflowHistory } from './useWorkflowHistory'
+import { type Insertion, type NodeEditor, connectSteps, moveStep } from './utils/graph'
+import { type CanvasNode, type WorkflowStep, isGroup, stepSize, type useWorkflowLayout } from './utils/layout'
 
 interface WhiteboardProps {
-  flowRef: React.Ref<ReactFlowInstance>
+  history: ReturnType<typeof useWorkflowHistory>
+  layout: ReturnType<typeof useWorkflowLayout>
+  onEdit: (editor: NodeEditor) => void
+  onAdd: (insert: Insertion) => void
+  onDelete: (deleted: { nodes: WorkflowStep[]; edges: { id: string }[] }) => void
+  actions: (step: WorkflowStep) => NodeControlProps
+  addButton: React.ReactNode
+  blocked: boolean
 }
 
-export default function Whiteboard({ flowRef }: WhiteboardProps) {
-  const [nodes, setNodes, onNodesChange] = useNodesState([])
-  const [edges, setEdges, onEdgesChange] = useEdgesState([])
-  const onConnect = useCallback(
-    (connection) =>
-      setEdges((eds) => {
-        const id = uuidv4()
+export default function Whiteboard({
+  history,
+  layout,
+  onEdit,
+  onAdd,
+  onDelete,
+  actions,
+  addButton,
+  blocked,
+}: WhiteboardProps) {
+  const intl = useIntl()
+  const { setAlert } = useComponentActions()
+  const { graph, commit, undo, redo, fit } = history
+  const { nodes, templates } = graph
+  const { vertical, byId, centers, order } = layout
+  const flow = useReactFlow<CanvasNode>()
+  const [selected, setSelected] = useState(new Set<string>())
+  const [drag, setDrag] = useState<{ id: string; position: XYPosition }>()
 
-        return addEdge(
-          {
-            ...connection,
-            type: 'adjustableEdge',
-            data: {
-              id,
-              tooltipProps: {
-                title: <EdgeControl id={id} onDelete={deleteEdge} />,
-              },
-            },
-            markerEnd: commonMarkerEnd,
-          },
-          eds,
-        )
-      }),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [setEdges],
+  useEffect(() => {
+    function handleKeyDown(event: KeyboardEvent) {
+      if (!(event.metaKey || event.ctrlKey) || event.altKey || event.key.toLowerCase() !== 'z') return
+      if (blocked || event.defaultPrevented) return
+      if (
+        event.target instanceof Element &&
+        event.target.closest('input,textarea,select,[contenteditable],[role="dialog"],[role="menu"]')
+      )
+        return
+      event.preventDefault()
+      if (event.shiftKey) redo()
+      else undo()
+    }
+    document.addEventListener('keydown', handleKeyDown)
+    return () => document.removeEventListener('keydown', handleKeyDown)
+  }, [blocked, redo, undo])
+
+  const dropNode = useCallback(
+    (item: ElementDragData, monitor: DropTargetMonitor) => {
+      const point = monitor.getClientOffset()
+      if (!point) return
+      const position = flow.screenToFlowPosition(point)
+      const hit = flow.getIntersectingNodes({ ...position, width: 1, height: 1 }).find((n) => n.data.step)?.data.step
+      const { width, height } = stepSize(vertical)
+      let insert: Insertion
+      if (!hit) insert = { position: { x: position.x - width / 2, y: position.y - height / 2 } }
+      else if (isGroup(hit.kind)) insert = { parentId: hit.id }
+      else if (hit.parentId) insert = { parentId: hit.parentId }
+      else insert = { after: hit.id }
+      onEdit({ ...item, insert })
+    },
+    [flow, onEdit, vertical],
   )
-  const nodeTypes = useMemo(() => ({ flowNode: FlowNode, groupNode: GroupNode }), [])
-  const edgeTypes = useMemo(() => ({ adjustableEdge: AdjustableEdge }), [])
+  const [, drop] = useDrop(() => ({ accept: workflowNodeDragType, drop: dropNode }), [dropNode])
 
-  const nodesInStore = useWorkflowStore((state) => state.nodes)
-  const { importNodes, removeWorkflowNode, updateWorkflowNode } = useWorkflowActions()
-
-  const [openDrawer, setOpenDrawer] = useState(false)
-  const [identifier, setIdentifier] = useState<Identifier | null>(null)
-  const formInitialValues = useRef()
-  const cleanup = () => {
-    setOpenDrawer(false)
-    setIdentifier(null)
-    formInitialValues.current = undefined
-  }
-  const closeDrawer = () => {
-    const id = identifier!.id!
-    const node = nodes.find((n) => n.id === id)!
-
-    // Remove empty node.
-    if (!node.data.finished) {
-      setNodes(nodes.filter((node) => node.id !== id))
-    }
-
-    cleanup()
-  }
-
-  const addNode = (item: DropItem, monitor?: DropTargetMonitor, xyCoord?: XYCoord, parent?: uuid) => {
-    const whiteboardRect = document.getElementById('workflows-whiteboard')!.getBoundingClientRect()
-    let position: XYPosition
-
-    if (xyCoord) {
-      position = xyCoord
-    } else {
-      const sourceRect = monitor?.getSourceClientOffset()
-
-      position = { x: sourceRect!.x - whiteboardRect.x, y: sourceRect!.y - whiteboardRect.y }
-    }
-
-    const id = uuidv4()
-    const node: Node = {
-      id,
-      position,
-      data: {
-        finished: false,
-      },
-      ...(parent && {
-        parentNode: parent,
-        extent: 'parent',
-      }),
-    }
-
-    if (item.kind === SpecialTemplateType.Serial || item.kind === SpecialTemplateType.Parallel) {
-      node.type = 'groupNode'
-      node.data = {
-        id,
-        name: _.truncate(`${item.kind}-${id}`),
-        type: item.kind,
-        actions: {
-          initNode,
-        },
-      }
-      node.zIndex = -1 // Make edges visible on the top of the group node.
-    } else {
-      node.type = 'flowNode'
-      node.data = {
-        kind: item.kind,
-        children: concatKindAction(item.kind, item.act),
-      }
-    }
-
-    setNodes((oldNodes) => [...oldNodes, node])
-
-    return id
-  }
-
-  const editNode = (e: React.MouseEvent, { id, data }: Node) => {
-    // Prevent editing nodes when resizing.
-    //
-    // See `GroupNode.tsx` for more details.
-    if (
-      (e.target as HTMLDivElement).className === 're-resizable' ||
-      (e.target as HTMLDivElement).className === ResizableHandleClassName
-    ) {
+  const onConnect = (connection: Connection) => {
+    const result = connectSteps(graph, connection)
+    if (typeof result === 'string') {
+      const names = [connection.source, connection.target].map((id) => byId.get(id)?.name).join(', ')
+      setAlert({ type: 'error', message: <T id={`newWorkflow.connectionError.${result}`} values={{ names }} /> })
       return
     }
+    commit(result)
+  }
 
-    const workflowNode = nodesInStore[data.name]
-
-    formInitialValues.current = workflowNode
-
-    setIdentifier({
-      id,
-      kind: workflowNode.kind,
-      act: workflowNode.action,
+  function select(changes: { id: string; selected: boolean }[]) {
+    if (!changes.length) return
+    setSelected((current) => {
+      const next = new Set(current)
+      for (const { id, selected } of changes) {
+        if (selected) next.add(id)
+        else next.delete(id)
+      }
+      return next
     })
-    setOpenDrawer(true)
   }
 
-  const addNodeControl = (id: uuid, type: NodeControlProps['type']) => {
-    switch (type) {
-      case 'groupNode':
-        return { nodeControl: <NodeControl id={id} type={type} onDelete={deleteNode} onCopy={copyNode} /> }
-      case 'flowNode':
-      default:
-        return { endIcon: <NodeControl id={id} type={type} onDelete={deleteNode} onCopy={copyNode} /> }
+  const onDragStop: OnNodeDrag<CanvasNode> = (_, node) => {
+    setDrag(undefined)
+    const { step } = node.data
+    if (!step) return
+    const { siblings, index } = order.get(step.id)!
+    if (!step.parentId && siblings.length === 1) {
+      commit(
+        { ...graph, nodes: nodes.map((n) => (n.id === step.id ? { ...step, position: node.position } : n)) },
+        false,
+      )
+      return
     }
+    const parallel = !!step.parentId && byId.get(step.parentId)?.kind === 'Parallel'
+    const axis = vertical !== parallel ? 'y' : 'x'
+    const size = stepSize(vertical)
+    const middle = node.position[axis] + (axis === 'x' ? size.width : size.height) / 2
+    const to = siblings.filter((n) => n !== step && centers.get(n.id)![axis] < middle).length
+    if (to !== index) commit(moveStep(graph, siblings, index, to), false)
   }
 
-  const updateNode = (values: Record<string, any>) => {
-    const { id, ...rest } = values
-
-    setNodes((oldNodes) =>
-      oldNodes.map((node) => {
-        if (node.id === id) {
-          return {
-            ...node,
-            data: {
-              ...node.data,
-              finished: true,
-              name: values.name,
-              ...(node.type === 'flowNode' && {
-                children: values.name,
-              }),
-              ...addNodeControl(id, node.type as NodeControlProps['type']),
-            },
-          }
+  const renderedNodes = useMemo(
+    () =>
+      layout.nodes.map((node) => {
+        const { step } = node.data
+        if (!step) return node
+        const controls = actions(step)
+        const template = templates[step.name]
+        const info = {
+          kind: template.templateType,
+          action: template.action,
+          deadline: template.deadline,
+          duration: template.statusCheck?.duration ?? template.duration,
+          schedule: template.scheduled ? template.schedule : undefined,
         }
-
-        return node
-      }),
-    )
-    updateWorkflowNode(rest)
-
-    cleanup()
-  }
-
-  const copyNode = (id: uuid) => {
-    setNodes((oldNodes) => {
-      function genNewChildrenNodes(id: uuid, results: Node[], parent?: uuid) {
-        const node = oldNodes.find((n) => n.id === id)!
-        const newID = uuidv4()
-
-        results.push({
+        return {
           ...node,
-          id: newID,
-          ...(!parent && { position: { x: node.position.x, y: node.position.y + node.height! + 100 } }),
-          selected: false, // Reset selection.
-          data: {
-            ...node.data,
-            ...addNodeControl(newID, node.type as NodeControlProps['type']),
+          domAttributes: {
+            'aria-roledescription': i18n('workflow.nodeRole', intl),
+            onKeyDownCapture: (event: React.KeyboardEvent<HTMLDivElement>) => {
+              if (event.target !== event.currentTarget || !event.key.startsWith('Arrow')) return
+              event.preventDefault()
+              event.stopPropagation()
+              if (!step.parentId && !event.altKey) return
+              if (event.key === 'ArrowUp' || event.key === 'ArrowLeft') controls.onEarlier?.()
+              if (event.key === 'ArrowDown' || event.key === 'ArrowRight') controls.onLater?.()
+            },
           },
-          ...(parent && {
-            parentNode: parent,
-            extent: 'parent',
-          }),
-        })
-
-        // Copy all children nodes.
-        if (node.type === 'groupNode') {
-          oldNodes
-            .filter((node) => node.parentNode === id)
-            .forEach((node) => genNewChildrenNodes(node.id, results, newID))
+          data: { step, info, controls: <NodeControl {...controls} /> },
         }
-      }
-
-      const newNodes: Node[] = []
-      genNewChildrenNodes(id, newNodes)
-
-      return [...oldNodes, ...newNodes]
-    })
-  }
-
-  const deleteNode = (id: uuid) => {
-    setNodes((oldNodes) => {
-      function findDeletedNodes(id: uuid, results: Node[]) {
-        const node = oldNodes.find((n) => n.id === id)!
-
-        results.push(node)
-
-        if (node.type === 'groupNode') {
-          oldNodes.filter((n) => n.parentNode === id).forEach((n) => findDeletedNodes(n.id, results))
-        }
-      }
-
-      const deletedNodes: Node[] = []
-      findDeletedNodes(id, deletedNodes)
-      const restNodes = _.differenceBy(oldNodes, deletedNodes, 'id')
-      const templates = deletedNodes.map((n) => n.data.name)
-
-      // Remove templates if they are not used by other nodes.
-      templates.forEach((template) => {
-        if (!restNodes.some((n) => n.data.name === template)) {
-          removeWorkflowNode(template)
-        }
-      })
-
-      return restNodes
-    })
-  }
-
-  const initNode = (item: DropItem, monitor?: DropTargetMonitor, xyCoord?: XYCoord, parent?: uuid) => {
-    // If `xyCoord` is `undefined`, the item isn't operated by dragging and dropping.
-    if (!monitor?.isOver({ shallow: true }) && !xyCoord) {
-      return
-    }
-
-    // Add new node into flow.
-    const id = addNode(item, monitor, xyCoord, parent)
-
-    // Start generating form.
-    setIdentifier({ id, ...item })
-
-    // Open form builder after adding new node.
-    setOpenDrawer(true)
-  }
-
-  const [, drop] = useDrop(() => ({
-    accept: dndAccept,
-    drop: initNode,
-  }))
-
-  const deleteEdge = (id: uuid) => {
-    setEdges((oldEdges) => oldEdges.filter((edge) => edge.data.id !== id))
-  }
-
-  const importWorkflow = (workflow: string) => {
-    const { store, nodes, edges } = workflowToFlow(workflow)
-
-    importNodes(store)
-    setNodes(
-      nodes.map((node) => ({
-        ...node,
-        data: {
-          ...node.data,
-          finished: true,
-          ...addNodeControl(node.id, node.type as NodeControlProps['type']),
-        },
-      })),
-    )
-    setEdges(
-      edges.map((edge) => ({
-        ...edge,
-        data: { ...edge.data, tooltipProps: { title: <EdgeControl id={edge.data.id} onDelete={deleteEdge} /> } },
-        markerEnd: commonMarkerEnd,
-      })),
-    )
-  }
-
-  const updateNodeDraggable = (id: uuid, draggable: boolean) => {
-    setNodes((nodes) =>
-      nodes.map((node) => {
-        if (node.id === id) {
-          return {
-            ...node,
-            draggable,
-          }
-        }
-
-        return node
       }),
-    )
-  }
+    [layout.nodes, actions, templates, intl],
+  )
 
-  const onNodeMouseMove = (e: React.MouseEvent, { id }: Node) => {
-    // Resume dragging nodes after resizing.
-    //
-    // See `GroupNode.tsx` for more details.
-    if ((e.target as HTMLDivElement).className === ResizableHandleClassName) {
-      updateNodeDraggable(id, false)
-    } else {
-      updateNodeDraggable(id, true)
-    }
-  }
+  const canvasNodes = useMemo(() => {
+    if (!drag && !selected.size) return renderedNodes
+    return renderedNodes.map((node) => {
+      const selectedNode = selected.has(node.id)
+      if (node.id === drag?.id) return { ...node, selected: selectedNode, position: drag.position }
+      return selectedNode ? { ...node, selected: true } : node
+    })
+  }, [renderedNodes, selected, drag])
 
+  const edges = useMemo(
+    () =>
+      layout.edges.map((edge) => {
+        if (!edge.data) return edge
+        const { after, before, turn } = edge.data
+        const source = byId.get(after)!.name
+        const target = byId.get(before)!.name
+        return {
+          ...edge,
+          selected: selected.has(edge.id),
+          ariaLabel: intl.formatMessage({ id: 'workflow.edgeLabel' }, { source, target }),
+          domAttributes: { 'aria-roledescription': i18n('workflow.edgeRole', intl) },
+          data: { after, before, turn, onInsert: () => onAdd(turn === 'split' ? { before } : { after }) },
+        }
+      }),
+    [layout.edges, byId, selected, intl, onAdd],
+  )
+  const empty = !nodes.length
   return (
     <>
-      <ReactFlow
-        ref={drop}
-        id="workflows-whiteboard"
-        onInit={(flow) => {
-          if (flowRef) {
-            ;(flow as any).initNode = initNode
-            ;(flow as any).importWorkflow = importWorkflow
-
-            flowRef.current = flow
-          }
-        }}
-        nodes={nodes}
-        onNodesChange={onNodesChange}
-        onNodeClick={editNode}
-        edges={edges}
-        onEdgesChange={onEdgesChange}
-        onConnect={onConnect}
-        nodeTypes={nodeTypes}
-        edgeTypes={edgeTypes}
-        onNodeMouseMove={onNodeMouseMove}
-      >
-        <Background />
-        <Controls />
-        <MiniMap style={{ top: 0, right: 0 }} />
-      </ReactFlow>
-      <Drawer anchor="right" open={openDrawer} onClose={closeDrawer}>
-        <Paper sx={{ width: 768, pr: 16, overflowY: 'auto' }}>
-          {identifier && (
-            <AutoForm
-              {...identifier}
-              belong={Belong.Workflow}
-              formikProps={{ initialValues: formInitialValues.current, onSubmit: updateNode }}
-            />
-          )}
-        </Paper>
-      </Drawer>
+      <BoardToolbar history={history} count={layout.count} addButton={addButton} />
+      <Box sx={{ flex: 1, minHeight: 0, position: 'relative', isolation: 'isolate' }}>
+        <WorkflowCanvas
+          ref={(element) => {
+            drop(element)
+          }}
+          id="workflows-whiteboard"
+          fit={fit}
+          deleteKeyCode={blocked ? null : ['Backspace', 'Delete']}
+          zoomOnScroll={!empty}
+          zoomOnDoubleClick={!empty}
+          panOnDrag={!empty}
+          nodes={canvasNodes}
+          edges={edges}
+          onNodesChange={(changes) => select(changes.getByType('select'))}
+          onEdgesChange={(changes) => select(changes.getByType('select'))}
+          onNodeDrag={(_, node) => setDrag({ id: node.id, position: node.position })}
+          onNodeDragStop={onDragStop}
+          onBeforeDelete={async ({ nodes, edges }) => {
+            const steps = nodes.flatMap((n) => (n.data.step ? [n.data.step] : []))
+            // React Flow includes incident wires. A visible child can carry its
+            // entire group's link, which survives deleting just that child.
+            const links = steps.length ? edges.filter((edge) => edge.selected) : edges
+            if (!blocked && (steps.length || links.length)) onDelete({ nodes: steps, edges: links })
+            return false
+          }}
+          onNodeClick={(event, node) => {
+            if (!(event.target as Element).closest('.react-flow__handle,.nodrag') && node.data.step)
+              actions(node.data.step).onEdit()
+          }}
+          onConnect={onConnect}
+        />
+        {empty && (
+          <Stack
+            spacing={1}
+            sx={{
+              position: 'absolute',
+              inset: 0,
+              alignItems: 'center',
+              justifyContent: 'center',
+              textAlign: 'center',
+              pointerEvents: 'none',
+              p: 2,
+              '@container board (max-height: 14rem)': { p: 1 },
+            }}
+          >
+            <Box
+              sx={{
+                display: 'grid',
+                placeItems: 'center',
+                '@container board (max-height: 14rem)': { display: 'none' },
+                width: 48,
+                height: 48,
+                borderRadius: 'lg',
+                bgcolor: 'primary.softBg',
+                color: 'primary.softColor',
+                mb: 0.75,
+              }}
+            >
+              <WorkflowIcon size={26} />
+            </Box>
+            <Typography level="title-lg">
+              <T id="newWorkflow.empty" />
+            </Typography>
+            <Typography
+              level="body-sm"
+              sx={{ maxWidth: 320, '@container editor (max-width: 46rem)': { display: 'none' } }}
+            >
+              <T id="newWorkflow.hint" />
+            </Typography>
+            <Typography
+              level="body-sm"
+              sx={{
+                maxWidth: 300,
+                display: 'none',
+                '@container editor (max-width: 46rem)': { display: 'block' },
+                '@container board (max-height: 10rem)': { display: 'none' },
+              }}
+            >
+              <T id="newWorkflow.mobileHint" />
+            </Typography>
+          </Stack>
+        )}
+      </Box>
     </>
   )
 }

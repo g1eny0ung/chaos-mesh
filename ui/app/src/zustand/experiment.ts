@@ -14,81 +14,53 @@
  * limitations under the License.
  *
  */
-import { create } from 'zustand'
+import { createContext, useContext } from 'react'
+import type { FieldValues } from 'react-hook-form'
+import { createStore, useStore } from 'zustand'
 import { combine } from 'zustand/middleware'
 
-import { Kind } from '@/components/NewExperimentNext/data/types'
+import type { KubernetesKind } from '@/components/AutoForm/kubernetesActionForm'
 
 export type Env = 'k8s' | 'physic'
-export type KindAction = [Kind | '', string]
+export type KindAction = [KubernetesKind | 'PhysicalMachineChaos' | '', string]
 
-export interface AnyObject {
-  [key: string]: AnyObject
+interface Draft {
+  env: Env
+  kindAction: KindAction
+  spec: FieldValues
+  basic: FieldValues
 }
 
-export const useExperimentStore = create(
-  combine(
-    {
-      fromExternal: false,
-      step1: false,
-      step2: false,
-      env: 'k8s' as Env,
-      kindAction: ['', ''] as KindAction,
-      spec: {} as AnyObject,
-      basic: {} as AnyObject,
-    },
-    (set) => ({
+function emptyDraft(env: Env = 'k8s'): Draft {
+  return { env, kindAction: [env === 'physic' ? 'PhysicalMachineChaos' : '', ''], spec: {}, basic: {} }
+}
+
+export const createExperimentStore = () =>
+  createStore(
+    combine({ ...emptyDraft(), externalRevision: 0, step1: false, step2: false }, (set) => ({
       actions: {
-        setStep1: (step1: boolean) => {
-          set({ step1 })
-        },
-        setStep2: (step2: boolean) => {
-          set({ step2 })
-        },
-        setEnv: (env: Env) => {
-          set({ env })
-        },
-        setKindAction: (kindAction: KindAction) => {
-          set({ kindAction })
-        },
-        setSpec: (spec: AnyObject) => {
-          set({ spec })
-        },
-        setBasic: (basic: AnyObject) => {
-          set({ basic })
-        },
-        setExternalExp: ({
-          env,
-          kindAction,
-          spec,
-          basic,
-        }: {
-          env: Env
-          kindAction: KindAction
-          spec: AnyObject
-          basic: AnyObject
-        }) => {
-          set({
-            fromExternal: true,
-            env,
-            kindAction,
-            spec,
-            basic,
-          })
-        },
-        reset: () => {
-          set({
-            fromExternal: false,
-            step1: false,
-            step2: false,
-            kindAction: ['', ''],
-            spec: {},
-            basic: {},
-          })
-        },
+        editTarget: () => set({ step1: false }),
+        confirmTarget: (spec: FieldValues) => set({ spec, step1: true }),
+        editConfiguration: () => set({ step2: false }),
+        confirmConfiguration: (basic: FieldValues) => set({ basic, step2: true }),
+        setEnv: (env: Env) => set({ ...emptyDraft(env), step1: false, step2: false }),
+        setKindAction: (kindAction: KindAction, remoteCluster?: string) =>
+          set({ kindAction, spec: remoteCluster ? { remoteCluster } : {}, step2: false }),
+        setExternalExp: (draft: Draft) =>
+          set((state) => ({ ...draft, externalRevision: state.externalRevision + 1, step1: false, step2: false })),
+        reset: () => set({ ...emptyDraft(), step1: false, step2: false }),
       },
-    }),
-  ),
-)
+    })),
+  )
+
+const experimentDraft = createExperimentStore()
+export const ExperimentStoreContext = createContext(experimentDraft)
+type State = ReturnType<typeof experimentDraft.getState>
+
+export function useExperimentStore(): State
+export function useExperimentStore<T>(select: (state: State) => T): T
+export function useExperimentStore(select: (state: State) => unknown = (state) => state) {
+  return useStore(useContext(ExperimentStoreContext), select)
+}
 
 export const useExperimentActions = () => useExperimentStore((state) => state.actions)

@@ -84,7 +84,6 @@ Chaos Daemon and the Linux implementation of watchmaker depend on Linux faciliti
 
 - `api/v1alpha1/zz_generated.chaosmesh.go` and its generated tests;
 - workflow and schedule registration files under `api/v1alpha1/`;
-- `ui/app/src/api/zz_generated.frontend.chaos-mesh.ts`.
 
 Run it from the repository root through Make so its relative input and output paths resolve correctly:
 

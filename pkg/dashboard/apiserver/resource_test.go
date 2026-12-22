@@ -422,15 +422,20 @@ func TestCommonPodSelectionAndMetadata(t *testing.T) {
 	require.NoError(t, json.Unmarshal([]byte(`{"metadata":{"name":"selected","namespace":"target","labels":{"app":"web"},"annotations":{"owner":"team"}},"status":{"podIP":"10.0.0.1","phase":"Running"}}`), &selected))
 	duplicate := selected.DeepCopy()
 	duplicate.Name = "duplicate"
+	duplicate.Status = corev1.PodStatus{Phase: corev1.PodPending}
+	selected.Spec.NodeName = "worker-a"
 	excluded := selected.DeepCopy()
 	excluded.Name = "excluded"
 	excluded.Namespace = "other"
 	excluded.Labels["app"] = "outside"
 	router, _ := apiRouter(t, []client.Object{&selected, duplicate, excluded}, interceptor.Funcs{}, nil)
 	response := apiRequest(t, router, http.MethodPost, "/common/pods", `{"namespaces":["target"],"labelSelectors":{"app":"web"}}`, http.StatusOK)
-	var pods []struct{ Name, Namespace, IP, State string }
+	var pods []map[string]string
 	require.NoError(t, json.Unmarshal(response.Body.Bytes(), &pods))
-	require.ElementsMatch(t, []struct{ Name, Namespace, IP, State string }{{"selected", "target", "10.0.0.1", "Running"}, {"duplicate", "target", "10.0.0.1", "Running"}}, pods)
+	require.ElementsMatch(t, []map[string]string{
+		{"name": "selected", "namespace": "target", "ip": "10.0.0.1", "state": "Running", "nodeName": "worker-a"},
+		{"name": "duplicate", "namespace": "target", "ip": "", "state": "Pending", "nodeName": ""},
+	}, pods)
 	response = apiRequest(t, router, http.MethodGet, "/common/labels?podNamespaceList=target", "", http.StatusOK)
 	require.JSONEq(t, `{"app":["web"]}`, response.Body.String())
 	response = apiRequest(t, router, http.MethodGet, "/common/annotations?podNamespaceList=target", "", http.StatusOK)
@@ -516,7 +521,7 @@ func TestServerRouteMetrics(t *testing.T) {
 	var router *gin.Engine
 	app := fx.New(
 		fx.NopLogger,
-		fx.Supply(registry, logr.Discard(), &config.ChaosDashboardConfig{}, runtime.NewScheme()),
+		fx.Supply(registry, logr.Discard(), &config.ChaosDashboardConfig{}, runtime.NewScheme(), &gorm.DB{}),
 		fx.Provide(func() (client.Client, core.ExperimentStore, core.ScheduleStore, core.WorkflowStore, core.EventStore) {
 			// The kinds endpoint does not access Kubernetes or storage.
 			return nil, nil, nil, nil, nil
@@ -615,7 +620,9 @@ func TestTemplateListFiltersAndSorts(t *testing.T) {
 	invalid := recent.DeepCopy()
 	invalid.Name = "invalid"
 	invalid.Annotations = nil
-	router, _ := apiRouter(t, []client.Object{old, recent, outside, unmanaged, invalid}, interceptor.Funcs{}, nil)
+	renamed := recent.DeepCopy()
+	renamed.Name = "template-status-check-copy" // Still points to "recent" through its annotation.
+	router, _ := apiRouter(t, []client.Object{old, recent, outside, unmanaged, invalid, renamed}, interceptor.Funcs{}, nil)
 	response := apiRequest(t, router, http.MethodGet, "/templates/statuschecks", "", http.StatusOK)
 	var list []struct{ Name, Namespace string }
 	require.NoError(t, json.Unmarshal(response.Body.Bytes(), &list))

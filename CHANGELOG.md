@@ -85,6 +85,7 @@ For more information and how-to, see [RFC: Keep A Changelog](https://github.com/
 
 ### Fixed
 
+- Preserve the failure reason when an entry StatusCheck aborts a Workflow.
 - Preserve explicit zero and false values in Dashboard experiments, schedules and workflows. [#5387](https://github.com/chaos-mesh/chaos-mesh/pull/5387)
 - Stop StatusCheck worker goroutines when `chaos-controller-manager` loses leadership or shuts down. [#5382](https://github.com/chaos-mesh/chaos-mesh/pull/5382)
 - Reject invalid HTTPChaos patch body, header and query configurations during admission. [#5381](https://github.com/chaos-mesh/chaos-mesh/pull/5381)

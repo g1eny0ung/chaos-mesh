@@ -16,8 +16,10 @@
 package core
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
+	"slices"
 	"strings"
 	"time"
 
@@ -84,6 +86,7 @@ const (
 	NodeRunning NodeState = "Running"
 	NodeSucceed NodeState = "Succeed"
 	NodeFailed  NodeState = "Failed"
+	NodeAborted NodeState = "Aborted"
 )
 
 // Node defines a single step of a workflow.
@@ -91,6 +94,10 @@ type Node struct {
 	Name                string                 `json:"name"`
 	Type                NodeType               `json:"type"`
 	State               NodeState              `json:"state"`
+	Reason              string                 `json:"reason,omitempty"`
+	StartedAt           string                 `json:"started_at,omitempty"`
+	Deadline            string                 `json:"deadline,omitempty"`
+	ExitCode            *int                   `json:"exit_code,omitempty"`
 	Serial              []NodeNameWithTemplate `json:"serial,omitempty"`
 	Parallel            []NodeNameWithTemplate `json:"parallel,omitempty"`
 	ConditionalBranches []ConditionalBranch    `json:"conditional_branches,omitempty"`
@@ -106,6 +113,7 @@ type NodeNameWithTemplate struct {
 type ConditionalBranch struct {
 	NodeNameWithTemplate `json:",inline"`
 	Expression           string `json:"expression,omitempty"`
+	EvaluationResult     string `json:"evaluation_result,omitempty"`
 }
 
 // NodeType represents the type of a workflow node.
@@ -280,7 +288,9 @@ func convertWorkflow(kubeWorkflow v1alpha1.Workflow) WorkflowMeta {
 		Namespace: kubeWorkflow.Namespace,
 		Name:      kubeWorkflow.Name,
 		Entry:     kubeWorkflow.Spec.Entry,
+		Status:    GetWorkflowStatus(kubeWorkflow),
 		UID:       string(kubeWorkflow.UID),
+		CreatedAt: kubeWorkflow.CreationTimestamp.Time,
 	}
 
 	if kubeWorkflow.Status.StartTime != nil {
@@ -295,27 +305,37 @@ func convertWorkflow(kubeWorkflow v1alpha1.Workflow) WorkflowMeta {
 		result.FinishTime = &kubeWorkflow.GetDeletionTimestamp().Time
 	}
 
-	if wfcontrollers.WorkflowConditionEqualsTo(kubeWorkflow.Status, v1alpha1.WorkflowConditionAccomplished, corev1.ConditionTrue) {
-		result.Status = WorkflowSucceed
-	} else if wfcontrollers.WorkflowConditionEqualsTo(kubeWorkflow.Status, v1alpha1.WorkflowConditionScheduled, corev1.ConditionTrue) {
-		result.Status = WorkflowRunning
-	} else {
-		result.Status = WorkflowUnknown
-	}
-
-	// TODO: status failed
-
 	return result
+}
+
+// GetWorkflowStatus maps a workflow to the status shown in the dashboard.
+func GetWorkflowStatus(workflow v1alpha1.Workflow) WorkflowStatus {
+	if wfcontrollers.WorkflowConditionEqualsTo(workflow.Status, v1alpha1.WorkflowConditionAccomplished, corev1.ConditionTrue) {
+		// The controller also marks aborted runs as accomplished.
+		if wfcontrollers.WorkflowAborted(workflow) {
+			return WorkflowFailed
+		}
+		return WorkflowSucceed
+	}
+	if wfcontrollers.WorkflowConditionEqualsTo(workflow.Status, v1alpha1.WorkflowConditionScheduled, corev1.ConditionTrue) {
+		return WorkflowRunning
+	}
+	return WorkflowUnknown
+}
+
+type workflowNodeMeta struct {
+	template  string
+	createdAt time.Time
 }
 
 func convertWorkflowDetail(kubeWorkflow v1alpha1.Workflow, kubeNodes []v1alpha1.WorkflowNode) (WorkflowDetail, error) {
 	nodes := make([]Node, 0)
-	templatesByNode := make(map[string]string, len(kubeNodes))
+	nodeMeta := make(map[string]workflowNodeMeta, len(kubeNodes))
 	for _, item := range kubeNodes {
-		templatesByNode[item.Name] = item.Spec.TemplateName
+		nodeMeta[item.Name] = workflowNodeMeta{template: item.Spec.TemplateName, createdAt: item.CreationTimestamp.Time}
 	}
 	for _, item := range kubeNodes {
-		node, err := convertWorkflowNode(item, templatesByNode)
+		node, err := convertWorkflowNode(item, nodeMeta)
 		if err != nil {
 			return WorkflowDetail{}, err
 		}
@@ -343,121 +363,149 @@ func convertWorkflowDetail(kubeWorkflow v1alpha1.Workflow, kubeNodes []v1alpha1.
 	return result, nil
 }
 
-func convertWorkflowNode(kubeWorkflowNode v1alpha1.WorkflowNode, templatesByNode map[string]string) (Node, error) {
-	templateType, err := mappingTemplateType(kubeWorkflowNode.Spec.Type)
+func convertWorkflowNode(node v1alpha1.WorkflowNode, nodeMeta map[string]workflowNodeMeta) (Node, error) {
+	templateType, err := mappingTemplateType(node.Spec.Type)
 	if err != nil {
 		return Node{}, err
 	}
 
 	result := Node{
-		Name:     kubeWorkflowNode.Name,
+		Name:     node.Name,
 		Type:     templateType,
-		Serial:   nil,
-		Parallel: nil,
-		Template: kubeWorkflowNode.Spec.TemplateName,
-		UID:      string(kubeWorkflowNode.UID),
+		Template: node.Spec.TemplateName,
+		UID:      string(node.UID),
+	}
+	result.State, result.Reason = workflowNodeOutcome(node.Status)
+	if !node.Spec.StartTime.IsZero() {
+		result.StartedAt = node.Spec.StartTime.Format(time.RFC3339)
+	}
+	if !node.Spec.Deadline.IsZero() {
+		result.Deadline = node.Spec.Deadline.Format(time.RFC3339)
 	}
 
-	switch kubeWorkflowNode.Spec.Type {
+	var children []string
+	for _, child := range node.Status.FinishedChildren {
+		children = append(children, child.Name)
+	}
+	for _, child := range node.Status.ActiveChildren {
+		children = append(children, child.Name)
+	}
+	switch node.Spec.Type {
 	case v1alpha1.TypeSerial:
-		var nodes []string
-		for _, child := range kubeWorkflowNode.Status.FinishedChildren {
-			nodes = append(nodes, child.Name)
-		}
-		for _, child := range kubeWorkflowNode.Status.ActiveChildren {
-			nodes = append(nodes, child.Name)
-		}
-		result.Serial = composeSerialTaskAndNodes(kubeWorkflowNode.Spec.Children, nodes, templatesByNode)
-
+		result.Serial = composeSerialTaskAndNodes(node.Spec.Children, children, nodeMeta)
 	case v1alpha1.TypeParallel:
-		var nodes []string
-		for _, child := range kubeWorkflowNode.Status.FinishedChildren {
-			nodes = append(nodes, child.Name)
-		}
-		for _, child := range kubeWorkflowNode.Status.ActiveChildren {
-			nodes = append(nodes, child.Name)
-		}
-		result.Parallel = composeParallelTaskAndNodes(kubeWorkflowNode.Spec.Children, nodes)
-
+		result.Parallel = composeParallelTaskAndNodes(node.Spec.Children, groupChildNodes(children, nodeMeta))
 	case v1alpha1.TypeTask:
-		var nodes []string
-		for _, child := range kubeWorkflowNode.Status.FinishedChildren {
-			nodes = append(nodes, child.Name)
+		status := node.Status.ConditionalBranchesStatus
+		result.ConditionalBranches = composeTaskConditionalBranches(node.Spec.ConditionalBranches, groupChildNodes(children, nodeMeta), status)
+		if status != nil && len(status.Context) > 0 {
+			// Task context also includes stdout. Only return the recorded exit code.
+			var task struct {
+				ExitCode *int `json:"exitCode"`
+			}
+			if json.Unmarshal([]byte(status.Context[0]), &task) == nil {
+				result.ExitCode = task.ExitCode
+			}
 		}
-		for _, child := range kubeWorkflowNode.Status.ActiveChildren {
-			nodes = append(nodes, child.Name)
-		}
-		result.ConditionalBranches = composeTaskConditionalBranches(kubeWorkflowNode.Spec.ConditionalBranches, nodes)
-	}
-
-	if wfcontrollers.WorkflowNodeFinished(kubeWorkflowNode.Status) {
-		result.State = NodeSucceed
-	} else {
-		result.State = NodeRunning
 	}
 
 	return result, nil
 }
 
-// composeSerialTaskAndNodes need nodes to be ordered with its creation time
-func composeSerialTaskAndNodes(children, nodes []string, templatesByNode map[string]string) []NodeNameWithTemplate {
+func workflowNodeOutcome(status v1alpha1.WorkflowNodeStatus) (NodeState, string) {
+	// A StatusCheck may be both accomplished and the cause of an abort.
+	aborted := wfcontrollers.GetCondition(status, v1alpha1.ConditionAborted)
+	if aborted != nil && aborted.Status == corev1.ConditionTrue {
+		if aborted.Reason == v1alpha1.StatusCheckNotExceedSuccessThreshold {
+			return NodeFailed, aborted.Reason
+		}
+		return NodeAborted, aborted.Reason
+	}
+	// Deadlines normally end a Suspend or chaos node. An omitted deadline fired after completion.
+	deadline := wfcontrollers.GetCondition(status, v1alpha1.ConditionDeadlineExceed)
+	if deadline != nil && deadline.Status == corev1.ConditionTrue && deadline.Reason != v1alpha1.NodeDeadlineOmitted {
+		return NodeSucceed, deadline.Reason
+	}
+	done := wfcontrollers.GetCondition(status, v1alpha1.ConditionAccomplished)
+	if done != nil && done.Status == corev1.ConditionTrue {
+		return NodeSucceed, done.Reason
+	}
+	return NodeRunning, ""
+}
+
+func childTemplate(name string, nodeMeta map[string]workflowNodeMeta) string {
+	if template := nodeMeta[name].template; template != "" {
+		return template
+	}
+	// Older nodes may only identify their template through the generated name.
+	if separator := strings.LastIndexByte(name, '-'); separator >= 0 {
+		return name[:separator]
+	}
+	return ""
+}
+
+// Serial nodes must match in execution order up to the first missing child.
+func composeSerialTaskAndNodes(children, nodes []string, nodeMeta map[string]workflowNodeMeta) []NodeNameWithTemplate {
 	var result []NodeNameWithTemplate
 	for i, template := range children {
 		item := NodeNameWithTemplate{Template: template}
-		if i < len(nodes) && (i == 0 || result[i-1].Name != "") {
-			name := nodes[i]
-			nodeTemplate := templatesByNode[name]
-			if nodeTemplate == "" {
-				// Older nodes may only identify their template through the generated name.
-				if separator := strings.LastIndexByte(name, '-'); separator >= 0 {
-					nodeTemplate = name[:separator]
-				}
-			}
-			if nodeTemplate == template {
-				item.Name = name
-			}
+		if i < len(nodes) && (i == 0 || result[i-1].Name != "") && childTemplate(nodes[i], nodeMeta) == template {
+			item.Name = nodes[i]
 		}
 		result = append(result, item)
 	}
 	return result
 }
 
-func composeParallelTaskAndNodes(children []string, nodes []string) []NodeNameWithTemplate {
-	var result []NodeNameWithTemplate
-	for _, task := range children {
-		result = append(result, NodeNameWithTemplate{
-			Name:     "",
-			Template: task,
+// Parallel and Task nodes may reference the same template multiple times.
+type childNodesByTemplate map[string][]string
+
+func groupChildNodes(nodes []string, nodeMeta map[string]workflowNodeMeta) childNodesByTemplate {
+	grouped := make(childNodesByTemplate)
+	for _, name := range nodes {
+		template := childTemplate(name, nodeMeta)
+		grouped[template] = append(grouped[template], name)
+	}
+	// Finished children precede active ones in the status. Keep repeated
+	// instances in creation order, breaking same-second ties by name.
+	for _, matches := range grouped {
+		slices.SortFunc(matches, func(a, b string) int {
+			return cmp.Or(nodeMeta[a].createdAt.Compare(nodeMeta[b].createdAt), strings.Compare(a, b))
 		})
 	}
-	for _, node := range nodes {
-		for i, item := range result {
-			if len(item.Name) == 0 && strings.LastIndex(node, "-") == len(item.Template) && strings.HasPrefix(node, item.Template+"-") {
-				result[i].Name = node
-				break
-			}
-		}
+	return grouped
+}
+
+func (nodes childNodesByTemplate) take(template string) string {
+	matches := nodes[template]
+	if len(matches) == 0 {
+		return ""
+	}
+	nodes[template] = matches[1:]
+	return matches[0]
+}
+
+func composeParallelTaskAndNodes(children []string, nodes childNodesByTemplate) []NodeNameWithTemplate {
+	var result []NodeNameWithTemplate
+	for _, template := range children {
+		result = append(result, NodeNameWithTemplate{Name: nodes.take(template), Template: template})
 	}
 	return result
 }
 
-func composeTaskConditionalBranches(conditionalBranches []v1alpha1.ConditionalBranch, nodes []string) []ConditionalBranch {
+func composeTaskConditionalBranches(branches []v1alpha1.ConditionalBranch, nodes childNodesByTemplate, status *v1alpha1.ConditionalBranchesStatus) []ConditionalBranch {
 	var result []ConditionalBranch
-	for _, item := range conditionalBranches {
-		nodeName := ""
-		for _, node := range nodes {
-			if strings.LastIndex(node, "-") == len(item.Target) && strings.HasPrefix(node, item.Target+"-") {
-				nodeName = node
-			}
+	for i, item := range branches {
+		branch := ConditionalBranch{Template: item.Target, Expression: item.Expression}
+		// The controller evaluates branches in declaration order, including repeated targets.
+		if status != nil && i < len(status.Branches) && status.Branches[i].Target == item.Target {
+			branch.EvaluationResult = string(status.Branches[i].EvaluationResult)
 		}
-		result = append(result,
-			ConditionalBranch{
-				Name:       nodeName,
-				Template:   item.Target,
-				Expression: item.Expression,
-			})
+		if branch.EvaluationResult == "" || branch.EvaluationResult == string(corev1.ConditionTrue) {
+			branch.Name = nodes.take(item.Target)
+		}
+		result = append(result, branch)
 	}
-
 	return result
 }
 

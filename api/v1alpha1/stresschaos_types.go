@@ -164,8 +164,7 @@ func (in *Stressors) Normalize() (cpuStressors string, memoryStressors string, e
 
 // Stressor defines common configurations of a stressor
 type Stressor struct {
-	// Workers specifies N workers to apply the stressor.
-	// Maximum 8192 workers can run by stress-ng
+	// Number of workers to run, up to 8192.
 	// +kubebuilder:validation:Maximum=8192
 	Workers int `json:"workers"`
 }
@@ -174,9 +173,8 @@ type Stressor struct {
 type MemoryStressor struct {
 	Stressor `json:",inline"`
 
-	// Size specifies N bytes consumed per vm worker, default is the total available memory.
-	// One can specify the size as % of total available memory or in units of B, KB/KiB,
-	// MB/MiB, GB/GiB, TB/TiB.
+	// Total memory to allocate across all workers. Set a positive size here or with --size in options.
+	// Use a fixed amount such as 64MiB or a whole percentage from 1% to 100%.
 	// +optional
 	Size string `json:"size,omitempty"`
 

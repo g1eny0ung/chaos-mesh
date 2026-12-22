@@ -14,30 +14,22 @@
  * limitations under the License.
  *
  */
+import { Box, Button, type ButtonProps } from '@mui/joy'
 import { useDrag } from 'react-dnd'
 
-import BareNode from '../BareNode'
-import type { BareNodeProps } from '../BareNode'
-import { SpecialTemplateType } from '../utils/convert'
-import { ElementTypes } from './types'
+import { iconByKind } from '@/lib/byKind'
 
-interface DraggableBareNodeProps extends BareNodeProps {
-  elementType: ElementTypes | SpecialTemplateType
+import { workflowNodeDragType } from '../data'
+
+interface DraggableBareNodeProps extends Pick<ButtonProps<'span'>, 'children' | 'startDecorator' | 'title'> {
+  kind: string
   act?: string
-
-  /**
-   * A special click handler that receives `kind` and `act` as arguments.
-   *
-   * It will be covered by the original `onClick` event.
-   *
-   * @memberof DraggableBareNodeProps
-   */
-  onNodeClick?: (kind: string, act?: string) => void
+  onNodeClick: (kind: string, act?: string) => void
 }
 
-const DraggableBareNode = ({ elementType, kind, act, onNodeClick, sx, ...rest }: DraggableBareNodeProps) => {
+const DraggableBareNode = ({ kind, act, onNodeClick, children, ...rest }: DraggableBareNodeProps) => {
   const [{ isDragging }, drag] = useDrag(() => ({
-    type: elementType,
+    type: workflowNodeDragType,
     item: {
       kind,
       act,
@@ -48,16 +40,28 @@ const DraggableBareNode = ({ elementType, kind, act, onNodeClick, sx, ...rest }:
   }))
 
   return (
-    <BareNode
-      kind={kind}
-      sx={{ cursor: isDragging ? 'grab' : 'pointer' }}
-      {...(kind &&
-        onNodeClick && {
-          onClick: () => onNodeClick(kind, act),
-        })}
+    <Button
+      ref={(element) => {
+        drag(element)
+      }}
+      component="span"
+      variant="outlined"
+      color="neutral"
+      size="sm"
+      startDecorator={iconByKind(kind)}
+      onClick={() => onNodeClick(kind, act)}
+      sx={{
+        width: 200,
+        cursor: isDragging ? 'grabbing' : 'grab',
+        opacity: isDragging ? 0.55 : 1,
+        bgcolor: 'background.surface',
+      }}
       {...rest}
-      ref={drag}
-    />
+    >
+      <Box component="span" sx={{ flex: 1, minWidth: 0 }}>
+        {children}
+      </Box>
+    </Button>
   )
 }
 

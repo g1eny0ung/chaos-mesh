@@ -14,13 +14,18 @@
  * limitations under the License.
  *
  */
+import '@fontsource/inter'
+import { LucideProvider } from 'lucide-react'
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 
 import App from './App.tsx'
+import styles from './icons.module.css'
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <App />
+    <LucideProvider size="1em" className={styles.icon}>
+      <App />
+    </LucideProvider>
   </StrictMode>,
 )

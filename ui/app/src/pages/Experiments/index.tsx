@@ -14,10 +14,9 @@
  * limitations under the License.
  *
  */
-import { retryRead } from '@/api/interceptors'
+import { useNamespace } from '@/api/namespace'
+import { resourceQueryOptions } from '@/api/queryUtils'
 import { useReadAccess } from '@/api/readAccess'
-import Loading from '@/mui-extends/Loading'
-import Space from '@/mui-extends/Space'
 import {
   useDeleteExperiments,
   useDeleteExperimentsUid,
@@ -25,213 +24,232 @@ import {
   usePutExperimentsPauseUid,
   usePutExperimentsStartUid,
 } from '@/openapi'
-import type { DeleteExperimentsParams } from '@/openapi/index.schemas'
-import { Confirm, useComponentActions } from '@/zustand/component'
-import AddIcon from '@mui/icons-material/Add'
-import ArchiveOutlinedIcon from '@mui/icons-material/ArchiveOutlined'
-import CloseIcon from '@mui/icons-material/Close'
-import FilterListIcon from '@mui/icons-material/FilterList'
-import PlaylistAddCheckIcon from '@mui/icons-material/PlaylistAddCheck'
-import { Box, Button, Checkbox, Typography, styled } from '@mui/material'
-import _ from 'lodash'
-import { useState } from 'react'
+import type { TypesExperiment } from '@/openapi/index.schemas'
+import { useComponentActions } from '@/zustand/component'
+import { useSystemStore } from '@/zustand/system'
+import { Box, Button, Checkbox, IconButton, Link, Tooltip, Typography } from '@mui/joy'
+import { ArchiveIcon, CirclePauseIcon, CirclePlayIcon, FlaskConicalIcon, PlusIcon } from 'lucide-react'
 import { useIntl } from 'react-intl'
 import { useNavigate } from 'react-router'
-import { FixedSizeList as RWList, ListChildComponentProps as RWListChildComponentProps } from 'react-window'
 
+import DataTable from '@/components/DataTable'
+import BatchArchiveButton from '@/components/DataTable/BatchArchiveButton'
+import ResourceListToolbar from '@/components/DataTable/ResourceListToolbar'
+import SelectionSummary from '@/components/DataTable/SelectionSummary'
+import {
+  resourceListCard,
+  resourceListPlaceholder,
+  resourceListScroll,
+  selectionTableStyles,
+} from '@/components/DataTable/selectionLayout'
+import useResourceFilters from '@/components/DataTable/useResourceFilters'
+import ExperimentTypeBadge from '@/components/ExperimentTypeBadge'
+import ListTimestamp from '@/components/ListTimestamp'
+import LoadErrorAlert from '@/components/LoadErrorAlert'
+import LoadingOverlay from '@/components/LoadingOverlay'
 import NotFound from '@/components/NotFound'
-import ObjectListItem from '@/components/ObjectListItem'
+import PageHeader from '@/components/PageHeader'
+import PanelCard from '@/components/PanelCard'
 import ReadError from '@/components/ReadError'
+import StatusLabel from '@/components/StatusLabel'
 import i18n from '@/components/T'
 
-import { transByKind } from '@/lib/byKind'
-
-const StyledCheckBox = styled(Checkbox)({
-  position: 'relative',
-  left: -11,
-  paddingRight: 0,
-  '&:hover': {
-    background: 'none !important',
-  },
-})
+type ExperimentAction = 'archive' | 'pause' | 'start'
 
 export default function Experiments() {
   const intl = useIntl()
   const navigate = useNavigate()
+  const lang = useSystemStore((state) => state.lang)
 
   const { setAlert, setConfirm } = useComponentActions()
 
-  const [batch, setBatch] = useState<Record<uuid, boolean>>({})
-  const batchLength = Object.keys(batch).length
-  const isBatchEmpty = batchLength === 0
-
+  const namespace = useNamespace()
   const access = useReadAccess()
+  const canRead = access.experiment && !access.error
+
   const {
-    data: items,
-    error,
+    data: experiments = [],
     isLoading: loading,
+    isError,
+    error,
+    isFetching,
     refetch,
-  } = useGetExperiments(undefined, { query: { enabled: access.experiment, retry: retryRead } })
-  const experiments = access.experiment ? items : undefined
-  const { mutateAsync: deleteExperimentsByUUID } = useDeleteExperimentsUid()
-  const { mutateAsync: deleteExperiments } = useDeleteExperiments()
-  const { mutateAsync: pauseExperiments } = usePutExperimentsPauseUid()
-  const { mutateAsync: startExperiments } = usePutExperimentsStartUid()
+  } = useGetExperiments({ namespace }, { query: { ...resourceQueryOptions.query, enabled: canRead } })
+  const {
+    filtered: filteredExperiments,
+    toolbarProps,
+    selection,
+    showEmptyState,
+  } = useResourceFilters('experiments', experiments)
+  const isEmpty = canRead && !isError && !loading && showEmptyState
+  const { mutateAsync: archive } = useDeleteExperimentsUid()
+  const { mutateAsync: archiveMany } = useDeleteExperiments()
+  const { mutateAsync: pause } = usePutExperimentsPauseUid()
+  const { mutateAsync: start } = usePutExperimentsStartUid()
 
-  const onSelect = (selected: Confirm) =>
+  const confirmExperimentAction = (action: ExperimentAction, experiment: TypesExperiment) => {
+    const mutate = { archive, pause, start }[action]
+    const titleKey = action === 'archive' ? 'archives.single' : `common.${action}`
+
     setConfirm({
-      title: selected.title,
-      description: selected.description,
-      handle: handleAction(selected.action, selected.uuid),
-    })
-
-  const handleAction = (action: string, uuid?: uuid) => () => {
-    let actionFunc
-    let arg: { uid: string } | { params: DeleteExperimentsParams } | undefined
-
-    switch (action) {
-      case 'archive':
-        actionFunc = deleteExperimentsByUUID
-        arg = { uid: uuid! }
-
-        break
-      case 'archiveMulti':
-        action = 'archive'
-        actionFunc = deleteExperiments
-        arg = { params: { uids: Object.keys(batch).join(',') } }
-        setBatch({})
-
-        break
-      case 'pause':
-        actionFunc = pauseExperiments
-        arg = { uid: uuid! }
-
-        break
-      case 'start':
-        actionFunc = startExperiments
-        arg = { uid: uuid! }
-
-        break
-    }
-
-    if (actionFunc) {
-      actionFunc(arg as any)
-        .then(() => {
-          setAlert({
-            type: 'success',
-            message: i18n(`confirm.success.${action}`, intl),
+      title: `${i18n(titleKey, intl)} ${experiment.name}`,
+      description: i18n(`common.${action}Desc`, intl),
+      handle: () => {
+        mutate({ uid: experiment.uid! })
+          .then(() => {
+            setAlert({ type: 'success', message: i18n(`confirm.success.${action}`, intl) })
+            refetch()
           })
-
-          refetch()
-        })
-        .catch(console.error)
-    }
-  }
-
-  const handleBatchSelect = () => setBatch(isBatchEmpty ? { [experiments![0].uid!]: true } : {})
-
-  const handleBatchSelectAll = () =>
-    setBatch(
-      batchLength <= experiments!.length
-        ? experiments!.reduce<Record<uuid, boolean>>((acc, d) => {
-            acc[d.uid!] = true
-
-            return acc
-          }, {})
-        : {},
-    )
-
-  const handleBatchDelete = () =>
-    setConfirm({
-      title: i18n('experiments.deleteMulti', intl),
-      description: i18n('experiments.deleteDesc', intl),
-      handle: handleAction('archiveMulti'),
-    })
-
-  const onCheckboxChange = (uuid: uuid) => (e: React.ChangeEvent<HTMLInputElement>) => {
-    setBatch({
-      ...batch,
-      [uuid]: e.target.checked,
+          .catch(console.error)
+      },
     })
   }
-
-  const Row = ({ data, index, style }: RWListChildComponentProps) => (
-    <Box display="flex" alignItems="center" mb={3} style={style}>
-      {!isBatchEmpty && (
-        <StyledCheckBox
-          color="primary"
-          checked={batch[data[index].uid] === true}
-          onChange={onCheckboxChange(data[index].uid)}
-          disableRipple
-        />
-      )}
-      <Box flex={1}>
-        <ObjectListItem data={data[index]} onSelect={onSelect} />
-      </Box>
-    </Box>
-  )
 
   return (
     <>
-      <Space direction="row" mb={6}>
-        <Button variant="outlined" startIcon={<AddIcon />} onClick={() => navigate('/experiments/new')}>
-          {i18n('newE.title')}
-        </Button>
-        <Button
-          variant="outlined"
-          startIcon={isBatchEmpty ? <FilterListIcon /> : <CloseIcon />}
-          onClick={handleBatchSelect}
-          disabled={!experiments?.length || !!error}
-        >
-          {i18n(`common.${isBatchEmpty ? 'batchOperation' : 'cancel'}`)}
-        </Button>
-        {!isBatchEmpty && (
-          <>
-            <Button variant="outlined" startIcon={<PlaylistAddCheckIcon />} onClick={handleBatchSelectAll}>
-              {i18n('common.selectAll')}
-            </Button>
-            <Button
-              variant="outlined"
-              color="secondary"
-              startIcon={<ArchiveOutlinedIcon />}
-              onClick={handleBatchDelete}
-            >
-              {i18n('archives.single')}
-            </Button>
-          </>
-        )}
-      </Space>
+      <PageHeader
+        icon={<FlaskConicalIcon />}
+        title={i18n('experiments.title')}
+        actions={
+          <Button size="sm" color="primary" startDecorator={<PlusIcon />} onClick={() => navigate('/experiments/new')}>
+            {i18n('newExperiment.create')}
+          </Button>
+        }
+      />
 
-      {access.error || error ? (
-        <ReadError error={access.error || error} />
-      ) : (
-        access.ready && !access.experiment && <ReadError denied />
-      )}
-      {experiments &&
-        !error &&
-        experiments.length > 0 &&
-        Object.entries(_.groupBy(experiments, 'kind')).map(([kind, experimentsByKind]) => (
-          <Box key={kind} mb={6}>
-            <Typography variant="overline">{transByKind(kind as any)}</Typography>
-            <RWList
-              width="100%"
-              height={experimentsByKind.length > 3 ? 300 : experimentsByKind.length * 70}
-              itemCount={experimentsByKind.length}
-              itemSize={70}
-              itemData={experimentsByKind}
-            >
-              {Row}
-            </RWList>
+      <PanelCard sx={[resourceListCard, isEmpty && { flexGrow: 1 }]}>
+        {access.error || (access.ready && !canRead) ? (
+          <Box sx={{ m: 2 }}>
+            <ReadError error={access.error} denied={!access.error} />
           </Box>
-        ))}
+        ) : !access.ready || loading ? (
+          <Box sx={resourceListPlaceholder}>
+            <LoadingOverlay contained />
+          </Box>
+        ) : isError ? (
+          <LoadErrorAlert
+            error={error}
+            message={i18n('experiments.loadFailed')}
+            onRetry={() => void refetch()}
+            retrying={isFetching}
+            sx={{ m: 2 }}
+          />
+        ) : !isEmpty ? (
+          <div>
+            <ResourceListToolbar {...toolbarProps}>
+              <SelectionSummary {...selection.summaryProps} totalMessage="experiments.totalCount" />
+              <BatchArchiveButton
+                title={i18n('experiments.deleteMulti', intl)}
+                selection={selection}
+                archive={archiveMany}
+                refetch={refetch}
+              />
+            </ResourceListToolbar>
 
-      {!error && !loading && experiments?.length === 0 && (
-        <NotFound illustrated textAlign="center">
-          <Typography>{i18n('experiments.notFound')}</Typography>
-        </NotFound>
-      )}
-
-      {loading && <Loading />}
+            <DataTable
+              label={i18n('experiments.title', intl)}
+              scrollSx={resourceListScroll}
+              size="sm"
+              sx={selectionTableStyles}
+            >
+              <thead>
+                <tr>
+                  <th />
+                  <th>{i18n('common.name')}</th>
+                  <th>{i18n('table.type')}</th>
+                  <th>{i18n('k8s.namespace')}</th>
+                  <th>{i18n('common.status')}</th>
+                  <th>{i18n('table.created')}</th>
+                  <th style={{ width: '1%', paddingLeft: 20 }}>{i18n('common.operation')}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {filteredExperiments.map((experiment) => (
+                  <tr key={experiment.uid}>
+                    <td>
+                      <Checkbox size="sm" {...selection.checkboxProps(experiment)} />
+                    </td>
+                    <td>
+                      <Tooltip title={experiment.name} sx={{ maxWidth: 'min(24rem, 90vw)' }}>
+                        <Link
+                          component="button"
+                          level="title-sm"
+                          underline="hover"
+                          sx={{
+                            display: 'block',
+                            maxWidth: '100%',
+                            overflow: 'hidden',
+                            whiteSpace: 'nowrap',
+                            textOverflow: 'ellipsis',
+                          }}
+                          onClick={() => navigate(`/experiments/${experiment.uid}`)}
+                        >
+                          {experiment.name}
+                        </Link>
+                      </Tooltip>
+                      <Typography level="body-xs" color="neutral" noWrap title={experiment.uid}>
+                        {experiment.uid}
+                      </Typography>
+                    </td>
+                    <td>
+                      <ExperimentTypeBadge kind={experiment.kind} />
+                    </td>
+                    <td>{experiment.namespace}</td>
+                    <td>
+                      <StatusLabel status={experiment.status} />
+                    </td>
+                    <td>
+                      <Typography level="body-sm">
+                        <ListTimestamp timestamp={experiment.created_at} locale={lang} />
+                      </Typography>
+                    </td>
+                    <td>
+                      <Box sx={{ display: 'flex', alignItems: 'center' }}>
+                        {experiment.status === 'paused' ? (
+                          <IconButton
+                            size="sm"
+                            variant="plain"
+                            color="neutral"
+                            title={i18n('common.start', intl)}
+                            onClick={() => confirmExperimentAction('start', experiment)}
+                          >
+                            <CirclePlayIcon size={16} />
+                          </IconButton>
+                        ) : experiment.status === 'running' || experiment.status === 'injecting' ? (
+                          <IconButton
+                            size="sm"
+                            variant="plain"
+                            color="neutral"
+                            title={i18n('common.pause', intl)}
+                            onClick={() => confirmExperimentAction('pause', experiment)}
+                          >
+                            <CirclePauseIcon size={16} />
+                          </IconButton>
+                        ) : null}
+                        {experiment.status !== 'deleting' && (
+                          <IconButton
+                            size="sm"
+                            variant="plain"
+                            color="neutral"
+                            title={i18n('archives.single', intl)}
+                            onClick={() => confirmExperimentAction('archive', experiment)}
+                          >
+                            <ArchiveIcon size={16} />
+                          </IconButton>
+                        )}
+                      </Box>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </DataTable>
+          </div>
+        ) : (
+          <NotFound illustrated>
+            <Typography>{i18n('experiments.notFound')}</Typography>
+          </NotFound>
+        )}
+      </PanelCard>
     </>
   )
 }

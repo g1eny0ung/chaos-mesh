@@ -24,7 +24,7 @@ export const useSettingStore = create(
     {
       debugMode: LS.get('debug-mode') === 'true',
       enableKubeSystemNS: LS.get('enable-kube-system-ns') === 'true',
-      useNewPhysicalMachine: LS.get('use-new-physical-machine') === 'true',
+      useNewPhysicalMachine: LS.get('use-legacy-host-addresses') !== 'true',
       eventTimeFormat: (LS.get('event-time-format') || 'relative') as 'relative' | 'absolute',
     },
     (set) => ({
@@ -39,7 +39,7 @@ export const useSettingStore = create(
         },
         setUseNewPhysicalMachine: (useNewPhysicalMachine: boolean) => {
           set({ useNewPhysicalMachine })
-          LS.set('use-new-physical-machine', useNewPhysicalMachine ? 'true' : 'false')
+          LS.set('use-legacy-host-addresses', useNewPhysicalMachine ? 'false' : 'true')
         },
         setEventTimeFormat: (eventTimeFormat: 'relative' | 'absolute') => {
           set({ eventTimeFormat })

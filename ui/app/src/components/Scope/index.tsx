@@ -14,195 +14,316 @@
  * limitations under the License.
  *
  */
-import Space from '@/mui-extends/Space'
+import { isPermissionDenied } from '@/api/queryUtils'
 import {
-  getGetCommonAnnotationsQueryOptions,
-  getGetCommonLabelsQueryOptions,
-  getGetCommonPhysicalmachineAnnotationsQueryOptions,
-  getGetCommonPhysicalmachineLabelsQueryOptions,
-  usePostCommonPhysicalmachines,
-  usePostCommonPods,
+  getCommonAnnotations,
+  getCommonLabels,
+  getCommonPhysicalmachineAnnotations,
+  getCommonPhysicalmachineLabels,
 } from '@/openapi'
 import type { Env } from '@/zustand/experiment'
 import { useSettingStore } from '@/zustand/setting'
-import { MenuItem, Typography } from '@mui/material'
+import { Alert, Option, Stack, Typography } from '@mui/joy'
 import { useQuery } from '@tanstack/react-query'
-import { getIn, useFormikContext } from 'formik'
-import { useEffect, useMemo } from 'react'
+import { ScanSearchIcon } from 'lucide-react'
+import { useEffect, useMemo, useState } from 'react'
+import { get, useFormContext, useFormState, useWatch } from 'react-hook-form'
+import { useIntl } from 'react-intl'
 
 import { podPhases } from '@/components/AutoForm/data'
-import { AutocompleteField, SelectField } from '@/components/FormField'
-import MoreOptions from '@/components/MoreOptions'
+import { AutocompleteField, LabelField, SelectField } from '@/components/FormField'
+import { FormSection, SectionToggle } from '@/components/FormField/FormSection'
 import { T } from '@/components/T'
 
-import { arrToObjBySep, objToArrBySep } from '@/lib/utils'
+import { type SelectorForm, encodeSelector, fieldsForSelector, selectorIssue, selectorLabel } from '@/lib/selectorSpec'
+import { objToArrBySep } from '@/lib/utils'
 
+import Expressions from './Expressions'
 import Mode from './Mode'
 import TargetsTable from './TargetsTable'
+import { estimateSelection, useTargets } from './impact'
 
 interface ScopeProps {
   env: Env
   namespaces: string[]
+  remoteCluster?: string
+  autoSelectNamespace?: boolean
+  configuration?: boolean
   scope?: string
   modeScope?: string
-  previewTitle?: string | JSX.Element
 }
 
-const Scope = ({ env, namespaces, scope = 'selector', modeScope = '', previewTitle }: ScopeProps) => {
-  const { initialValues, values, setFieldValue, errors, touched } = useFormikContext()
-  const {
-    namespaces: currentNamespaces,
-    labelSelectors: currentLabels,
-    annotationSelectors: currentAnnotations,
-  } = getIn(values, scope)
-
-  const enableKubeSystemNS = useSettingStore((state) => state.enableKubeSystemNS)
-
-  const namespaceList = currentNamespaces.join(',')
-  const options = { query: { enabled: currentNamespaces.length > 0, initialData: {} } }
-  const { data: labels } = useQuery(
-    env === 'k8s'
-      ? getGetCommonLabelsQueryOptions({ podNamespaceList: namespaceList }, options)
-      : getGetCommonPhysicalmachineLabelsQueryOptions({ physicalMachineNamespaceList: namespaceList }, options),
-  )
-  const { data: annotations } = useQuery(
-    env === 'k8s'
-      ? getGetCommonAnnotationsQueryOptions({ podNamespaceList: namespaceList }, options)
-      : getGetCommonPhysicalmachineAnnotationsQueryOptions({ physicalMachineNamespaceList: namespaceList }, options),
-  )
-  const kvSeparator = ': '
-  const labelKVs = useMemo(() => objToArrBySep(labels!, kvSeparator), [labels])
-  const annotationKVs = useMemo(() => objToArrBySep(annotations!, kvSeparator), [annotations])
-
-  const { data: pods, mutate: postPods } = usePostCommonPods()
-  const { data: physicalMachines, mutate: postPhysicalMachines } = usePostCommonPhysicalmachines()
-
-  const targets = env === 'k8s' ? pods : physicalMachines
-
-  useEffect(() => {
-    // Set namespaces automatically when `targetNamespace` is set because there is only one namespace.
-    if (namespaces.length === 1) {
-      if (!getIn(initialValues, `${scope}.namespaces`)?.length) {
-        setFieldValue(`${scope}.namespaces`, namespaces)
-      }
-      if (scope === 'spec.selector' && !getIn(initialValues, 'metadata.namespace')) {
-        setFieldValue('metadata.namespace', namespaces[0])
-      }
-    }
-  }, [initialValues, namespaces, scope, setFieldValue])
-
-  useEffect(() => {
-    if (currentNamespaces.length > 0) {
-      // Get different targets according to the env.
-      if (env === 'k8s') {
-        postPods({
-          data: {
-            namespaces: currentNamespaces,
-            labelSelectors: arrToObjBySep(currentLabels, kvSeparator),
-            annotationSelectors: arrToObjBySep(currentAnnotations, kvSeparator),
-          },
-        })
-      } else {
-        postPhysicalMachines({
-          data: {
-            namespaces: currentNamespaces,
-            labelSelectors: arrToObjBySep(currentLabels, kvSeparator),
-            annotationSelectors: arrToObjBySep(currentAnnotations, kvSeparator),
-          },
-        })
-      }
-    }
-  }, [currentNamespaces, currentLabels, currentAnnotations, env, postPods, postPhysicalMachines])
-
+export function RemoteTargetNotice({ cluster }: { cluster: string }) {
   return (
-    <Space>
-      <AutocompleteField
-        freeSolo
-        multiple
-        name={`${scope}.namespaces`}
-        label={<T id="k8s.namespaceSelectors" />}
-        helperText={
-          getIn(touched, `${scope}.namespaces`) && getIn(errors, `${scope}.namespaces`) ? (
-            getIn(errors, `${scope}.namespaces`)
-          ) : (
-            <T id="newE.scope.namespaceSelectorsHelper" />
-          )
-        }
-        options={enableKubeSystemNS ? namespaces : namespaces.filter((d) => d !== 'kube-system')}
-        error={getIn(errors, `${scope}.namespaces`) && getIn(touched, `${scope}.namespaces`) ? true : false}
-      />
+    <Alert role="status" color="warning" size="sm" sx={{ overflowWrap: 'anywhere' }}>
+      <T id="newExperiment.scope.remoteUnverified" values={{ cluster }} />
+    </Alert>
+  )
+}
 
-      <AutocompleteField
-        freeSolo
-        multiple
-        name={`${scope}.labelSelectors`}
-        label={<T id="k8s.labelSelectors" />}
-        helperText={<T id="newE.scope.labelSelectorsHelper" />}
-        options={labelKVs}
-      />
+function Scope({
+  env,
+  namespaces,
+  remoteCluster,
+  scope = 'selector',
+  modeScope = '',
+  autoSelectNamespace = true,
+  configuration,
+}: ScopeProps) {
+  const intl = useIntl()
+  const { getValues, setValue, trigger } = useFormContext()
+  const { defaultValues, errors, submitCount, touchedFields } = useFormState({ name: scope })
+  const form: SelectorForm = useWatch({ name: scope }) ?? {}
+  const prefix = modeScope ? modeScope + '.' : ''
+  const [mode, value] = useWatch({ name: [prefix + 'mode', prefix + 'value'] })
+  const enableKubeSystemNS = useSettingStore((state) => state.enableKubeSystemNS)
+  const initialSelector: SelectorForm = get(defaultValues, scope) ?? {}
+  const fields = fieldsForSelector(env)
+  const advanced = fields.filter(([key]) => key !== 'namespaces' && key !== 'labelSelectors')
+  const [expanded, setExpanded] = useState(() => advanced.some(([key]) => !!initialSelector[key]?.length))
+  const [preview, setPreview] = useState(false)
+  const selectedNamespaces = form.namespaces?.join(',') ?? ''
+  const metadataQuery = { podNamespaceList: selectedNamespaces }
+  const hostMetadataQuery = { physicalMachineNamespaceList: selectedNamespaces }
+  const { data: labels } = useQuery({
+    queryKey: ['selector-labels', env, selectedNamespaces],
+    queryFn: ({ signal }) =>
+      env === 'k8s'
+        ? getCommonLabels(metadataQuery, signal)
+        : getCommonPhysicalmachineLabels(hostMetadataQuery, signal),
+    enabled: !remoteCluster && Boolean(selectedNamespaces),
+  })
+  const { data: annotations } = useQuery({
+    queryKey: ['selector-annotations', env, selectedNamespaces],
+    queryFn: ({ signal }) =>
+      env === 'k8s'
+        ? getCommonAnnotations(metadataQuery, signal)
+        : getCommonPhysicalmachineAnnotations(hostMetadataQuery, signal),
+    enabled: !remoteCluster && expanded && Boolean(selectedNamespaces),
+  })
+  const canDefaultNamespace =
+    !remoteCluster && autoSelectNamespace && !Object.values(initialSelector).some((field) => field?.length)
+  useEffect(() => {
+    if (!canDefaultNamespace || namespaces.length !== 1) return
+    const path = `${scope}.namespaces`
+    if (!getValues(path)?.length) setValue(path, namespaces, { shouldValidate: true })
+    if (scope === 'spec.selector' && !getValues('metadata.namespace')) {
+      setValue('metadata.namespace', namespaces[0])
+    }
+  }, [canDefaultNamespace, namespaces, scope, getValues, setValue])
 
-      <MoreOptions>
-        <AutocompleteField
-          freeSolo
+  const issue = selectorIssue(env, form, defaultValues?.templateType ? initialSelector : undefined)
+  // Fixing one field may move the selector error to another, e.g. explicit pods replace a namespace.
+  const invalid = !!get(errors, scope)
+  useEffect(() => {
+    if (invalid || (submitCount && issue?.key)) void trigger(scope)
+  }, [scope, issue?.key, issue?.message, invalid, submitCount, trigger])
+  if (submitCount && !expanded && advanced.some(([key]) => key === issue?.key)) {
+    setExpanded(true)
+  }
+  const inheritedNamespace = env === 'k8s' && !issue && !form.namespaces?.length && !form.pods?.length
+  const spec = issue ? {} : encodeSelector(env, form)
+  const targetsKey = env === 'k8s' ? 'pods' : 'physicalMachines'
+  const hasExplicitTargets = Boolean(form[targetsKey]?.length)
+  const targets = useTargets(env, spec, !remoteCluster && !issue && !inheritedNamespace)
+  const candidatesSpec = { ...spec }
+  delete candidatesSpec[targetsKey]
+  if (!candidatesSpec.namespaces?.length && spec[targetsKey]) {
+    candidatesSpec.namespaces = Object.keys(spec[targetsKey])
+  }
+  const candidates = useTargets(env, candidatesSpec, !remoteCluster && expanded && Boolean(spec[targetsKey]))
+
+  function renderField([key, shape]: (typeof fields)[number]) {
+    const name = `${scope}.${key}`
+    const label = <T id={selectorLabel(key)} />
+    if (shape === 'expressions') {
+      const error =
+        issue?.key === key && (submitCount || get(touchedFields, name))
+          ? `newExperiment.scope.${issue.message}`
+          : undefined
+      return <Expressions key={key} name={name} error={error} />
+    }
+    if (key === 'podPhaseSelectors') {
+      return (
+        <SelectField<string[]>
+          key={key}
           multiple
-          name={`${scope}.annotationSelectors`}
-          label={<T id="k8s.annotationSelectors" />}
-          helperText={<T id="newE.scope.annotationSelectorsHelper" />}
-          options={annotationKVs}
-        />
+          name={name}
+          label={label}
+          helperText={<T id="newExperiment.scope.phaseSelectorsHelper" />}
+        >
+          {podPhases.map((phase) => (
+            <Option key={phase} value={phase}>
+              {phase}
+            </Option>
+          ))}
+        </SelectField>
+      )
+    }
 
-        {env === 'k8s' && (
-          <SelectField<string[]>
-            multiple
-            name={`${scope}.podPhaseSelectors`}
-            label={<T id="k8s.podPhaseSelectors" />}
-            helperText={<T id="newE.scope.phaseSelectorsHelper" />}
-            fullWidth
-          >
-            {podPhases.map((option) => (
-              <MenuItem key={option} value={option}>
-                {option}
-              </MenuItem>
-            ))}
-          </SelectField>
-        )}
-      </MoreOptions>
+    let options: string[] = []
+    let hint: string | undefined
+    if (key === 'namespaces') {
+      options = enableKubeSystemNS ? namespaces : namespaces.filter((ns) => ns !== 'kube-system')
+      if (!configuration) hint = 'namespaceSelectorsHelper'
+    } else if (shape === 'map') {
+      const metadata = key === 'labelSelectors' ? labels : key === 'annotationSelectors' ? annotations : undefined
+      options = objToArrBySep(metadata ?? {}, ': ')
+      if (!configuration || key !== 'labelSelectors') hint = 'mapHelper'
+    } else if (shape === 'targets') {
+      const data = spec[targetsKey] ? candidates.data : targets.data
+      options = data?.map((target) => `${target.namespace}:${target.name}`) ?? []
+      hint = 'targetsHelper'
+    }
+    return (
+      <AutocompleteField
+        key={key}
+        name={name}
+        freeSolo
+        label={label}
+        options={remoteCluster ? [] : options}
+        placeholder={
+          configuration && key === 'labelSelectors'
+            ? intl.formatMessage({ id: 'newExperiment.scope.labelExample' })
+            : undefined
+        }
+        helperText={hint && <T id={`newExperiment.scope.${hint}`} />}
+      />
+    )
+  }
 
-      <Mode modeScope={modeScope} />
-
-      <div>
-        <Typography fontWeight="medium">
-          {previewTitle || <T id={`newE.scope.target${env === 'k8s' ? 'Pods' : 'PhysicalMachines'}Preview`} />}
-        </Typography>
-        <Typography variant="body2" sx={{ color: 'text.secondary' }}>
-          <T id={`newE.scope.target${env === 'k8s' ? 'Pods' : 'PhysicalMachines'}PreviewHelper`} />
-        </Typography>
-      </div>
-
-      {targets ? (
-        <TargetsTable env={env} scope={scope} data={targets} />
-      ) : (
-        <Typography variant="body2" fontWeight="medium">
-          <T id={`newE.scope.no${env === 'k8s' ? 'Pods' : 'PhysicalMachines'}Found`} />
+  const status = inheritedNamespace
+    ? 'workflowNamespace'
+    : issue
+      ? 'previewIncomplete'
+      : targets.isError
+        ? 'previewError'
+        : targets.isPending
+          ? 'previewLoading'
+          : !targets.data?.length
+            ? env === 'k8s'
+              ? 'noPodsFound'
+              : 'noPhysicalMachinesFound'
+            : undefined
+  const count = targets.data?.length ?? 0
+  const selected = estimateSelection(count, mode, value)
+  const namespaceCount = useMemo(() => new Set(targets.data?.map((target) => target.namespace)).size, [targets.data])
+  const summary = !status && (
+    <Typography level="body-sm" role="status" sx={{ display: 'flex', flexWrap: 'wrap', columnGap: 1.5, rowGap: 0.5 }}>
+      <span>
+        <T id="newExperiment.impact.matched" values={{ count, namespaces: namespaceCount }} />
+      </span>
+      {selected !== undefined && (
+        <Typography fontWeight="md">
+          <T
+            id={mode === 'random-max-percent' ? 'newExperiment.impact.random' : 'newExperiment.impact.estimated'}
+            values={{
+              selected,
+              percent: intl.formatNumber(selected / count, { style: 'percent', maximumFractionDigits: 1 }),
+            }}
+          />
         </Typography>
       )}
-    </Space>
+    </Typography>
+  )
+  const common = (
+    <>
+      {fields.filter(([key]) => key === 'namespaces').map(renderField)}
+      {fields.filter(([key]) => key === 'labelSelectors').map(renderField)}
+    </>
+  )
+  const toggle = (
+    <SectionToggle open={expanded} onClick={() => setExpanded(!expanded)}>
+      <T id="newExperiment.scope.moreSelectors" />
+    </SectionToggle>
+  )
+  const title = <T id={`newExperiment.scope.target${env === 'k8s' ? 'Pods' : 'PhysicalMachines'}Preview`} />
+  const details = (
+    <>
+      {(!configuration || !status) && (
+        <Typography level="body-sm">
+          <T
+            id={
+              hasExplicitTargets
+                ? 'newExperiment.scope.explicitTargetsPreviewHelper'
+                : `newExperiment.scope.target${env === 'k8s' ? 'Pods' : 'PhysicalMachines'}PreviewHelper`
+            }
+          />
+        </Typography>
+      )}
+      {status ? (
+        <Typography level="body-sm" role="status">
+          <T
+            id={isPermissionDenied(targets.error) ? 'common.insufficientPermissions' : `newExperiment.scope.${status}`}
+          />
+        </Typography>
+      ) : (
+        <TargetsTable env={env} scope={scope} data={targets.data!} />
+      )}
+    </>
+  )
+
+  if (configuration) {
+    return (
+      <FormSection icon={<ScanSearchIcon />} title="newExperiment.sections.targetScope" action={toggle}>
+        {common}
+        {expanded && advanced.map(renderField)}
+        <Mode modeScope={modeScope}>
+          {!remoteCluster && !status && (
+            <SectionToggle open={preview} onClick={() => setPreview(!preview)}>
+              {title}
+            </SectionToggle>
+          )}
+        </Mode>
+        {!remoteCluster && summary}
+        {!remoteCluster && (preview || status) && details}
+      </FormSection>
+    )
+  }
+  return (
+    <Stack spacing={1.5}>
+      {common}
+      <Stack direction="row" sx={{ justifyContent: 'flex-end' }}>
+        {toggle}
+      </Stack>
+      {expanded && advanced.map(renderField)}
+      <Mode modeScope={modeScope} />
+      {remoteCluster ? (
+        <RemoteTargetNotice cluster={remoteCluster} />
+      ) : (
+        <>
+          <Typography fontWeight="md">{title}</Typography>
+          {summary}
+          {details}
+        </>
+      )}
+    </Stack>
   )
 }
 
 interface ConditionalScopeProps extends ScopeProps {
-  kind: string
+  useHostSelector?: boolean
 }
 
-const ConditionalScope = ({ kind, ...rest }: ConditionalScopeProps) => {
-  const disabled = kind === 'AWSChaos' || kind === 'GCPChaos'
-
-  if (disabled) {
-    return (
-      <Typography
-        variant="body2"
-        sx={{ color: 'text.disabled' }}
-      >{`${kind} does not need to define the scope.`}</Typography>
+const ConditionalScope = ({ useHostSelector, ...rest }: ConditionalScopeProps) => {
+  if (rest.env === 'physic' && !useHostSelector) {
+    const fields = (
+      <>
+        {rest.remoteCluster && !rest.configuration && <RemoteTargetNotice cluster={rest.remoteCluster} />}
+        <LabelField
+          name={rest.modeScope ? `${rest.modeScope}.address` : 'address'}
+          label={<T id="physic.address" />}
+          helperText={<T id="physic.addressHelper" />}
+        />
+        <Mode modeScope={rest.modeScope ?? ''} />
+      </>
+    )
+    return rest.configuration ? (
+      <FormSection title="newExperiment.sections.targetScope" icon={<ScanSearchIcon />}>
+        {fields}
+      </FormSection>
+    ) : (
+      <Stack spacing={1.5}>{fields}</Stack>
     )
   }
 

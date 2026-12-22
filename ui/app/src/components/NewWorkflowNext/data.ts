@@ -14,13 +14,62 @@
  * limitations under the License.
  *
  */
-import { ElementTypes } from './Elements/types'
-import { SpecialTemplateType } from './utils/convert'
+import messages from '@/i18n/messages'
+import {
+  CircleAlertIcon,
+  CircleCheckIcon,
+  CircleEllipsisIcon,
+  CircleMinusIcon,
+  CirclePlayIcon,
+  CircleStopIcon,
+} from 'lucide-react'
+import type { IntlShape } from 'react-intl'
 
-export const dndAccept = [
-  ElementTypes.Kubernetes,
-  ElementTypes.PhysicalNodes,
-  ElementTypes.Suspend,
-  SpecialTemplateType.Serial,
-  SpecialTemplateType.Parallel,
-]
+import { actionLabel } from '@/components/AutoForm/fieldMessages'
+
+export const stepStates = {
+  Running: { label: 'status.running', color: 'primary', Icon: CirclePlayIcon },
+  Succeed: { label: 'status.finished', color: 'success', Icon: CircleCheckIcon },
+  Failed: { label: 'status.failed', color: 'danger', Icon: CircleAlertIcon },
+  Aborted: { label: 'workflow.aborted', color: 'warning', Icon: CircleStopIcon },
+  Skipped: { label: 'workflow.skipped', color: 'neutral', Icon: CircleMinusIcon },
+  Pending: { label: 'workflow.pending', color: 'neutral', Icon: CircleEllipsisIcon },
+} as const
+
+export const fitOptions = { minZoom: 0.01, maxZoom: 1, padding: '16px' as const }
+
+export function manualFitOptions() {
+  return {
+    ...fitOptions,
+    duration: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 360,
+    interpolate: 'linear' as const,
+  }
+}
+
+export const functionalNodes = ['Serial', 'Parallel', 'Suspend', 'StatusCheck'] as const
+export const workflowNodeDragType = 'workflow-node'
+
+export function matchesAction(intl: IntlShape, action: string, query: string) {
+  return (
+    action.toLowerCase().includes(query) ||
+    actionLabel(intl, action).toLowerCase().includes(query) ||
+    actionLabel(messages.en, action).toLowerCase().includes(query)
+  )
+}
+
+export function nodeLabel(kind: string) {
+  return 'newWorkflow.node.' + kind.charAt(0).toLowerCase() + kind.slice(1)
+}
+
+export function flowLabels(intl: IntlShape) {
+  const t = (id: string) => intl.formatMessage({ id })
+  return {
+    'node.a11yDescription.default': t('workflow.selectNode'),
+    'node.a11yDescription.keyboardDisabled': t('workflow.moveNode'),
+    'node.a11yDescription.ariaLiveMessage': ({ x, y }: { x: number; y: number }) =>
+      intl.formatMessage({ id: 'workflow.moved' }, { x, y }),
+    'edge.a11yDescription.default': t('workflow.selectEdge'),
+    'minimap.ariaLabel': t('workflow.map'),
+    'handle.ariaLabel': t('workflow.handle'),
+  }
+}

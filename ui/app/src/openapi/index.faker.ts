@@ -79,6 +79,7 @@ import type {
   TypesPhysicalMachine,
   TypesPod,
   TypesSchedule,
+  TypesScheduleArchive,
   TypesScheduleDetail,
   TypesStatusCheckTemplate,
   TypesStatusCheckTemplateBase,
@@ -93,7 +94,8 @@ export const getDeleteArchivesResponseMock = (
   overrideResponse: Partial<Extract<UtilsResponse, object>> = {},
 ): UtilsResponse => ({ status: faker.string.alpha({ length: { min: 10, max: 20 } }), ...overrideResponse })
 
-export const getGetArchivesResponseMock = (): TypesArchive[] =>
+export const getGetArchivesResponseMock = (overrideResponse?: TypesArchive[]): TypesArchive[] =>
+  overrideResponse ??
   Array.from({ length: faker.number.int({ min: 1, max: 10 }) }, (_, i) => i + 1).map(() => ({
     created_at: faker.string.alpha({ length: { min: 10, max: 20 } }),
     kind: faker.string.alpha({ length: { min: 10, max: 20 } }),
@@ -136,12 +138,16 @@ export const getDeleteArchivesSchedulesResponseMock = (
   overrideResponse: Partial<Extract<UtilsResponse, object>> = {},
 ): UtilsResponse => ({ status: faker.string.alpha({ length: { min: 10, max: 20 } }), ...overrideResponse })
 
-export const getGetArchivesSchedulesResponseMock = (): TypesArchive[] =>
+export const getGetArchivesSchedulesResponseMock = (
+  overrideResponse?: TypesScheduleArchive[],
+): TypesScheduleArchive[] =>
+  overrideResponse ??
   Array.from({ length: faker.number.int({ min: 1, max: 10 }) }, (_, i) => i + 1).map(() => ({
     created_at: faker.string.alpha({ length: { min: 10, max: 20 } }),
     kind: faker.string.alpha({ length: { min: 10, max: 20 } }),
     name: faker.string.alpha({ length: { min: 10, max: 20 } }),
     namespace: faker.string.alpha({ length: { min: 10, max: 20 } }),
+    schedule_type: faker.string.alpha({ length: { min: 10, max: 20 } }),
     uid: faker.string.alpha({ length: { min: 10, max: 20 } }),
   }))
 
@@ -179,7 +185,8 @@ export const getDeleteArchivesWorkflowsResponseMock = (
   overrideResponse: Partial<Extract<UtilsResponse, object>> = {},
 ): UtilsResponse => ({ status: faker.string.alpha({ length: { min: 10, max: 20 } }), ...overrideResponse })
 
-export const getGetArchivesWorkflowsResponseMock = (): TypesArchive[] =>
+export const getGetArchivesWorkflowsResponseMock = (overrideResponse?: TypesArchive[]): TypesArchive[] =>
+  overrideResponse ??
   Array.from({ length: faker.number.int({ min: 1, max: 10 }) }, (_, i) => i + 1).map(() => ({
     created_at: faker.string.alpha({ length: { min: 10, max: 20 } }),
     kind: faker.string.alpha({ length: { min: 10, max: 20 } }),
@@ -224,8 +231,8 @@ export const getGetCommonAnnotationsResponseMock = (): UtilsMapStringSliceRespon
   ),
 })
 
-export const getGetCommonChaosAvailableNamespacesResponseMock = (): string[] =>
-  Array.from({ length: faker.number.int({ min: 1, max: 10 }) }, () => faker.word.sample())
+export const getGetCommonChaosAvailableNamespacesResponseMock = (overrideResponse?: string[]): string[] =>
+  overrideResponse ?? Array.from({ length: faker.number.int({ min: 1, max: 10 }) }, () => faker.word.sample())
 
 export const getGetCommonConfigResponseMock = (
   overrideResponse: Partial<Extract<ConfigChaosDashboardConfig, object>> = {},
@@ -244,8 +251,8 @@ export const getGetCommonConfigResponseMock = (
   ...overrideResponse,
 })
 
-export const getGetCommonKindsResponseMock = (): string[] =>
-  Array.from({ length: faker.number.int({ min: 1, max: 10 }) }, () => faker.word.sample())
+export const getGetCommonKindsResponseMock = (overrideResponse?: string[]): string[] =>
+  overrideResponse ?? Array.from({ length: faker.number.int({ min: 1, max: 10 }) }, () => faker.word.sample())
 
 export const getGetCommonLabelsResponseMock = (): UtilsMapStringSliceResponse => ({
   [faker.string.alphanumeric(5)]: Array.from({ length: faker.number.int({ min: 1, max: 10 }) }, (_, i) => i + 1).map(
@@ -253,8 +260,8 @@ export const getGetCommonLabelsResponseMock = (): UtilsMapStringSliceResponse =>
   ),
 })
 
-export const getGetCommonNamespacesResponseMock = (): string[] =>
-  Array.from({ length: faker.number.int({ min: 1, max: 10 }) }, () => faker.word.sample())
+export const getGetCommonNamespacesResponseMock = (overrideResponse?: string[]): string[] =>
+  overrideResponse ?? Array.from({ length: faker.number.int({ min: 1, max: 10 }) }, () => faker.word.sample())
 
 export const getGetCommonPhysicalmachineAnnotationsResponseMock = (): UtilsMapStringSliceResponse => ({
   [faker.string.alphanumeric(5)]: Array.from({ length: faker.number.int({ min: 1, max: 10 }) }, (_, i) => i + 1).map(
@@ -268,23 +275,28 @@ export const getGetCommonPhysicalmachineLabelsResponseMock = (): UtilsMapStringS
   ),
 })
 
-export const getPostCommonPhysicalmachinesResponseMock = (): TypesPhysicalMachine[] =>
+export const getPostCommonPhysicalmachinesResponseMock = (
+  overrideResponse?: TypesPhysicalMachine[],
+): TypesPhysicalMachine[] =>
+  overrideResponse ??
   Array.from({ length: faker.number.int({ min: 1, max: 10 }) }, (_, i) => i + 1).map(() => ({
     address: faker.string.alpha({ length: { min: 10, max: 20 } }),
     name: faker.string.alpha({ length: { min: 10, max: 20 } }),
     namespace: faker.string.alpha({ length: { min: 10, max: 20 } }),
   }))
 
-export const getPostCommonPodsResponseMock = (): TypesPod[] =>
+export const getPostCommonPodsResponseMock = (overrideResponse?: TypesPod[]): TypesPod[] =>
+  overrideResponse ??
   Array.from({ length: faker.number.int({ min: 1, max: 10 }) }, (_, i) => i + 1).map(() => ({
     ip: faker.string.alpha({ length: { min: 10, max: 20 } }),
     name: faker.string.alpha({ length: { min: 10, max: 20 } }),
     namespace: faker.string.alpha({ length: { min: 10, max: 20 } }),
+    nodeName: faker.string.alpha({ length: { min: 10, max: 20 } }),
     state: faker.string.alpha({ length: { min: 10, max: 20 } }),
   }))
 
-export const getGetCommonQueryKindsResponseMock = (): string[] =>
-  Array.from({ length: faker.number.int({ min: 1, max: 10 }) }, () => faker.word.sample())
+export const getGetCommonQueryKindsResponseMock = (overrideResponse?: string[]): string[] =>
+  overrideResponse ?? Array.from({ length: faker.number.int({ min: 1, max: 10 }) }, () => faker.word.sample())
 
 export const getGetCommonQueryNamespacesResponseMock = (
   overrideResponse: Partial<Extract<PkgDashboardApiserverCommonQueryNamespaces, object>> = {},
@@ -300,7 +312,8 @@ export const getGetCommonRbacConfigResponseMock = (): GetCommonRbacConfig200 => 
   [faker.string.alphanumeric(5)]: faker.string.alpha({ length: { min: 10, max: 20 } }),
 })
 
-export const getGetEventsResponseMock = (): CoreEvent[] =>
+export const getGetEventsResponseMock = (overrideResponse?: CoreEvent[]): CoreEvent[] =>
+  overrideResponse ??
   Array.from({ length: faker.number.int({ min: 1, max: 10 }) }, (_, i) => i + 1).map(() => ({
     created_at: faker.string.alpha({ length: { min: 10, max: 20 } }),
     id: faker.number.int(),
@@ -348,7 +361,8 @@ export const getGetEventsPageResponseMock = (
   ...overrideResponse,
 })
 
-export const getGetEventsWorkflowUidResponseMock = (): CoreEvent[] =>
+export const getGetEventsWorkflowUidResponseMock = (overrideResponse?: CoreEvent[]): CoreEvent[] =>
+  overrideResponse ??
   Array.from({ length: faker.number.int({ min: 1, max: 10 }) }, (_, i) => i + 1).map(() => ({
     created_at: faker.string.alpha({ length: { min: 10, max: 20 } }),
     id: faker.number.int(),
@@ -365,7 +379,8 @@ export const getDeleteExperimentsResponseMock = (
   overrideResponse: Partial<Extract<UtilsResponse, object>> = {},
 ): UtilsResponse => ({ status: faker.string.alpha({ length: { min: 10, max: 20 } }), ...overrideResponse })
 
-export const getGetExperimentsResponseMock = (): TypesExperiment[] =>
+export const getGetExperimentsResponseMock = (overrideResponse?: TypesExperiment[]): TypesExperiment[] =>
+  overrideResponse ??
   Array.from({ length: faker.number.int({ min: 1, max: 10 }) }, (_, i) => i + 1).map(() => ({
     created_at: faker.string.alpha({ length: { min: 10, max: 20 } }),
     failed_message: faker.string.alpha({ length: { min: 10, max: 20 } }),
@@ -433,7 +448,8 @@ export const getDeleteSchedulesResponseMock = (
   overrideResponse: Partial<Extract<UtilsResponse, object>> = {},
 ): UtilsResponse => ({ status: faker.string.alpha({ length: { min: 10, max: 20 } }), ...overrideResponse })
 
-export const getGetSchedulesResponseMock = (): TypesSchedule[] =>
+export const getGetSchedulesResponseMock = (overrideResponse?: TypesSchedule[]): TypesSchedule[] =>
+  overrideResponse ??
   Array.from({ length: faker.number.int({ min: 1, max: 10 }) }, (_, i) => i + 1).map(() => ({
     created_at: faker.string.alpha({ length: { min: 10, max: 20 } }),
     kind: faker.string.alpha({ length: { min: 10, max: 20 } }),
@@ -5286,6 +5302,12 @@ export const getGetSchedulesUidResponseMock = (
   },
   name: faker.string.alpha({ length: { min: 10, max: 20 } }),
   namespace: faker.string.alpha({ length: { min: 10, max: 20 } }),
+  runs: Array.from({ length: faker.number.int({ min: 1, max: 10 }) }, (_, i) => i + 1).map(() => ({
+    created_at: faker.string.alpha({ length: { min: 10, max: 20 } }),
+    name: faker.string.alpha({ length: { min: 10, max: 20 } }),
+    status: faker.string.alpha({ length: { min: 10, max: 20 } }),
+    uid: faker.string.alpha({ length: { min: 10, max: 20 } }),
+  })),
   status: faker.helpers.arrayElement(Object.values(StatusScheduleStatus)),
   uid: faker.string.alpha({ length: { min: 10, max: 20 } }),
   ...overrideResponse,
@@ -5299,7 +5321,10 @@ export const getPutSchedulesStartUidResponseMock = (
   overrideResponse: Partial<Extract<UtilsResponse, object>> = {},
 ): UtilsResponse => ({ status: faker.string.alpha({ length: { min: 10, max: 20 } }), ...overrideResponse })
 
-export const getGetTemplatesStatuschecksResponseMock = (): TypesStatusCheckTemplateBase[] =>
+export const getGetTemplatesStatuschecksResponseMock = (
+  overrideResponse?: TypesStatusCheckTemplateBase[],
+): TypesStatusCheckTemplateBase[] =>
+  overrideResponse ??
   Array.from({ length: faker.number.int({ min: 1, max: 10 }) }, (_, i) => i + 1).map(() => ({
     created_at: faker.string.alpha({ length: { min: 10, max: 20 } }),
     description: faker.string.alpha({ length: { min: 10, max: 20 } }),
@@ -5434,7 +5459,8 @@ export const getPutTemplatesStatuschecksStatuscheckResponseMock = (
   ...overrideResponse,
 })
 
-export const getGetWorkflowsResponseMock = (): CoreWorkflowMeta[] =>
+export const getGetWorkflowsResponseMock = (overrideResponse?: CoreWorkflowMeta[]): CoreWorkflowMeta[] =>
+  overrideResponse ??
   Array.from({ length: faker.number.int({ min: 1, max: 10 }) }, (_, i) => i + 1).map(() => ({
     created_at: faker.string.alpha({ length: { min: 10, max: 20 } }),
     end_time: faker.string.alpha({ length: { min: 10, max: 20 } }),
@@ -5477,19 +5503,24 @@ export const getPostWorkflowsResponseMock = (
     forbidden: faker.datatype.boolean(),
     nodes: Array.from({ length: faker.number.int({ min: 1, max: 10 }) }, (_, i) => i + 1).map(() => ({
       conditional_branches: Array.from({ length: faker.number.int({ min: 1, max: 10 }) }, (_, i) => i + 1).map(() => ({
+        evaluation_result: faker.string.alpha({ length: { min: 10, max: 20 } }),
         expression: faker.string.alpha({ length: { min: 10, max: 20 } }),
         name: faker.string.alpha({ length: { min: 10, max: 20 } }),
         template: faker.string.alpha({ length: { min: 10, max: 20 } }),
       })),
+      deadline: faker.string.alpha({ length: { min: 10, max: 20 } }),
+      exit_code: faker.number.int(),
       name: faker.string.alpha({ length: { min: 10, max: 20 } }),
       parallel: Array.from({ length: faker.number.int({ min: 1, max: 10 }) }, (_, i) => i + 1).map(() => ({
         name: faker.string.alpha({ length: { min: 10, max: 20 } }),
         template: faker.string.alpha({ length: { min: 10, max: 20 } }),
       })),
+      reason: faker.string.alpha({ length: { min: 10, max: 20 } }),
       serial: Array.from({ length: faker.number.int({ min: 1, max: 10 }) }, (_, i) => i + 1).map(() => ({
         name: faker.string.alpha({ length: { min: 10, max: 20 } }),
         template: faker.string.alpha({ length: { min: 10, max: 20 } }),
       })),
+      started_at: faker.string.alpha({ length: { min: 10, max: 20 } }),
       state: faker.helpers.arrayElement(Object.values(CoreNodeState)),
       template: faker.string.alpha({ length: { min: 10, max: 20 } }),
       type: faker.helpers.arrayElement(Object.values(CoreNodeType)),
@@ -5534,19 +5565,24 @@ export const getGetWorkflowsUidResponseMock = (
     forbidden: faker.datatype.boolean(),
     nodes: Array.from({ length: faker.number.int({ min: 1, max: 10 }) }, (_, i) => i + 1).map(() => ({
       conditional_branches: Array.from({ length: faker.number.int({ min: 1, max: 10 }) }, (_, i) => i + 1).map(() => ({
+        evaluation_result: faker.string.alpha({ length: { min: 10, max: 20 } }),
         expression: faker.string.alpha({ length: { min: 10, max: 20 } }),
         name: faker.string.alpha({ length: { min: 10, max: 20 } }),
         template: faker.string.alpha({ length: { min: 10, max: 20 } }),
       })),
+      deadline: faker.string.alpha({ length: { min: 10, max: 20 } }),
+      exit_code: faker.number.int(),
       name: faker.string.alpha({ length: { min: 10, max: 20 } }),
       parallel: Array.from({ length: faker.number.int({ min: 1, max: 10 }) }, (_, i) => i + 1).map(() => ({
         name: faker.string.alpha({ length: { min: 10, max: 20 } }),
         template: faker.string.alpha({ length: { min: 10, max: 20 } }),
       })),
+      reason: faker.string.alpha({ length: { min: 10, max: 20 } }),
       serial: Array.from({ length: faker.number.int({ min: 1, max: 10 }) }, (_, i) => i + 1).map(() => ({
         name: faker.string.alpha({ length: { min: 10, max: 20 } }),
         template: faker.string.alpha({ length: { min: 10, max: 20 } }),
       })),
+      started_at: faker.string.alpha({ length: { min: 10, max: 20 } }),
       state: faker.helpers.arrayElement(Object.values(CoreNodeState)),
       template: faker.string.alpha({ length: { min: 10, max: 20 } }),
       type: faker.helpers.arrayElement(Object.values(CoreNodeType)),
@@ -5587,19 +5623,24 @@ export const getPutWorkflowsUidResponseMock = (
     forbidden: faker.datatype.boolean(),
     nodes: Array.from({ length: faker.number.int({ min: 1, max: 10 }) }, (_, i) => i + 1).map(() => ({
       conditional_branches: Array.from({ length: faker.number.int({ min: 1, max: 10 }) }, (_, i) => i + 1).map(() => ({
+        evaluation_result: faker.string.alpha({ length: { min: 10, max: 20 } }),
         expression: faker.string.alpha({ length: { min: 10, max: 20 } }),
         name: faker.string.alpha({ length: { min: 10, max: 20 } }),
         template: faker.string.alpha({ length: { min: 10, max: 20 } }),
       })),
+      deadline: faker.string.alpha({ length: { min: 10, max: 20 } }),
+      exit_code: faker.number.int(),
       name: faker.string.alpha({ length: { min: 10, max: 20 } }),
       parallel: Array.from({ length: faker.number.int({ min: 1, max: 10 }) }, (_, i) => i + 1).map(() => ({
         name: faker.string.alpha({ length: { min: 10, max: 20 } }),
         template: faker.string.alpha({ length: { min: 10, max: 20 } }),
       })),
+      reason: faker.string.alpha({ length: { min: 10, max: 20 } }),
       serial: Array.from({ length: faker.number.int({ min: 1, max: 10 }) }, (_, i) => i + 1).map(() => ({
         name: faker.string.alpha({ length: { min: 10, max: 20 } }),
         template: faker.string.alpha({ length: { min: 10, max: 20 } }),
       })),
+      started_at: faker.string.alpha({ length: { min: 10, max: 20 } }),
       state: faker.helpers.arrayElement(Object.values(CoreNodeState)),
       template: faker.string.alpha({ length: { min: 10, max: 20 } }),
       type: faker.helpers.arrayElement(Object.values(CoreNodeType)),

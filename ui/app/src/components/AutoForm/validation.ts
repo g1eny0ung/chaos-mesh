@@ -14,127 +14,151 @@
  * limitations under the License.
  *
  */
-import { type FormikValues, getIn, setIn } from 'formik'
-import { array, object, string } from 'yup'
+import type { FieldValues } from 'react-hook-form'
+import { z } from 'zod'
 
 import { schema as scheduleSchema } from '@/components/Schedule/types'
+import { scopeSchema } from '@/components/Scope/schema'
 
-import { isDeepEmpty } from '@/lib/utils'
+import { experimentDefinition } from '@/lib/experimentCatalog'
+import { isResourceName } from '@/lib/resourceMetadata'
+import { isPositiveDuration, validDuration } from '@/lib/scheduleExpression'
 
-import { Belong } from './data'
-import type { AtomFormData } from './index'
-
-// Both the workflow template and the Byteman rule use "name" in YAML.
-export function formFieldName(kind: string, label: string) {
-  return kind === 'JVMChaos' && label === 'name' ? 'ruleName' : label
-}
-
-// The physical machine webhook trims enum values before validating them.
-// Keep the original YAML value until the user changes the selection.
-export function selectValue(kind: string, items: unknown[] | undefined, value: unknown) {
-  return kind === 'PhysicalMachineChaos' && typeof items?.[0] === 'string' && typeof value === 'string'
-    ? value.trim()
-    : value
-}
-
-function fieldError(field: AtomFormData, value: unknown, explicitEmpty: boolean) {
-  const options = field.items
-  if (isDeepEmpty(value)) {
-    if (field.required) return 'This field is required.'
-    // Optional physical machine string enums accept an explicit empty string.
-    // Other fields still need their type and length checks on YAML import.
-    if (!explicitEmpty || (field.field === 'select' && typeof options?.[0] === 'string')) return
-  }
-
-  if (options && !field.freeSolo && (Array.isArray(value) ? value : [value]).some((v) => !options.includes(v))) {
-    return 'Select a listed value.'
-  }
-  if (field.field === 'numbers' && (!Array.isArray(value) || !value.every(Number.isSafeInteger))) {
-    return 'Enter whole numbers separated by commas.'
-  }
-  if (field.field === 'number') {
-    if (typeof value !== 'number' || !Number.isSafeInteger(value)) return 'Enter a safe integer.'
-    if (field.minimum !== undefined && value < field.minimum) return `Enter at least ${field.minimum}.`
-    if (field.maximum !== undefined && value > field.maximum) return `Enter at most ${field.maximum}.`
-  }
-
-  if (typeof value !== 'string') return
-  if (field.minLength !== undefined && [...value].length < field.minLength)
-    return `Enter at least ${field.minLength} characters.`
-  if (field.maxLength !== undefined && [...value].length > field.maxLength)
-    return `Enter at most ${field.maxLength} characters.`
-  if (field.pattern && !new RegExp(field.pattern).test(value)) return `Expected format: ${field.pattern}`
-  if (field.format === 'byte' && !/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(value)) {
-    return 'Enter a base64-encoded string.'
-  }
-}
-
-export function validateFields(form: AtomFormData[], values: FormikValues, kind: string, original?: FormikValues) {
-  let errors = {}
-  function visit(fields: AtomFormData[], parent = '') {
-    for (const field of fields) {
-      const path = parent ? `${parent}.${field.label}` : formFieldName(kind, field.label)
-      const raw = getIn(values, path)
-      const value = field.field === 'select' ? selectValue(kind, field.items, raw) : raw
-      if (field.field === 'ref') {
-        // A selected action has an active parameter group. Other optional
-        // objects (such as HTTP TLS) only exist once a value is supplied.
-        if (!field.required && path !== values.action && isDeepEmpty(value)) continue
-        if (field.multiple && Array.isArray(value)) {
-          value.forEach((_, i) => visit(field.children!, `${path}[${i}]`))
-        } else {
-          visit(field.children!, path)
-        }
-        continue
-      }
-
-      // physicalMachineParams preserves empty strings from imported YAML.
-      const explicitEmpty = kind === 'PhysicalMachineChaos' && value === '' && getIn(original, path) === ''
-      const message = fieldError(field, value, explicitEmpty)
-      if (message) errors = setIn(errors, path, message)
-    }
-  }
-  visit(form)
-  return errors
-}
-
-const scopeInitialValuesSchema = {
-  selector: object({
-    namespaces: array().min(1),
-  }),
-}
+import { message } from './constraints'
+import { parseRequestHeaders } from './data'
+import { hostActionSchema } from './hostActionForm'
+import type { kubernetesActionForm } from './kubernetesActionForm'
+import { kubernetesActionSchema } from './kubernetesValidation'
 
 export function isInstant(kind: string, action?: string) {
-  if (kind === 'PodChaos' && (action === 'pod-kill' || action === 'container-kill')) {
-    return true
-  }
-
-  return false
+  return kind === 'PodChaos' && (action === 'pod-kill' || action === 'container-kill')
 }
 
-const workflowNodeInfoSchema = (kind: string, action?: string) => ({
-  name: string().trim().required(),
-  deadline: string()
-    .trim()
-    .when('scheduled', {
-      is: (scheduled: boolean) => scheduled || !isInstant(kind, action),
-      then: string().required(),
+function requiredText(id: string) {
+  return z.string(message(id)).trim().min(1, message(id))
+}
+
+export const resourceNameSchema = requiredText('validation.name').refine(
+  (value) => !value || isResourceName(value),
+  message('yamlImport.name'),
+)
+
+function durationSchema(positive: boolean, requiredMessage?: string) {
+  const duration = requiredMessage ? requiredText(requiredMessage) : z.string().trim()
+  const valid = positive ? isPositiveDuration : validDuration
+  const schema = duration.refine(
+    (value) => !value || valid(value),
+    message(positive ? 'validation.positiveDuration' : 'yamlImport.duration'),
+  )
+  return requiredMessage ? schema : schema.optional()
+}
+
+export function experimentDurationSchema(physical: boolean, required = false) {
+  return durationSchema(physical, required ? 'validation.duration' : undefined)
+}
+
+export function workflowDeadlineSchema(kind: string, action?: string, inherited = false) {
+  const timed = kind === 'Schedule' || (experimentDefinition(kind) && !isInstant(kind, action))
+  return durationSchema(true, kind === 'Suspend' || (timed && !inherited) ? 'validation.deadline' : undefined)
+}
+
+function isHttpUrl(value: string) {
+  if (!/^https?:\/\/\S+$/i.test(value)) {
+    return false
+  }
+
+  try {
+    return Boolean(new URL(value).hostname)
+  } catch {
+    return false
+  }
+}
+
+function isStatusCodeOrRange(value: string) {
+  const codes = value.split('-')
+
+  return (
+    codes.length <= 2 &&
+    (codes.length === 1 || Number(codes[0]) <= Number(codes[1])) &&
+    codes.every((code) => /^\+?\d+$/.test(code) && Number(code) > 0 && Number(code) < 1000)
+  )
+}
+
+const positiveInteger = z
+  .number(message('validation.integer'))
+  .int(message('validation.integer'))
+  .min(1, message('validation.positive'))
+
+function optionalNumber(schema = positiveInteger) {
+  return z.preprocess((value) => (value === '' ? undefined : value), schema.optional())
+}
+
+export const statusCheckSchema = z.object({
+  http: z.object({
+    url: requiredText('validation.url').refine((url) => !url || isHttpUrl(url), message('validation.urlFormat')),
+    criteria: z.object({
+      statusCode: requiredText('validation.statusCode').refine(
+        (code) => !code || isStatusCodeOrRange(code),
+        message('validation.statusRange'),
+      ),
     }),
-  startingDeadlineSeconds: scheduleSchema.startingDeadlineSeconds,
+  }),
+  duration: experimentDurationSchema(true),
+  timeoutSeconds: optionalNumber(),
+  intervalSeconds: optionalNumber(),
+  failureThreshold: optionalNumber(),
+  successThreshold: optionalNumber(),
+  recordsHistoryLimit: optionalNumber(positiveInteger.max(1000, message('yamlImport.maximum', { limit: 1000 }))),
 })
 
-const workflowSchema = (kind: string, action?: string) => {
-  return kind !== 'Suspend'
-    ? object({
-        ...(kind !== 'PhysicalMachineChaos' && scopeInitialValuesSchema),
-        ...workflowNodeInfoSchema(kind, action),
-      })
-    : null
-}
+const maxNameLength = 253 - 'template-status-check-'.length
+export const statusCheckTemplateSchema = z.object({
+  name: resourceNameSchema.max(maxNameLength, message('statusCheckTemplates.maxName', { count: maxNameLength })),
+})
 
-export function chooseSchemaByBelong(belong: Belong, kind: string, action?: string) {
-  switch (belong) {
-    case Belong.Workflow:
-      return workflowSchema(kind, action)
+export const statusCheckFormSchema = z.object({
+  statusCheck: statusCheckSchema,
+  requestHeaders: z
+    .string()
+    .refine((value) => !value || !!parseRequestHeaders(value), message('newWorkflow.node.invalidHeaders'))
+    .optional(),
+})
+
+export function workflowSchema(
+  kind: string,
+  action: string | undefined,
+  useHostSelector: boolean,
+  initial: FieldValues | undefined,
+  kubernetesForm: ReturnType<typeof kubernetesActionForm> | undefined,
+) {
+  // Imported experiments may omit their deadline until scheduling is toggled.
+  const inherited = initial && !initial.deadline
+  const info = {
+    name: resourceNameSchema,
+    duration: experimentDurationSchema(kind === 'PhysicalMachineChaos'),
   }
+  const node = z.discriminatedUnion('scheduled', [
+    z.object({
+      ...info,
+      scheduled: z.literal(false).optional(),
+      deadline: workflowDeadlineSchema(kind, action, inherited && !initial.scheduled),
+    }),
+    z.object({
+      ...info,
+      scheduled: z.literal(true),
+      deadline: workflowDeadlineSchema('Schedule', action, inherited && !!initial.scheduled),
+      ...scheduleSchema,
+      concurrencyPolicy: scheduleSchema.concurrencyPolicy.optional(),
+    }),
+  ])
+
+  if (kind === 'StatusCheck') return node.and(statusCheckFormSchema)
+  if (kind === 'PhysicalMachineChaos' && action) {
+    return node.and(hostActionSchema(action)).and(scopeSchema('physic', undefined, useHostSelector))
+  }
+
+  if (!kubernetesForm) return node
+  const parameters = kubernetesActionSchema(kubernetesForm, initial?.target?.selector)
+  const experiment = node.and(parameters)
+  return experimentDefinition(kind)?.hasSelector ? experiment.and(scopeSchema('k8s', initial?.selector)) : experiment
 }

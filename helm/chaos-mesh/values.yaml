@@ -320,6 +320,12 @@ dashboard:
     clientSecret: ""
     # without trailing slashes
     issuerUrl: ""
+    # Requested OIDC scopes. This list must include openid.
+    scopes:
+      - openid
+    # Optional authorization request parameters. Supported keys are access_type and prompt.
+    # @schema additionalProperties: false; patternProperties: {"^(access_type|prompt)$": {type: string, minLength: 1}}
+    authorizationParams: {}
     # References existing Kubernetes secret containing `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET` and `OIDC_ISSUER_URL`.
     existingSecret: ""
     # for self-signed CA

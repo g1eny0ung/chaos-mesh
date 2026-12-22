@@ -14,10 +14,9 @@
  * limitations under the License.
  *
  */
-import { retryRead } from '@/api/interceptors'
+import { useNamespace } from '@/api/namespace'
+import { resourceQueryOptions } from '@/api/queryUtils'
 import { useReadAccess } from '@/api/readAccess'
-import Loading from '@/mui-extends/Loading'
-import Space from '@/mui-extends/Space'
 import {
   useDeleteSchedules,
   useDeleteSchedulesUid,
@@ -25,213 +24,225 @@ import {
   usePutSchedulesPauseUid,
   usePutSchedulesStartUid,
 } from '@/openapi'
-import type { DeleteSchedulesParams } from '@/openapi/index.schemas'
-import { Confirm, useComponentActions } from '@/zustand/component'
-import AddIcon from '@mui/icons-material/Add'
-import CloseIcon from '@mui/icons-material/Close'
-import DeleteOutlinedIcon from '@mui/icons-material/DeleteOutlined'
-import FilterListIcon from '@mui/icons-material/FilterList'
-import PlaylistAddCheckIcon from '@mui/icons-material/PlaylistAddCheck'
-import { Box, Button, Checkbox, styled } from '@mui/material'
-import { Typography } from '@mui/material'
-import _ from 'lodash'
-import { useState } from 'react'
+import type { TypesSchedule } from '@/openapi/index.schemas'
+import { useComponentActions } from '@/zustand/component'
+import { useSystemStore } from '@/zustand/system'
+import { Box, Button, Checkbox, IconButton, Link, Typography } from '@mui/joy'
+import { ArchiveIcon, CirclePauseIcon, CirclePlayIcon, ClockIcon, PlusIcon } from 'lucide-react'
 import { useIntl } from 'react-intl'
 import { useNavigate } from 'react-router'
-import { FixedSizeList as RWList, ListChildComponentProps as RWListChildComponentProps } from 'react-window'
 
+import DataTable from '@/components/DataTable'
+import BatchArchiveButton from '@/components/DataTable/BatchArchiveButton'
+import ResourceListToolbar from '@/components/DataTable/ResourceListToolbar'
+import SelectionSummary from '@/components/DataTable/SelectionSummary'
+import {
+  resourceListCard,
+  resourceListPlaceholder,
+  resourceListScroll,
+  selectionTableStyles,
+} from '@/components/DataTable/selectionLayout'
+import useResourceFilters from '@/components/DataTable/useResourceFilters'
+import ExperimentTypeBadge from '@/components/ExperimentTypeBadge'
+import ListTimestamp from '@/components/ListTimestamp'
+import LoadErrorAlert from '@/components/LoadErrorAlert'
+import LoadingOverlay from '@/components/LoadingOverlay'
 import NotFound from '@/components/NotFound'
-import ObjectListItem from '@/components/ObjectListItem'
+import PageHeader from '@/components/PageHeader'
+import PanelCard from '@/components/PanelCard'
 import ReadError from '@/components/ReadError'
+import StatusLabel from '@/components/StatusLabel'
 import i18n from '@/components/T'
 
-import { transByKind } from '@/lib/byKind'
+type ScheduleAction = 'archive' | 'pause' | 'start'
 
-const StyledCheckBox = styled(Checkbox)({
-  position: 'relative',
-  left: -11,
-  paddingRight: 0,
-  '&:hover': {
-    background: 'none !important',
-  },
-})
-
-const Schedules = () => {
-  const navigate = useNavigate()
+export default function Schedules() {
   const intl = useIntl()
+  const navigate = useNavigate()
+  const lang = useSystemStore((state) => state.lang)
 
   const { setAlert, setConfirm } = useComponentActions()
 
-  const [batch, setBatch] = useState<Record<uuid, boolean>>({})
-  const batchLength = Object.keys(batch).length
-  const isBatchEmpty = batchLength === 0
-
+  const namespace = useNamespace()
   const access = useReadAccess()
+  const canRead = access.schedule && !access.error
+
   const {
-    data: items,
-    error,
+    data: schedules = [],
     isLoading: loading,
+    isError,
+    error,
+    isFetching,
     refetch,
-  } = useGetSchedules(undefined, { query: { enabled: access.schedule, retry: retryRead } })
-  const schedules = access.schedule ? items : undefined
-  const { mutateAsync: deleteSchedulesByUUID } = useDeleteSchedulesUid()
-  const { mutateAsync: deleteSchedules } = useDeleteSchedules()
-  const { mutateAsync: pauseSchedules } = usePutSchedulesPauseUid()
-  const { mutateAsync: startSchedules } = usePutSchedulesStartUid()
+  } = useGetSchedules({ namespace }, { query: { ...resourceQueryOptions.query, enabled: canRead } })
+  const {
+    filtered: filteredSchedules,
+    toolbarProps,
+    selection,
+    showEmptyState,
+  } = useResourceFilters('schedules', schedules)
+  const isEmpty = canRead && !isError && !loading && showEmptyState
+  const archiveOptions = { mutation: { meta: { permissionErrorToast: 'schedules.archivePermissionDenied' } } }
+  const { mutateAsync: archive } = useDeleteSchedulesUid(archiveOptions)
+  const { mutateAsync: archiveMany } = useDeleteSchedules(archiveOptions)
+  const { mutateAsync: pause } = usePutSchedulesPauseUid()
+  const { mutateAsync: start } = usePutSchedulesStartUid()
 
-  const onSelect = (selected: Confirm) =>
+  const confirmScheduleAction = (action: ScheduleAction, schedule: TypesSchedule) => {
+    const mutate = { archive, pause, start }[action]
+    const titleKey = action === 'archive' ? 'archives.single' : `common.${action}`
+
     setConfirm({
-      title: selected.title,
-      description: selected.description,
-      handle: handleAction(selected.action, selected.uuid),
-    })
-
-  const handleAction = (action: string, uuid?: uuid) => () => {
-    let actionFunc
-    let arg: { uid: string } | { params: DeleteSchedulesParams } | undefined
-
-    switch (action) {
-      case 'archive':
-        actionFunc = deleteSchedulesByUUID
-        arg = { uid: uuid! }
-
-        break
-      case 'archiveMulti':
-        action = 'archive'
-        actionFunc = deleteSchedules
-        arg = { params: { uids: Object.keys(batch).join(',') } }
-        setBatch({})
-
-        break
-      case 'pause':
-        actionFunc = pauseSchedules
-        arg = { uid: uuid! }
-
-        break
-      case 'start':
-        actionFunc = startSchedules
-        arg = { uid: uuid! }
-
-        break
-      default:
-        break
-    }
-
-    if (actionFunc) {
-      actionFunc(arg as any)
-        .then(() => {
-          setAlert({
-            type: 'success',
-            message: i18n(`confirm.success.${action}`, intl),
+      title: `${i18n(titleKey, intl)} ${schedule.name}`,
+      description: i18n(
+        action === 'pause' && schedule.kind === 'Workflow' ? 'schedules.pauseWorkflow' : `common.${action}Desc`,
+        intl,
+      ),
+      handle: () => {
+        mutate({ uid: schedule.uid! })
+          .then(() => {
+            setAlert({ type: 'success', message: i18n(`confirm.success.${action}`, intl) })
+            refetch()
           })
-
-          refetch()
-        })
-        .catch(console.error)
-    }
-  }
-
-  const handleBatchSelect = () => setBatch(isBatchEmpty ? { [schedules![0].uid!]: true } : {})
-
-  const handleBatchSelectAll = () =>
-    setBatch(
-      batchLength <= schedules!.length
-        ? schedules!.reduce<Record<uuid, boolean>>((acc, d) => {
-            acc[d.uid!] = true
-
-            return acc
-          }, {})
-        : {},
-    )
-
-  const handleBatchDelete = () =>
-    setConfirm({
-      title: i18n('schedules.deleteMulti', intl),
-      description: i18n('schedules.deleteDesc', intl),
-      handle: handleAction('archiveMulti'),
-    })
-
-  const onCheckboxChange = (uuid: uuid) => (e: React.ChangeEvent<HTMLInputElement>) => {
-    setBatch({
-      ...batch,
-      [uuid]: e.target.checked,
+          .catch(console.error)
+      },
     })
   }
-
-  const Row = ({ data, index, style }: RWListChildComponentProps) => (
-    <Box display="flex" alignItems="center" mb={3} style={style}>
-      {!isBatchEmpty && (
-        <StyledCheckBox
-          color="primary"
-          checked={batch[data[index].uid] === true}
-          onChange={onCheckboxChange(data[index].uid)}
-          disableRipple
-        />
-      )}
-      <Box flex={1}>
-        <ObjectListItem type="schedule" data={data[index]} onSelect={onSelect} />
-      </Box>
-    </Box>
-  )
 
   return (
     <>
-      <Space direction="row" mb={6}>
-        <Button variant="outlined" startIcon={<AddIcon />} onClick={() => navigate('/schedules/new')}>
-          {i18n('newS.title')}
-        </Button>
-        <Button
-          variant="outlined"
-          startIcon={isBatchEmpty ? <FilterListIcon /> : <CloseIcon />}
-          onClick={handleBatchSelect}
-          disabled={!schedules?.length || !!error}
-        >
-          {i18n(`common.${isBatchEmpty ? 'batchOperation' : 'cancel'}`)}
-        </Button>
-        {!isBatchEmpty && (
-          <>
-            <Button variant="outlined" startIcon={<PlaylistAddCheckIcon />} onClick={handleBatchSelectAll}>
-              {i18n('common.selectAll')}
-            </Button>
-            <Button variant="outlined" color="secondary" startIcon={<DeleteOutlinedIcon />} onClick={handleBatchDelete}>
-              {i18n('archives.single')}
-            </Button>
-          </>
-        )}
-      </Space>
+      <PageHeader
+        icon={<ClockIcon />}
+        title={i18n('schedules.title')}
+        actions={
+          <Button size="sm" color="primary" startDecorator={<PlusIcon />} onClick={() => navigate('/schedules/new')}>
+            {i18n('newSchedule.title')}
+          </Button>
+        }
+      />
 
-      {access.error || error ? (
-        <ReadError error={access.error || error} />
-      ) : (
-        access.ready && !access.schedule && <ReadError denied />
-      )}
-      {schedules &&
-        !error &&
-        schedules.length > 0 &&
-        Object.entries(_.groupBy(schedules, 'kind')).map(([type, schedulesByType]) => (
-          <Box key={type} mb={6}>
-            <Typography variant="overline">{transByKind(type as any)}</Typography>
-            <RWList
-              width="100%"
-              height={schedulesByType.length > 3 ? 300 : schedulesByType.length * 70}
-              itemCount={schedulesByType.length}
-              itemSize={70}
-              itemData={schedulesByType}
-            >
-              {Row}
-            </RWList>
+      <PanelCard sx={[resourceListCard, isEmpty && { flexGrow: 1 }]}>
+        {access.error || (access.ready && !canRead) ? (
+          <Box sx={{ m: 2 }}>
+            <ReadError error={access.error} denied={!access.error} />
           </Box>
-        ))}
+        ) : !access.ready || loading ? (
+          <Box sx={resourceListPlaceholder}>
+            <LoadingOverlay contained />
+          </Box>
+        ) : isError ? (
+          <LoadErrorAlert
+            error={error}
+            message={i18n('schedules.loadFailed')}
+            onRetry={() => void refetch()}
+            retrying={isFetching}
+            sx={{ m: 2 }}
+          />
+        ) : !isEmpty ? (
+          <div>
+            <ResourceListToolbar {...toolbarProps}>
+              <SelectionSummary {...selection.summaryProps} totalMessage="schedules.totalCount" />
+              <BatchArchiveButton
+                title={i18n('schedules.deleteMulti', intl)}
+                selection={selection}
+                archive={archiveMany}
+                refetch={refetch}
+              />
+            </ResourceListToolbar>
 
-      {!error && !loading && schedules?.length === 0 && (
-        <NotFound illustrated textAlign="center">
-          <Typography>{i18n('schedules.notFound')}</Typography>
-        </NotFound>
-      )}
-
-      {loading && <Loading />}
+            <DataTable
+              label={i18n('schedules.title', intl)}
+              scrollSx={resourceListScroll}
+              size="sm"
+              sx={selectionTableStyles}
+            >
+              <thead>
+                <tr>
+                  <th />
+                  <th>{i18n('common.name')}</th>
+                  <th>{i18n('table.type')}</th>
+                  <th>{i18n('k8s.namespace')}</th>
+                  <th>{i18n('common.status')}</th>
+                  <th>{i18n('table.created')}</th>
+                  <th style={{ width: '1%', paddingLeft: 20 }}>{i18n('common.operation')}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {filteredSchedules.map((schedule) => (
+                  <tr key={schedule.uid}>
+                    <td>
+                      <Checkbox size="sm" {...selection.checkboxProps(schedule)} />
+                    </td>
+                    <td>
+                      <Link
+                        component="button"
+                        level="title-sm"
+                        underline="hover"
+                        onClick={() => navigate(`/schedules/${schedule.uid}`)}
+                      >
+                        {schedule.name}
+                      </Link>
+                      <Typography level="body-xs" color="neutral" noWrap title={schedule.uid}>
+                        {schedule.uid}
+                      </Typography>
+                    </td>
+                    <td>
+                      <ExperimentTypeBadge kind={schedule.kind} />
+                    </td>
+                    <td>{schedule.namespace}</td>
+                    <td>
+                      <StatusLabel status={schedule.status} schedule />
+                    </td>
+                    <td>
+                      <Typography level="body-sm">
+                        <ListTimestamp timestamp={schedule.created_at} locale={lang} />
+                      </Typography>
+                    </td>
+                    <td>
+                      <Box sx={{ display: 'flex', alignItems: 'center' }}>
+                        {schedule.status === 'paused' ? (
+                          <IconButton
+                            size="sm"
+                            variant="plain"
+                            color="neutral"
+                            title={i18n('common.start', intl)}
+                            onClick={() => confirmScheduleAction('start', schedule)}
+                          >
+                            <CirclePlayIcon size={16} />
+                          </IconButton>
+                        ) : schedule.status === 'running' ? (
+                          <IconButton
+                            size="sm"
+                            variant="plain"
+                            color="neutral"
+                            title={i18n('common.pause', intl)}
+                            onClick={() => confirmScheduleAction('pause', schedule)}
+                          >
+                            <CirclePauseIcon size={16} />
+                          </IconButton>
+                        ) : null}
+                        <IconButton
+                          size="sm"
+                          variant="plain"
+                          color="neutral"
+                          title={i18n('archives.single', intl)}
+                          onClick={() => confirmScheduleAction('archive', schedule)}
+                        >
+                          <ArchiveIcon size={16} />
+                        </IconButton>
+                      </Box>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </DataTable>
+          </div>
+        ) : (
+          <NotFound illustrated>
+            <Typography>{i18n('schedules.notFound')}</Typography>
+          </NotFound>
+        )}
+      </PanelCard>
     </>
   )
 }
-
-export default Schedules

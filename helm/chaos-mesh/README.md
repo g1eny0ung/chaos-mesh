@@ -257,6 +257,10 @@ The referenced Secret must contain a `DATABASE_DATASOURCE` key. `dashboard.env.D
 
 GCP and generic OIDC authentication are configured under `dashboard.gcpSecurityMode` and `dashboard.oidcSecurityMode`. Each supports inline credentials or an existing Secret. The existing GCP Secret must provide `GCP_CLIENT_ID` and `GCP_CLIENT_SECRET`; the OIDC Secret must provide `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET`, and `OIDC_ISSUER_URL`.
 
+For Google OAuth, keep `dashboard.securityMode` enabled and set `dashboard.rootUrl` to the Dashboard's public HTTPS URL. HTTP is supported for loopback development. Register `<rootUrl>/api/auth/gcp/callback` as the authorized redirect URI in Google Cloud.
+
+The Dashboard stores Google login sessions in its database. If you run multiple Dashboard replicas, configure them to use the same external database and Google OAuth client credentials. To retain sessions across Pod replacement with the default SQLite database, enable `dashboard.persistentVolume.enabled`. Google sessions expire after 24 hours and require a new sign-in after rotating the OAuth client secret.
+
 To keep the client ID and issuer URL in values while reading the client secret from a custom Secret key, use `dashboard.envFollowKubernetesPattern`:
 
 ```yaml
@@ -289,6 +293,22 @@ dashboard:
 These entries are appended after the authentication `existingSecret` references. Variables in `env`, including generated inline authentication values, take precedence over `envFrom`. Use `envFollowKubernetesPattern` for individual authentication credentials or `existingSecret` for a complete authentication configuration.
 
 For an OIDC provider that uses a private CA, set `dashboard.oidcSecurityMode.caBundlePEM`. The chart creates and mounts a CA Secret only when this value is non-empty.
+
+Set `dashboard.oidcSecurityMode.scopes` and `dashboard.oidcSecurityMode.authorizationParams` to match your OIDC provider. Scopes default to `[openid]`. Include `openid` in a custom list and request `offline_access` explicitly if your provider requires it. Dashboard enables PKCE when the provider advertises `S256` in its discovery metadata.
+
+For example, Google OIDC uses `access_type: offline` to request a refresh token:
+
+```yaml
+dashboard:
+  oidcSecurityMode:
+    enabled: true
+    existingSecret: dashboard-oidc
+    scopes: [openid, email]
+    authorizationParams:
+      access_type: offline
+```
+
+Set `prompt: consent` when users need to grant consent again. These two fields are passed to Dashboard as the space-separated `OIDC_SCOPES` and the JSON object `OIDC_AUTHORIZATION_PARAMS`. Explicit entries for these variables in `dashboard.env` or `dashboard.envFollowKubernetesPattern` take precedence over their values in `oidcSecurityMode`.
 
 ### Certificate management
 

@@ -14,58 +14,131 @@
  * limitations under the License.
  *
  */
-import { type EventPageParams, useEventPage } from '@/api/events'
-import { isPrivilegeError } from '@/api/interceptors'
-import Loading from '@/mui-extends/Loading'
-import { useAuthStore } from '@/zustand/auth'
-import { Alert, Button, Grow, Typography } from '@mui/material'
-import { useState } from 'react'
+import { type EventPageFilters, type EventPageParams, useEventPage } from '@/api/events'
+import { useNamespace } from '@/api/namespace'
+import experiments from '@/chaosForms/experiments'
+import { Box, Stack, Typography } from '@mui/joy'
+import { useMemo, useState } from 'react'
+import { useLocation, useSearchParams } from 'react-router'
+import { v4 as uuid } from 'uuid'
 
 import EventsTable from '@/components/EventsTable'
+import LoadErrorAlert from '@/components/LoadErrorAlert'
+import LoadingOverlay from '@/components/LoadingOverlay'
 import NotFound from '@/components/NotFound'
-import ReadError from '@/components/ReadError'
+import PanelCard from '@/components/PanelCard'
 import i18n from '@/components/T'
 
-function EventsForNamespace() {
-  const [params, setParams] = useState<EventPageParams>({
+import EventFilters, { type FilterDraft } from './EventFilters'
+import { readTimeRange, timeBounds } from './timeRange'
+
+const objectKinds = [...Object.keys(experiments), 'Schedule', 'Workflow', 'WorkflowNode'].sort()
+
+function readFilters(search: URLSearchParams): FilterDraft {
+  const kind = search.get('kind') ?? ''
+  const uid = search.get('object_id')?.trim()
+  return {
+    namespace: search.get('namespace')?.trim() ?? '',
+    kind: objectKinds.includes(kind) ? kind : '',
+    objectField: uid ? 'object_id' : 'name',
+    objectValue: uid || search.get('name')?.trim() || '',
+    timeRange: readTimeRange(search),
+  }
+}
+
+function queryFilters(draft: FilterDraft): EventPageFilters {
+  const filters: EventPageFilters = { ...timeBounds(draft.timeRange) }
+  const namespace = draft.namespace.trim()
+  const object = draft.objectValue.trim()
+  if (namespace) filters.namespace = [namespace]
+  if (draft.kind) filters.kind = [draft.kind]
+  if (object) filters[draft.objectField] = [object]
+  return filters
+}
+
+function EventsForNamespace({ filtersKey }: { filtersKey: string }) {
+  const fixedNamespace = useNamespace()
+  const [search, setSearch] = useSearchParams()
+  const [initialFilters] = useState(() => readFilters(search))
+  const [params, setParams] = useState<EventPageParams>(() => ({
+    ...queryFilters(initialFilters),
     page: 1,
     limit: 12,
     sort: 'created_at',
     order: 'desc',
+  }))
+  const { data, error, isPending, isFetching, isError, refetch } = useEventPage({
+    ...params,
+    namespace: fixedNamespace ? [fixedNamespace] : params.namespace,
   })
-  const { data, isPending, isFetching, isError, error, refetch } = useEventPage(params)
 
-  if (isPending) {
-    return <Loading />
-  }
+  const hasFilters = Boolean(
+    (!fixedNamespace && params.namespace) ||
+    params.kind ||
+    params.name ||
+    params.object_id ||
+    params.start ||
+    params.end,
+  )
 
-  if (isPrivilegeError(error)) return <ReadError denied />
-  if (isError) {
-    return (
-      <Alert
-        severity="error"
-        action={
-          <Button color="inherit" disabled={isFetching} onClick={() => void refetch()}>
-            {i18n('events.retry')}
-          </Button>
-        }
-      >
-        {i18n('events.loadFailed')}
-      </Alert>
-    )
-  }
-
-  if (data.total === 0 && params.page === 1) {
-    return (
-      <NotFound illustrated textAlign="center">
-        <Typography>{i18n('events.notFound')}</Typography>
-      </NotFound>
-    )
+  const updateFilters = (draft: FilterDraft) => {
+    const filters = queryFilters(draft)
+    const next = new URLSearchParams()
+    for (const key of ['namespace', 'kind', 'name', 'object_id'] as const) {
+      if (key === 'namespace' && fixedNamespace) continue
+      const value = filters[key]?.[0]
+      if (value) next.set(key, value)
+    }
+    const range = draft.timeRange
+    if (typeof range !== 'string') {
+      next.set('start', range.start)
+      next.set('end', range.end)
+    } else if (range !== 'allTime') {
+      next.set('range', range)
+    }
+    if (next.toString() !== search.toString()) {
+      setSearch(next, { replace: true, state: { filtersKey } })
+    }
+    setParams(({ limit, sort, order }) => ({ ...filters, page: 1, limit, sort, order }))
   }
 
   return (
-    <Grow in style={{ transformOrigin: '0 0 0' }}>
-      <div>
+    <Stack
+      spacing={2}
+      sx={{
+        transformOrigin: '0 0',
+        '@media (prefers-reduced-motion: no-preference)': { animation: 'events-content-in 300ms ease-out' },
+        '@keyframes events-content-in': {
+          from: { opacity: 0, transform: 'scale(0.9)' },
+          to: { opacity: 1, transform: 'scale(1)' },
+        },
+      }}
+    >
+      <EventFilters
+        fixedNamespace={fixedNamespace}
+        objectKinds={objectKinds}
+        initialFilters={initialFilters}
+        appliedRange={params.start && params.end ? { start: params.start, end: params.end } : undefined}
+        onFiltersChange={updateFilters}
+      />
+      {isPending ? (
+        <Box sx={{ position: 'relative', minHeight: '12rem' }}>
+          <LoadingOverlay contained />
+        </Box>
+      ) : isError ? (
+        <LoadErrorAlert
+          error={error}
+          message={i18n('events.loadFailed')}
+          onRetry={() => void refetch()}
+          retrying={isFetching}
+        />
+      ) : data.total === 0 && params.page === 1 ? (
+        <PanelCard>
+          <NotFound illustrated>
+            <Typography>{i18n(hasFilters ? 'events.filters.noMatches' : 'events.notFound')}</Typography>
+          </NotFound>
+        </PanelCard>
+      ) : (
         <EventsTable
           data={data}
           order={params.order}
@@ -82,13 +155,15 @@ function EventsForNamespace() {
             }))
           }
         />
-      </div>
-    </Grow>
+      )}
+    </Stack>
   )
 }
 
 export default function Events() {
-  const namespace = useAuthStore((state) => state.namespace)
-
-  return <EventsForNamespace key={namespace} />
+  // Direct hash navigations share the router's "default" key. Only our own
+  // filter edits should carry the current filters over to the new URL.
+  const location = useLocation()
+  const filtersKey = useMemo(() => location.state?.filtersKey ?? uuid(), [location])
+  return <EventsForNamespace key={filtersKey} filtersKey={filtersKey} />
 }

@@ -79,8 +79,11 @@ func TestWorkflowRoutesKeepArchivedUIDSeparateFromReplacement(t *testing.T) {
 	live := archived.DeepCopy()
 	live.UID, live.Spec.Entry = "live", "live-entry"
 	live.Status.StartTime = new(metav1.NewTime(time.Unix(200, 0)))
+	live.Status.EndTime = new(metav1.NewTime(time.Unix(300, 0)))
+	live.Status.Conditions = []v1alpha1.WorkflowCondition{{Type: v1alpha1.WorkflowConditionAccomplished, Status: corev1.ConditionTrue}}
+	live.Annotations = map[string]string{v1alpha1.WorkflowAnnotationAbort: "true"}
 	older := &v1alpha1.Workflow{Namespace: "team", Name: "earlier", UID: "earlier"}
-	older.Status.StartTime = new(metav1.NewTime(time.Unix(100, 0)))
+	older.CreationTimestamp = metav1.NewTime(time.Unix(100, 0))
 	foreign := live.DeepCopy()
 	foreign.Namespace, foreign.UID = "foreign", "foreign"
 	const longTemplate = "a-template-name-long-enough-for-kubernetes-to-truncate-it"
@@ -106,6 +109,9 @@ func TestWorkflowRoutesKeepArchivedUIDSeparateFromReplacement(t *testing.T) {
 		record.ID = uint(i + 1)
 		records[record.UID] = record
 	}
+	records["live"].Status = core.WorkflowRunning // The stored record can lag behind the cluster.
+	records["live"].CreatedAt = time.Time{}
+	records["live"].EndTime = ""
 	router := gin.New()
 	conf := &config.ChaosDashboardConfig{TargetNamespace: "team"}
 	Register(router.Group("/api"), NewService(conf, workflowLookup{records: records}, logr.Discard()))
@@ -118,8 +124,10 @@ func TestWorkflowRoutesKeepArchivedUIDSeparateFromReplacement(t *testing.T) {
 	g.Expect(json.Unmarshal(request(http.MethodGet, "", nil, http.StatusOK), &listed)).To(Succeed())
 	g.Expect(listed).To(HaveLen(2))
 	g.Expect(listed[0].UID).To(Equal("live"))
+	g.Expect(listed[0].Status).To(Equal(core.WorkflowFailed))
 	g.Expect(listed[0].ID).To(Equal(uint(2)))
 	g.Expect(listed[1].UID).To(Equal("earlier"))
+	g.Expect(listed[1].CreatedAt).To(BeTemporally("==", older.CreationTimestamp.Time))
 	g.Expect(listed[1].ID).To(BeZero())
 	conf.ClusterScoped = true
 	g.Expect(json.Unmarshal(request(http.MethodGet, "", nil, http.StatusOK), &listed)).To(Succeed())
@@ -130,6 +138,10 @@ func TestWorkflowRoutesKeepArchivedUIDSeparateFromReplacement(t *testing.T) {
 	g.Expect(detail.Topology.Nodes).To(BeEmpty())
 	g.Expect(detail.KubeObject.Spec).To(HaveKeyWithValue("entry", "archived-entry"))
 	g.Expect(json.Unmarshal(request(http.MethodGet, "/live", nil, http.StatusOK), &detail)).To(Succeed())
+	g.Expect(detail.Status).To(Equal(core.WorkflowFailed))
+	g.Expect(detail.ID).To(Equal(uint(2)))
+	g.Expect(detail.CreatedAt).To(BeTemporally("==", live.Status.StartTime.Time))
+	g.Expect(detail.EndTime).To(Equal(live.Status.EndTime.Format(time.RFC3339)))
 	g.Expect(detail.Topology.Nodes).To(HaveLen(2))
 	g.Expect(detail.Topology.Nodes).To(ContainElement(HaveField("Serial", Equal([]core.NodeNameWithTemplate{
 		{Template: longTemplate, Name: child.Name}, {Template: "live-entry"},

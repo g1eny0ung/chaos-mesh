@@ -14,7 +14,9 @@
  * limitations under the License.
  *
  */
-import { cleanMarkers, getUIFormDefault, getUIFormEnum, getUIFormWhen, isUIFormIgnore } from './utils'
+import { describe, expect, test } from 'vitest'
+
+import { cleanMarkers, getUIFormDefault, getUIFormEnum, getUIFormWhen, isUIFormIgnore } from './utils.js'
 
 describe('openapi => utils', () => {
   describe('getUIFormEnum', () => {
@@ -127,6 +129,6 @@ describe('openapi => utils', () => {
   test('cleanMarkers', () => {
     expect(
       cleanMarkers('DeviceName indicates the name of the device. +ui:form:when=action="detach-volume" +optional'),
-    ).toBe('Optional. DeviceName indicates the name of the device.')
+    ).toBe('DeviceName indicates the name of the device.')
   })
 })

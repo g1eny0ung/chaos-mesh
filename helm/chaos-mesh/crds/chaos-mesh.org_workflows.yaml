@@ -6847,9 +6847,8 @@ spec:
                                         type: string
                                       type: array
                                     workers:
-                                      description: |-
-                                        Workers specifies N workers to apply the stressor.
-                                        Maximum 8192 workers can run by stress-ng
+                                      description: Number of workers to run, up to
+                                        8192.
                                       maximum: 8192
                                       type: integer
                                   required:
@@ -6878,9 +6877,8 @@ spec:
                                       type: array
                                     size:
                                       description: |-
-                                        Size specifies N bytes consumed per vm worker, default is the total available memory.
-                                        One can specify the size as % of total available memory or in units of B, KB/KiB,
-                                        MB/MiB, GB/GiB, TB/TiB.
+                                        Total memory to allocate across all workers. Set a positive size here or with --size in options.
+                                        Use a fixed amount such as 64MiB or a whole percentage from 1% to 100%.
                                       type: string
                                     time:
                                       description: |-
@@ -6890,9 +6888,8 @@ spec:
                                         By default, memory is allocated immediately.
                                       type: string
                                     workers:
-                                      description: |-
-                                        Workers specifies N workers to apply the stressor.
-                                        Maximum 8192 workers can run by stress-ng
+                                      description: Number of workers to run, up to
+                                        8192.
                                       maximum: 8192
                                       type: integer
                                   required:
@@ -7349,9 +7346,7 @@ spec:
                                     type: string
                                   type: array
                                 workers:
-                                  description: |-
-                                    Workers specifies N workers to apply the stressor.
-                                    Maximum 8192 workers can run by stress-ng
+                                  description: Number of workers to run, up to 8192.
                                   maximum: 8192
                                   type: integer
                               required:
@@ -7380,9 +7375,8 @@ spec:
                                   type: array
                                 size:
                                   description: |-
-                                    Size specifies N bytes consumed per vm worker, default is the total available memory.
-                                    One can specify the size as % of total available memory or in units of B, KB/KiB,
-                                    MB/MiB, GB/GiB, TB/TiB.
+                                    Total memory to allocate across all workers. Set a positive size here or with --size in options.
+                                    Use a fixed amount such as 64MiB or a whole percentage from 1% to 100%.
                                   type: string
                                 time:
                                   description: |-
@@ -7392,9 +7386,7 @@ spec:
                                     By default, memory is allocated immediately.
                                   type: string
                                 workers:
-                                  description: |-
-                                    Workers specifies N workers to apply the stressor.
-                                    Maximum 8192 workers can run by stress-ng
+                                  description: Number of workers to run, up to 8192.
                                   maximum: 8192
                                   type: integer
                               required:

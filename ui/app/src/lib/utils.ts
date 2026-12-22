@@ -14,85 +14,10 @@
  * limitations under the License.
  *
  */
-import _ from 'lodash'
 
 export function objToArrBySep(obj: Record<string, string | string[]>, separator: string) {
   return Object.entries(obj).reduce<string[]>(
     (acc, [k, v]) => acc.concat(Array.isArray(v) ? v.map((d) => `${k}${separator}${d}`) : `${k}${separator}${v}`),
     [],
   )
-}
-
-export function arrToObjBySep(
-  arr: string[],
-  sep: string,
-  options?: { removeAllSpaces?: boolean; updateVal?: (s: string) => any },
-) {
-  return arr.reduce<Record<string, string>>((acc, d) => {
-    let processed = d
-
-    if (options?.removeAllSpaces) {
-      processed = processed.replace(/\s/g, '')
-    }
-
-    let [k, v] = processed.split(sep)
-
-    if (options?.updateVal) {
-      v = options.updateVal(v)
-    }
-
-    acc[k] = v
-
-    return acc
-  }, {})
-}
-
-/**
- * Recursively check if a value is empty.
- *
- * @export
- * @param {*} value
- * @return {boolean}
- */
-export function isDeepEmpty(value: unknown): boolean {
-  // Form controls use an empty string for unset. Zero and false are explicit
-  // values and must also keep their containing object in the payload.
-  if (value == null || value === '') return true
-  return _.isObject(value) && _.every(value, isDeepEmpty)
-}
-
-// A blank form control means unset. An empty string loaded from YAML is an
-// explicit value and must reach validation, just like a typed 0 or false.
-export function physicalMachineParams(values: Record<string, unknown>, original?: Record<string, unknown>) {
-  return _.omitBy(values, (value, key) => {
-    if (Array.isArray(value)) return !value.length && !original?.[key]
-    return value === '' && original?.[key] !== ''
-  })
-}
-
-// Both JSON and YAML replacers receive the containing object as `this`.
-// Only skip cleanup for the selected physical machine action and its UID.
-export function formFieldIsEmpty(physicalSpecs: object[]) {
-  const specs = new Set(physicalSpecs)
-  const params = new Set<object>()
-  return (parent: Record<string, unknown>, key: string, value: unknown) => {
-    if (params.has(parent) || (specs.has(parent) && (key === 'uid' || key === parent.action))) {
-      if (_.isObject(value)) params.add(value)
-      return false
-    }
-    return isDeepEmpty(value)
-  }
-}
-
-export function sanitize(obj: unknown, physicalSpecs: object[] = []) {
-  const isEmpty = formFieldIsEmpty(physicalSpecs)
-  return JSON.parse(
-    JSON.stringify(obj, function (key, value) {
-      return isEmpty(this, key, value) ? undefined : value
-    }) ?? '{}',
-  )
-}
-
-export function concatKindAction(kind: string, action?: string) {
-  return `${kind}${action ? ` / ${action}` : ''}`
 }

@@ -29,12 +29,11 @@ The following content can help you understand the overall structure of UI and ho
   <a href="https://reactjs.org/" style="margin-left: 15px;">
     <img src="https://cdn.worldvectorlogo.com/logos/react-2.svg" height="50" alt="React" />
   </a>
-  <a href="https://mui.com/" style="margin-left: 15px;">
-    <img src="https://cdn.worldvectorlogo.com/logos/material-ui-1.svg" height="35" alt="Material UI" />
-  </a>
 </div>
 
-The UI uses TypeScript, React, Vite, and Material UI. TanStack Query manages API queries, and Zustand manages shared UI state.
+The UI uses TypeScript, React, Vite, and Joy UI. TanStack Query manages API queries, and Zustand manages shared UI state.
+React Hook Form manages form values. Zod 4 validates them against generated constraints and cross-field rules.
+The form resolver returns the original values so the YAML and API serializers can preserve fields outside the active schema.
 
 Also, we use monorepo to manage the whole UI codebase. Here is the general structure:
 
@@ -49,7 +48,7 @@ ui
 │   │   ├── images
 │   │   ├── lib
 │   │   ├── pages - place all landing pages
-│   │   ├── formik - generated form data
+│   │   ├── chaosForms - generated form data
 │   │   ├── openapi - generated API client and schemas
 │   │   ├── zustand - shared UI state
 ├── packages

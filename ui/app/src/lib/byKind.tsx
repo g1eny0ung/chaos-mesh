@@ -14,105 +14,74 @@
  * limitations under the License.
  *
  */
-import LinearScaleIcon from '@mui/icons-material/LinearScale'
-import TimelapseIcon from '@mui/icons-material/Timelapse'
-import { SvgIcon } from '@mui/material'
+import styles from '@/icons.module.css'
+import AWSIcon from '@thesvg/react/aws'
+import GCPIcon from '@thesvg/react/google-cloud'
+import JavaIcon from '@thesvg/react/java'
+import KubernetesIcon from '@thesvg/react/kubernetes'
+import LinuxIcon from '@thesvg/react/linux'
+import {
+  ArrowRightLeftIcon,
+  BlocksIcon,
+  BoxIcon,
+  CircleCheckIcon,
+  ClockArrowRightIcon,
+  ClockIcon,
+  CpuIcon,
+  FlaskConicalIcon,
+  FolderIcon,
+  GitCommitHorizontalIcon,
+  GitForkIcon,
+  GlobeIcon,
+  HardDriveIcon,
+  MonitorIcon,
+  NetworkIcon,
+  TerminalIcon,
+  TimerIcon,
+  WaypointsIcon,
+  WorkflowIcon,
+} from 'lucide-react'
+import type { ReactElement } from 'react'
+import type { IntlShape } from 'react-intl'
 
-import { type ExperimentKind } from '@/components/NewExperiment/types'
-import i18n from '@/components/T'
+import AzureIcon from '@/components/AzureIcon'
 
-import AWSIcon from '@/images/chaos/aws.svg?react'
-import DiskIcon from '@/images/chaos/disk.svg?react'
-import DNSIcon from '@/images/chaos/dns.svg?react'
-import GCPIcon from '@/images/chaos/gcp.svg?react'
-import HTTPIcon from '@/images/chaos/http.svg?react'
-import FileSystemIOIcon from '@/images/chaos/io.svg?react'
-import JavaIcon from '@/images/chaos/java.svg?react'
-import LinuxKernelIcon from '@/images/chaos/kernel.svg?react'
-import NetworkIcon from '@/images/chaos/network.svg?react'
-import PodLifecycleIcon from '@/images/chaos/pod.svg?react'
-import ProcessIcon from '@/images/chaos/process.svg?react'
-import StressIcon from '@/images/chaos/stress.svg?react'
-import ClockIcon from '@/images/chaos/time.svg?react'
-import K8SIcon from '@/images/k8s.svg?react'
-import PhysicIcon from '@/images/physic.svg?react'
+const brand = { className: styles.brand, 'aria-hidden': true }
 
-export function iconByKind(kind: string, size: 'small' | 'inherit' | 'medium' | 'large' = 'medium') {
-  let icon
-
-  switch (kind) {
-    case 'k8s':
-      icon = <K8SIcon />
-      break
-    case 'physic':
-    case 'PhysicalMachineChaos':
-      icon = <PhysicIcon />
-      break
-    case 'AWSChaos':
-      icon = <AWSIcon />
-      break
-    case 'BlockChaos':
-      // TODO: add icon for BlockChaos
-      icon = <FileSystemIOIcon />
-      break
-    case 'DiskChaos':
-      icon = <DiskIcon />
-      break
-    case 'DNSChaos':
-      icon = <DNSIcon />
-      break
-    case 'GCPChaos':
-      icon = <GCPIcon />
-      break
-    case 'IOChaos':
-      icon = <FileSystemIOIcon />
-      break
-    case 'HTTPChaos':
-      icon = <HTTPIcon />
-      break
-    case 'JVMChaos':
-      icon = <JavaIcon />
-      break
-    case 'KernelChaos':
-      icon = <LinuxKernelIcon />
-      break
-    case 'NetworkChaos':
-      icon = <NetworkIcon />
-      break
-    case 'PodChaos':
-      icon = <PodLifecycleIcon />
-      break
-    case 'ProcessChaos':
-      icon = <ProcessIcon />
-      break
-    case 'StressChaos':
-      icon = <StressIcon />
-      break
-    case 'TimeChaos':
-    case 'Schedule':
-      icon = <ClockIcon />
-      break
-    case 'Serial':
-      return <LinearScaleIcon fontSize={size} />
-    case 'Parallel':
-      return <LinearScaleIcon fontSize={size} sx={{ transform: 'rotate(90deg)', transformOrigin: 'center' }} />
-    case 'Suspend':
-      return <TimelapseIcon fontSize={size} />
-  }
-
-  return <SvgIcon fontSize={size}>{icon}</SvgIcon>
+const kindIcons: Record<string, ReactElement> = {
+  k8s: <KubernetesIcon {...brand} variant="mono" />,
+  physic: <MonitorIcon />,
+  AWSChaos: <AWSIcon {...brand} variant="mono" />,
+  AzureChaos: <AzureIcon />,
+  BlockChaos: <BlocksIcon />,
+  DiskChaos: <HardDriveIcon />,
+  DNSChaos: <GlobeIcon />,
+  GCPChaos: <GCPIcon {...brand} variant="mono" />,
+  HTTPChaos: <ArrowRightLeftIcon />,
+  IOChaos: <FolderIcon />,
+  JVMChaos: <JavaIcon {...brand} />,
+  KernelChaos: <LinuxIcon {...brand} variant="mono" />,
+  NetworkChaos: <NetworkIcon />,
+  PhysicalMachineChaos: <MonitorIcon />,
+  PodChaos: <BoxIcon />,
+  ProcessChaos: <TerminalIcon />,
+  StressChaos: <CpuIcon />,
+  TimeChaos: <ClockArrowRightIcon />,
+  Schedule: <ClockIcon />,
+  Workflow: <WorkflowIcon />,
+  WorkflowNode: <WaypointsIcon />,
+  Serial: <GitCommitHorizontalIcon />,
+  Parallel: <GitForkIcon />,
+  StatusCheck: <CircleCheckIcon />,
+  Suspend: <TimerIcon />,
+  Task: <TerminalIcon />,
 }
 
-export function transByKind(kind: ExperimentKind | 'Workflow' | 'Schedule') {
-  let id: string
+export function iconByKind(kind = '') {
+  return Object.hasOwn(kindIcons, kind) ? kindIcons[kind] : <FlaskConicalIcon />
+}
 
-  if (kind === 'Workflow') {
-    id = 'workflows.title'
-  } else if (kind === 'Schedule') {
-    id = 'schedules.title'
-  } else {
-    id = `newE.target.${kind.replace('Chaos', '').toLowerCase()}.title`
-  }
-
-  return i18n(id)
+export function transByKind(kind: string, intl: IntlShape) {
+  const id = `newExperiment.target.${kind.replace('Chaos', '').toLowerCase()}.title`
+  return intl.formatMessage({ id, defaultMessage: kind })
 }

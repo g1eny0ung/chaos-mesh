@@ -14,268 +14,303 @@
  * limitations under the License.
  *
  */
-import { retryRead } from '@/api/interceptors'
+import { useNamespace } from '@/api/namespace'
+import { resourceQueryOptions } from '@/api/queryUtils'
 import { useReadAccess } from '@/api/readAccess'
-import Loading from '@/mui-extends/Loading'
-import Space from '@/mui-extends/Space'
 import {
-  useDeleteArchives,
-  useDeleteArchivesSchedules,
-  useDeleteArchivesSchedulesUid,
-  useDeleteArchivesUid,
-  useDeleteArchivesWorkflows,
-  useDeleteArchivesWorkflowsUid,
-  useGetArchives,
-  useGetArchivesSchedules,
-  useGetArchivesWorkflows,
+  getDeleteArchivesMutationOptions,
+  getDeleteArchivesSchedulesMutationOptions,
+  getDeleteArchivesSchedulesUidMutationOptions,
+  getDeleteArchivesUidMutationOptions,
+  getDeleteArchivesWorkflowsMutationOptions,
+  getDeleteArchivesWorkflowsUidMutationOptions,
+  getGetArchivesQueryOptions,
+  getGetArchivesSchedulesQueryOptions,
+  getGetArchivesWorkflowsQueryOptions,
 } from '@/openapi'
-import { Confirm, useComponentActions } from '@/zustand/component'
-import CloseIcon from '@mui/icons-material/Close'
-import DeleteOutlinedIcon from '@mui/icons-material/DeleteOutlined'
-import FilterListIcon from '@mui/icons-material/FilterList'
-import PlaylistAddCheckIcon from '@mui/icons-material/PlaylistAddCheck'
-import TabContext from '@mui/lab/TabContext'
-import TabList from '@mui/lab/TabList'
-import { Box, Button, Checkbox, Typography, styled } from '@mui/material'
-import Tab from '@mui/material/Tab'
-import _ from 'lodash'
+import type { TypesArchive, TypesScheduleArchive } from '@/openapi/index.schemas'
+import { useComponentActions } from '@/zustand/component'
+import { useSystemStore } from '@/zustand/system'
+import { Box, Button, Checkbox, IconButton, Link, Tab, TabList, TabPanel, Tabs, Typography } from '@mui/joy'
+import { useMutation, useQuery } from '@tanstack/react-query'
+import { ArchiveIcon, Trash2Icon } from 'lucide-react'
 import { useState } from 'react'
 import { useIntl } from 'react-intl'
-import { useNavigate } from 'react-router'
-import { FixedSizeList as RWList, ListChildComponentProps as RWListChildComponentProps } from 'react-window'
+import { Link as RouterLink, useSearchParams } from 'react-router'
 
+import DataTable from '@/components/DataTable'
+import ResourceListToolbar from '@/components/DataTable/ResourceListToolbar'
+import SelectionSummary from '@/components/DataTable/SelectionSummary'
+import filterByName from '@/components/DataTable/filterByName'
+import { resourceListCard, resourceListPlaceholder, selectionTableStyles } from '@/components/DataTable/selectionLayout'
+import useRowSelection from '@/components/DataTable/useRowSelection'
+import ExperimentTypeBadge from '@/components/ExperimentTypeBadge'
+import ListTimestamp from '@/components/ListTimestamp'
+import LoadErrorAlert from '@/components/LoadErrorAlert'
+import LoadingOverlay from '@/components/LoadingOverlay'
 import NotFound from '@/components/NotFound'
-import ObjectListItem from '@/components/ObjectListItem'
+import PageHeader from '@/components/PageHeader'
+import PanelCard from '@/components/PanelCard'
 import ReadError from '@/components/ReadError'
 import i18n from '@/components/T'
 
-import { transByKind } from '@/lib/byKind'
-import { useQuery } from '@/lib/hooks'
+import { type ArchiveKind, archiveKindTitles, getArchiveKind } from './kind'
 
-const StyledCheckBox = styled(Checkbox)({
-  position: 'relative',
-  left: -11,
-  paddingRight: 0,
-  '&:hover': {
-    background: 'none !important',
-  },
-})
+const archiveKinds = Object.keys(archiveKindTitles) as ArchiveKind[]
 
-type PanelType = 'workflow' | 'schedule' | 'experiment'
-
-const useGetArchivesWrap = (kind: string) => {
-  switch (kind) {
-    case 'workflow':
-      return useGetArchivesWorkflows
-    case 'schedule':
-      return useGetArchivesSchedules
-    default:
-      return useGetArchives
-  }
+interface ArchiveListProps {
+  kind: ArchiveKind
+  nameQuery: string
+  onNameQueryChange: (query: string) => void
 }
 
-const useDeleteArchivesWrap = (kind: string) => {
-  switch (kind) {
-    case 'workflow':
-      return useDeleteArchivesWorkflows
-    case 'schedule':
-      return useDeleteArchivesSchedules
-    default:
-      return useDeleteArchives
-  }
-}
-
-const useDeleteArchiveWrap = (kind: string) => {
-  switch (kind) {
-    case 'workflow':
-      return useDeleteArchivesWorkflowsUid
-    case 'schedule':
-      return useDeleteArchivesSchedulesUid
-    default:
-      return useDeleteArchivesUid
-  }
-}
-
-export default function Archives() {
-  const navigate = useNavigate()
+function ArchiveList({ kind, nameQuery, onNameQueryChange }: ArchiveListProps) {
   const intl = useIntl()
-  const query = useQuery()
-  const kind = query.get('kind') || 'experiment'
-
+  const lang = useSystemStore((state) => state.lang)
   const { setAlert, setConfirm } = useComponentActions()
-
-  const panel: PanelType = kind === 'schedule' || kind === 'workflow' ? kind : 'experiment'
-  const [batch, setBatch] = useState<Record<uuid, boolean>>({})
-  const batchLength = Object.keys(batch).length
-  const isBatchEmpty = batchLength === 0
-
+  const namespace = useNamespace()
   const access = useReadAccess()
+  const canRead = access[kind] && !access.error
+  const [typeFilter, setTypeFilter] = useState('all')
+
+  const queryOptions = {
+    experiment: getGetArchivesQueryOptions,
+    schedule: getGetArchivesSchedulesQueryOptions,
+    workflow: getGetArchivesWorkflowsQueryOptions,
+  }[kind]
+  const deleteOneOptions = {
+    experiment: getDeleteArchivesUidMutationOptions,
+    schedule: getDeleteArchivesSchedulesUidMutationOptions,
+    workflow: getDeleteArchivesWorkflowsUidMutationOptions,
+  }[kind]
+  const deleteManyOptions = {
+    experiment: getDeleteArchivesMutationOptions,
+    schedule: getDeleteArchivesSchedulesMutationOptions,
+    workflow: getDeleteArchivesWorkflowsMutationOptions,
+  }[kind]
+
   const {
-    data: items,
+    data: archives = [],
+    isLoading,
+    isError,
     error,
-    isLoading: loading,
+    isFetching,
     refetch,
-  } = useGetArchivesWrap(kind)(undefined, { query: { enabled: access[panel], retry: retryRead } })
-  const archives = access[panel] ? items : undefined
-  const { mutateAsync: deleteArchives } = useDeleteArchivesWrap(kind)()
-  const { mutateAsync: deleteArchive } = useDeleteArchiveWrap(kind)()
+  } = useQuery(queryOptions({ namespace }, { query: { ...resourceQueryOptions.query, enabled: canRead } }))
+  const deleteOne = useMutation(deleteOneOptions())
+  const deleteMany = useMutation(deleteManyOptions())
 
-  const onSelect = (selected: Confirm) =>
-    setConfirm({
-      title: selected.title,
-      description: selected.description,
-      handle: handleAction(selected.action, selected.uuid),
-    })
-
-  const handleActionSuccess = (action: string) => {
-    setAlert({
-      type: 'success',
-      message: i18n(`confirm.success.${action}`, intl),
-    })
-  }
-
-  const handleAction = (action: string, uuid?: uuid) => () => {
-    switch (action) {
-      case 'delete':
-        deleteArchive({ uid: uuid! })
-          .then(() => handleActionSuccess(action))
-          .catch(console.error)
-
-        break
-      case 'deleteMulti':
-        deleteArchives({
-          params: {
-            uids: Object.keys(batch)
-              .filter((d) => batch[d] === true)
-              .join(','),
-          },
-        })
-          .then(() => handleActionSuccess(action))
-          .catch(console.error)
-
-        setBatch({})
-
-        break
+  const showType = kind !== 'workflow'
+  const typeLabelPrefix = kind === 'schedule' ? 'schedules' : 'experiments'
+  const archiveType = (archive: TypesScheduleArchive) => (kind === 'schedule' ? archive.schedule_type : archive.kind)
+  const types = new Set<string>()
+  if (showType) {
+    for (const archive of archives) {
+      const type = archiveType(archive)
+      if (type) types.add(type)
     }
-
-    refetch()
+    if (typeFilter !== 'all') types.add(typeFilter)
   }
-
-  const handleBatchSelect = () => {
-    if (archives) {
-      setBatch(isBatchEmpty ? { [archives[0].uid!]: true } : {})
-    }
-  }
-
-  const handleBatchSelectAll = () => {
-    if (archives) {
-      setBatch(
-        batchLength <= archives.length
-          ? archives.reduce<Record<uuid, boolean>>((acc, d) => {
-              acc[d.uid!] = true
-
-              return acc
-            }, {})
-          : {},
-      )
-    }
-  }
-
-  const handleBatchDelete = () =>
-    setConfirm({
-      title: i18n('archives.deleteMulti', intl),
-      description: i18n('archives.deleteDesc', intl),
-      handle: handleAction('deleteMulti'),
-    })
-
-  const onCheckboxChange = (uuid: uuid) => (e: React.ChangeEvent<HTMLInputElement>) => {
-    setBatch({
-      ...batch,
-      [uuid]: e.target.checked,
-    })
-  }
-
-  const Row = ({ data, index, style }: RWListChildComponentProps) => (
-    <Box display="flex" alignItems="center" mb={3} style={style}>
-      {!isBatchEmpty && (
-        <StyledCheckBox
-          color="primary"
-          checked={batch[data[index].uid] === true}
-          onChange={onCheckboxChange(data[index].uid)}
-          disableRipple
-        />
-      )}
-      <Box flex={1}>
-        <ObjectListItem type="archive" archive={kind as any} data={data[index]} onSelect={onSelect} />
-      </Box>
-    </Box>
+  const visibleArchives = filterByName(
+    typeFilter === 'all' ? archives : archives.filter((archive) => archiveType(archive) === typeFilter),
+    nameQuery,
   )
+  const selection = useRowSelection(visibleArchives)
+  const { selectedUids } = selection
 
-  const onTabChange = (_: any, newValue: PanelType) => {
-    navigate(`/archives?kind=${newValue}`)
-    setBatch({})
+  const confirmDelete = (archive?: TypesArchive) =>
+    setConfirm({
+      title: archive ? `${i18n('common.delete', intl)} ${archive.name}` : i18n('archives.deleteMulti', intl),
+      description: i18n('archives.deleteDesc', intl),
+      handle: async () => {
+        if (archive) {
+          await deleteOne.mutateAsync({ uid: archive.uid! })
+        } else {
+          await deleteMany.mutateAsync({ params: { uids: selectedUids.join(',') } })
+        }
+
+        await refetch()
+        selection.remove(archive ? [archive.uid!] : selectedUids)
+        setAlert({ type: 'success', message: i18n('confirm.success.delete', intl) })
+      },
+    })
+
+  if (access.error || (access.ready && !canRead)) {
+    return (
+      <Box sx={{ m: 2 }}>
+        <ReadError error={access.error} denied={!access.error} />
+      </Box>
+    )
+  }
+
+  if (!access.ready || isLoading) {
+    return (
+      <Box sx={resourceListPlaceholder}>
+        <LoadingOverlay contained />
+      </Box>
+    )
+  }
+
+  if (isError) {
+    return (
+      <LoadErrorAlert
+        error={error}
+        message={i18n('archives.loadFailed', intl)}
+        onRetry={() => void refetch()}
+        retrying={isFetching}
+        sx={{ m: 2 }}
+      />
+    )
+  }
+
+  if (!archives.length && typeFilter === 'all' && !nameQuery) {
+    return (
+      <NotFound sx={{ ...resourceListPlaceholder, textAlign: 'center' }}>
+        <Typography level="body-sm" color="neutral">
+          {i18n('archives.notFound', intl)}
+        </Typography>
+      </NotFound>
+    )
   }
 
   return (
-    <TabContext value={panel}>
-      <Box sx={{ borderBottom: 1, borderColor: 'divider' }}>
-        <TabList onChange={onTabChange}>
-          <Tab label={i18n('workflows.title')} value="workflow" />
-          <Tab label={i18n('schedules.title')} value="schedule" />
-          <Tab label={i18n('experiments.title')} value="experiment" />
-        </TabList>
-      </Box>
-
-      <Space direction="row" my={6}>
-        <Button
-          variant="outlined"
-          startIcon={isBatchEmpty ? <FilterListIcon /> : <CloseIcon />}
-          onClick={handleBatchSelect}
-          disabled={!archives?.length || !!error}
-        >
-          {i18n(`common.${isBatchEmpty ? 'batchOperation' : 'cancel'}`)}
-        </Button>
-        {!isBatchEmpty && (
-          <>
-            <Button variant="outlined" startIcon={<PlaylistAddCheckIcon />} onClick={handleBatchSelectAll}>
-              {i18n('common.selectAll')}
-            </Button>
-            <Button variant="outlined" color="secondary" startIcon={<DeleteOutlinedIcon />} onClick={handleBatchDelete}>
-              {i18n('common.delete')}
-            </Button>
-          </>
+    <>
+      <ResourceListToolbar
+        query={nameQuery}
+        onQueryChange={(value) => {
+          onNameQueryChange(value)
+          selection.clear()
+        }}
+        typeFilter={
+          showType
+            ? {
+                resource: typeLabelPrefix,
+                kinds: [...types],
+                value: typeFilter,
+                onChange: (value) => {
+                  setTypeFilter(value)
+                  selection.clear()
+                },
+              }
+            : undefined
+        }
+      >
+        <SelectionSummary {...selection.summaryProps} totalMessage="archives.totalCount" />
+        {selectedUids.length > 0 && (
+          <Button
+            size="sm"
+            variant="plain"
+            color="danger"
+            startDecorator={<Trash2Icon />}
+            onClick={() => confirmDelete()}
+          >
+            {i18n('common.delete', intl)}
+          </Button>
         )}
-      </Space>
+      </ResourceListToolbar>
 
-      {access.error || error ? (
-        <ReadError error={access.error || error} />
-      ) : (
-        access.ready && !access[panel] && <ReadError denied />
-      )}
-      {archives &&
-        !error &&
-        Object.entries(_.groupBy(archives, 'kind')).map(([kind, archivesByKind]) => (
-          <Box key={kind} mb={6}>
-            <Typography variant="overline">{transByKind(kind as any)}</Typography>
-            <RWList
-              width="100%"
-              height={archivesByKind.length > 3 ? 300 : archivesByKind.length * 70}
-              itemCount={archivesByKind.length}
-              itemSize={70}
-              itemData={archivesByKind}
-            >
-              {Row}
-            </RWList>
-          </Box>
-        ))}
+      <DataTable
+        label={i18n(archiveKindTitles[kind], intl)}
+        scrollSx={{ maxHeight: 'max(16rem, calc(100dvh - 230px))' }}
+        size="sm"
+        stickyHeader
+        sx={selectionTableStyles}
+      >
+        <thead>
+          <tr>
+            <th scope="col" aria-label={i18n('common.selectAll', intl)} />
+            <th scope="col">{i18n('common.name', intl)}</th>
+            {showType && <th scope="col">{i18n('table.type', intl)}</th>}
+            <th scope="col">{i18n('k8s.namespace', intl)}</th>
+            <th scope="col">{i18n('table.created', intl)}</th>
+            <th scope="col" style={{ width: 88 }}>
+              {i18n('common.operation', intl)}
+            </th>
+          </tr>
+        </thead>
+        <tbody>
+          {visibleArchives.map((archive) => (
+            <tr key={archive.uid}>
+              <td>
+                <Checkbox size="sm" {...selection.checkboxProps(archive)} />
+              </td>
+              <th scope="row">
+                <Typography component="div" level="title-sm" noWrap title={archive.name}>
+                  <Link component={RouterLink} to={`/archives/${archive.uid}?kind=${kind}`} underline="hover">
+                    {archive.name}
+                  </Link>
+                </Typography>
+                <Typography level="body-xs" color="neutral" noWrap title={archive.uid}>
+                  {archive.uid}
+                </Typography>
+              </th>
+              {showType && (
+                <td>
+                  <ExperimentTypeBadge kind={archiveType(archive)} />
+                </td>
+              )}
+              <td>{archive.namespace}</td>
+              <td>
+                <Typography level="body-sm">
+                  <ListTimestamp timestamp={archive.created_at} locale={lang} />
+                </Typography>
+              </td>
+              <td>
+                <IconButton
+                  size="sm"
+                  variant="plain"
+                  color="danger"
+                  title={i18n('common.delete', intl)}
+                  aria-label={`${i18n('common.delete', intl)} ${archive.name}`}
+                  onClick={() => confirmDelete(archive)}
+                >
+                  <Trash2Icon size={16} />
+                </IconButton>
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </DataTable>
+    </>
+  )
+}
 
-      {!error && !loading && archives?.length === 0 && (
-        <NotFound illustrated textAlign="center">
-          <Typography>{i18n('archives.notFound')}</Typography>
-        </NotFound>
-      )}
+export default function Archives() {
+  const intl = useIntl()
+  const [nameQuery, setNameQuery] = useState('')
+  const [params, setParams] = useSearchParams()
+  const kind = getArchiveKind(params.get('kind'))
+  const title = i18n('archives.title', intl)
 
-      {loading && <Loading />}
-    </TabContext>
+  return (
+    <>
+      <PageHeader icon={<ArchiveIcon />} title={title} />
+
+      <PanelCard sx={resourceListCard}>
+        <Tabs
+          size="sm"
+          value={kind}
+          onChange={(_, value) => {
+            if (typeof value === 'string') {
+              setParams({ kind: value })
+            }
+          }}
+          sx={{ bgcolor: 'transparent' }}
+        >
+          <TabList aria-label={title} sx={{ overflowX: 'auto' }}>
+            {archiveKinds.map((category) => (
+              <Tab key={category} value={category} sx={{ flexShrink: 0 }}>
+                {i18n(archiveKindTitles[category], intl)}
+              </Tab>
+            ))}
+          </TabList>
+          {archiveKinds.map((category) => (
+            <TabPanel key={category} value={category} sx={{ p: 0 }}>
+              <ArchiveList kind={category} nameQuery={nameQuery} onNameQueryChange={setNameQuery} />
+            </TabPanel>
+          ))}
+        </Tabs>
+      </PanelCard>
+    </>
   )
 }

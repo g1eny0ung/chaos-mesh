@@ -52,6 +52,7 @@ func TestStatusCheckReconcileAbortsWorkflowAndCleansUpLocalCheck(t *testing.T) {
 	g := NewWithT(t)
 	ctx := t.Context()
 	workflow, node := statusCheckWorkflow()
+	node.Labels[v1alpha1.LabelControlledBy] = workflow.Name
 	foreign := &v1alpha1.StatusCheck{ObjectMeta: metav1.ObjectMeta{
 		Namespace: "other", Name: "foreign-probe",
 		Labels: map[string]string{v1alpha1.LabelControlledBy: node.Name},
@@ -102,6 +103,13 @@ func TestStatusCheckReconcileAbortsWorkflowAndCleansUpLocalCheck(t *testing.T) {
 	}
 	g.Expect(kube.Get(ctx, client.ObjectKeyFromObject(workflow), workflow)).To(Succeed())
 	g.Expect(workflow.Annotations).To(HaveKeyWithValue(v1alpha1.WorkflowAnnotationAbort, "true"))
+
+	// An entry check's failure is the cause of the workflow abort.
+	propagate := NewAbortWorkflowReconciler(kube, events, logr.Discard())
+	_, err = propagate.Reconcile(ctx, reconcile.Request{NamespacedName: client.ObjectKeyFromObject(workflow)})
+	g.Expect(err).NotTo(HaveOccurred())
+	g.Expect(kube.Get(ctx, key, node)).To(Succeed())
+	g.Expect(GetCondition(node.Status, v1alpha1.ConditionAborted).Reason).To(Equal(v1alpha1.StatusCheckNotExceedSuccessThreshold))
 
 	_, err = controller.Reconcile(ctx, req)
 	g.Expect(err).NotTo(HaveOccurred())

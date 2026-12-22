@@ -14,12 +14,25 @@
  * limitations under the License.
  *
  */
+import { useSystemStore } from '@/zustand/system'
+import { flatten } from 'flat'
+import { createIntl } from 'react-intl'
+
 import en from './en.json'
 import zh from './zh.json'
 
-const messages: Record<string, object> = {
-  en,
-  zh,
+function createMessages(locale: string, messages: Record<string, unknown>) {
+  return createIntl({ locale, defaultLocale: 'en', messages: flatten(messages) as Record<string, string> })
+}
+
+const messages: Record<string, ReturnType<typeof createIntl>> = {
+  en: createMessages('en', en),
+  zh: createMessages('zh', zh),
+}
+
+// Form schemas and import handlers run outside React. Resolve the language at call time.
+export function translate(id: string, values?: Record<string, string | number>) {
+  return messages[useSystemStore.getState().lang].formatMessage({ id }, values)
 }
 
 export default messages

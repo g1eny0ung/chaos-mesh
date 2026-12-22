@@ -66,6 +66,7 @@ import type {
   TypesPhysicalMachine,
   TypesPod,
   TypesSchedule,
+  TypesScheduleArchive,
   TypesScheduleDetail,
   TypesStatusCheckTemplate,
   TypesStatusCheckTemplateBase,
@@ -142,6 +143,7 @@ export type DeleteArchivesMutationError = UtilsAPIError
 export type DeleteArchivesMutationVariables = { params: DeleteArchivesParams }
 
 /**
+ * Delete the specified archived experiment.
  * @summary Delete the specified archived experiment.
  */
 export const useDeleteArchives = <TError = UtilsAPIError, TContext = unknown>(
@@ -190,6 +192,10 @@ export const getGetArchivesQueryOptions = <TData = Awaited<ReturnType<typeof get
 export type GetArchivesQueryResult = NonNullable<Awaited<ReturnType<typeof getArchives>>>
 export type GetArchivesQueryError = UtilsAPIError
 
+/**
+ * Get archived chaos experiments.
+ * @summary Get archived chaos experiments.
+ */
 export function useGetArchives<TData = Awaited<ReturnType<typeof getArchives>>, TError = UtilsAPIError>(
   params: undefined | GetArchivesParams,
   options: {
@@ -205,6 +211,10 @@ export function useGetArchives<TData = Awaited<ReturnType<typeof getArchives>>, 
   },
   queryClient?: QueryClient,
 ): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * Get archived chaos experiments.
+ * @summary Get archived chaos experiments.
+ */
 export function useGetArchives<TData = Awaited<ReturnType<typeof getArchives>>, TError = UtilsAPIError>(
   params?: GetArchivesParams,
   options?: {
@@ -220,15 +230,19 @@ export function useGetArchives<TData = Awaited<ReturnType<typeof getArchives>>, 
   },
   queryClient?: QueryClient,
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * Get archived chaos experiments.
+ * @summary Get archived chaos experiments.
+ */
 export function useGetArchives<TData = Awaited<ReturnType<typeof getArchives>>, TError = UtilsAPIError>(
   params?: GetArchivesParams,
   options?: { query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getArchives>>, TError, TData>> },
   queryClient?: QueryClient,
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 /**
+ * Get archived chaos experiments.
  * @summary Get archived chaos experiments.
  */
-
 export function useGetArchives<TData = Awaited<ReturnType<typeof getArchives>>, TError = UtilsAPIError>(
   params?: GetArchivesParams,
   options?: { query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getArchives>>, TError, TData>> },
@@ -291,6 +305,7 @@ export type DeleteArchivesUidMutationError = UtilsAPIError
 export type DeleteArchivesUidMutationVariables = { uid: string }
 
 /**
+ * Delete the specified archived experiment.
  * @summary Delete the specified archived experiment.
  */
 export const useDeleteArchivesUid = <TError = UtilsAPIError, TContext = unknown>(
@@ -352,6 +367,10 @@ export const getGetArchivesUidQueryOptions = <
 export type GetArchivesUidQueryResult = NonNullable<Awaited<ReturnType<typeof getArchivesUid>>>
 export type GetArchivesUidQueryError = UtilsAPIError
 
+/**
+ * Get the archived chaos experiment's detail by uid.
+ * @summary Get an archived chaos experiment.
+ */
 export function useGetArchivesUid<TData = Awaited<ReturnType<typeof getArchivesUid>>, TError = UtilsAPIError>(
   uid: string,
   options: {
@@ -367,6 +386,10 @@ export function useGetArchivesUid<TData = Awaited<ReturnType<typeof getArchivesU
   },
   queryClient?: QueryClient,
 ): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * Get the archived chaos experiment's detail by uid.
+ * @summary Get an archived chaos experiment.
+ */
 export function useGetArchivesUid<TData = Awaited<ReturnType<typeof getArchivesUid>>, TError = UtilsAPIError>(
   uid: string,
   options?: {
@@ -382,15 +405,19 @@ export function useGetArchivesUid<TData = Awaited<ReturnType<typeof getArchivesU
   },
   queryClient?: QueryClient,
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * Get the archived chaos experiment's detail by uid.
+ * @summary Get an archived chaos experiment.
+ */
 export function useGetArchivesUid<TData = Awaited<ReturnType<typeof getArchivesUid>>, TError = UtilsAPIError>(
   uid: string,
   options?: { query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getArchivesUid>>, TError, TData>> },
   queryClient?: QueryClient,
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 /**
+ * Get the archived chaos experiment's detail by uid.
  * @summary Get an archived chaos experiment.
  */
-
 export function useGetArchivesUid<TData = Awaited<ReturnType<typeof getArchivesUid>>, TError = UtilsAPIError>(
   uid: string,
   options?: { query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getArchivesUid>>, TError, TData>> },
@@ -453,6 +480,7 @@ export type DeleteArchivesSchedulesMutationError = UtilsAPIError
 export type DeleteArchivesSchedulesMutationVariables = { params: DeleteArchivesSchedulesParams }
 
 /**
+ * Delete the specified archived schedule.
  * @summary Delete the specified archived schedule.
  */
 export const useDeleteArchivesSchedules = <TError = UtilsAPIError, TContext = unknown>(
@@ -479,7 +507,7 @@ export const useDeleteArchivesSchedules = <TError = UtilsAPIError, TContext = un
  * @summary Get archived schedule experiments.
  */
 export const getArchivesSchedules = (params?: GetArchivesSchedulesParams, signal?: AbortSignal) => {
-  return customInstance<TypesArchive[]>({ url: `/archives/schedules`, method: 'GET', params, signal })
+  return customInstance<TypesScheduleArchive[]>({ url: `/archives/schedules`, method: 'GET', params, signal })
 }
 
 export const getGetArchivesSchedulesQueryKey = (params?: GetArchivesSchedulesParams) => {
@@ -510,6 +538,10 @@ export const getGetArchivesSchedulesQueryOptions = <
 export type GetArchivesSchedulesQueryResult = NonNullable<Awaited<ReturnType<typeof getArchivesSchedules>>>
 export type GetArchivesSchedulesQueryError = UtilsAPIError
 
+/**
+ * Get archived schedule experiments.
+ * @summary Get archived schedule experiments.
+ */
 export function useGetArchivesSchedules<
   TData = Awaited<ReturnType<typeof getArchivesSchedules>>,
   TError = UtilsAPIError,
@@ -528,6 +560,10 @@ export function useGetArchivesSchedules<
   },
   queryClient?: QueryClient,
 ): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * Get archived schedule experiments.
+ * @summary Get archived schedule experiments.
+ */
 export function useGetArchivesSchedules<
   TData = Awaited<ReturnType<typeof getArchivesSchedules>>,
   TError = UtilsAPIError,
@@ -546,6 +582,10 @@ export function useGetArchivesSchedules<
   },
   queryClient?: QueryClient,
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * Get archived schedule experiments.
+ * @summary Get archived schedule experiments.
+ */
 export function useGetArchivesSchedules<
   TData = Awaited<ReturnType<typeof getArchivesSchedules>>,
   TError = UtilsAPIError,
@@ -555,9 +595,9 @@ export function useGetArchivesSchedules<
   queryClient?: QueryClient,
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 /**
+ * Get archived schedule experiments.
  * @summary Get archived schedule experiments.
  */
-
 export function useGetArchivesSchedules<
   TData = Awaited<ReturnType<typeof getArchivesSchedules>>,
   TError = UtilsAPIError,
@@ -625,6 +665,7 @@ export type DeleteArchivesSchedulesUidMutationError = UtilsAPIError
 export type DeleteArchivesSchedulesUidMutationVariables = { uid: string }
 
 /**
+ * Delete the specified archived schedule.
  * @summary Delete the specified archived schedule.
  */
 export const useDeleteArchivesSchedulesUid = <TError = UtilsAPIError, TContext = unknown>(
@@ -687,6 +728,10 @@ export const getGetArchivesSchedulesUidQueryOptions = <
 export type GetArchivesSchedulesUidQueryResult = NonNullable<Awaited<ReturnType<typeof getArchivesSchedulesUid>>>
 export type GetArchivesSchedulesUidQueryError = UtilsAPIError
 
+/**
+ * Get the detail of an archived schedule experiment.
+ * @summary Get the detail of an archived schedule experiment.
+ */
 export function useGetArchivesSchedulesUid<
   TData = Awaited<ReturnType<typeof getArchivesSchedulesUid>>,
   TError = UtilsAPIError,
@@ -705,6 +750,10 @@ export function useGetArchivesSchedulesUid<
   },
   queryClient?: QueryClient,
 ): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * Get the detail of an archived schedule experiment.
+ * @summary Get the detail of an archived schedule experiment.
+ */
 export function useGetArchivesSchedulesUid<
   TData = Awaited<ReturnType<typeof getArchivesSchedulesUid>>,
   TError = UtilsAPIError,
@@ -723,6 +772,10 @@ export function useGetArchivesSchedulesUid<
   },
   queryClient?: QueryClient,
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * Get the detail of an archived schedule experiment.
+ * @summary Get the detail of an archived schedule experiment.
+ */
 export function useGetArchivesSchedulesUid<
   TData = Awaited<ReturnType<typeof getArchivesSchedulesUid>>,
   TError = UtilsAPIError,
@@ -732,9 +785,9 @@ export function useGetArchivesSchedulesUid<
   queryClient?: QueryClient,
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 /**
+ * Get the detail of an archived schedule experiment.
  * @summary Get the detail of an archived schedule experiment.
  */
-
 export function useGetArchivesSchedulesUid<
   TData = Awaited<ReturnType<typeof getArchivesSchedulesUid>>,
   TError = UtilsAPIError,
@@ -800,6 +853,7 @@ export type DeleteArchivesWorkflowsMutationError = UtilsAPIError
 export type DeleteArchivesWorkflowsMutationVariables = { params: DeleteArchivesWorkflowsParams }
 
 /**
+ * Delete the specified archived workflows.
  * @summary Delete the specified archived workflows.
  */
 export const useDeleteArchivesWorkflows = <TError = UtilsAPIError, TContext = unknown>(
@@ -857,6 +911,10 @@ export const getGetArchivesWorkflowsQueryOptions = <
 export type GetArchivesWorkflowsQueryResult = NonNullable<Awaited<ReturnType<typeof getArchivesWorkflows>>>
 export type GetArchivesWorkflowsQueryError = UtilsAPIError
 
+/**
+ * Get archived workflow.
+ * @summary Get archived workflow.
+ */
 export function useGetArchivesWorkflows<
   TData = Awaited<ReturnType<typeof getArchivesWorkflows>>,
   TError = UtilsAPIError,
@@ -875,6 +933,10 @@ export function useGetArchivesWorkflows<
   },
   queryClient?: QueryClient,
 ): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * Get archived workflow.
+ * @summary Get archived workflow.
+ */
 export function useGetArchivesWorkflows<
   TData = Awaited<ReturnType<typeof getArchivesWorkflows>>,
   TError = UtilsAPIError,
@@ -893,6 +955,10 @@ export function useGetArchivesWorkflows<
   },
   queryClient?: QueryClient,
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * Get archived workflow.
+ * @summary Get archived workflow.
+ */
 export function useGetArchivesWorkflows<
   TData = Awaited<ReturnType<typeof getArchivesWorkflows>>,
   TError = UtilsAPIError,
@@ -902,9 +968,9 @@ export function useGetArchivesWorkflows<
   queryClient?: QueryClient,
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 /**
+ * Get archived workflow.
  * @summary Get archived workflow.
  */
-
 export function useGetArchivesWorkflows<
   TData = Awaited<ReturnType<typeof getArchivesWorkflows>>,
   TError = UtilsAPIError,
@@ -972,6 +1038,7 @@ export type DeleteArchivesWorkflowsUidMutationError = UtilsAPIError
 export type DeleteArchivesWorkflowsUidMutationVariables = { uid: string }
 
 /**
+ * Delete the specified archived workflow.
  * @summary Delete the specified archived workflow.
  */
 export const useDeleteArchivesWorkflowsUid = <TError = UtilsAPIError, TContext = unknown>(
@@ -1034,6 +1101,10 @@ export const getGetArchivesWorkflowsUidQueryOptions = <
 export type GetArchivesWorkflowsUidQueryResult = NonNullable<Awaited<ReturnType<typeof getArchivesWorkflowsUid>>>
 export type GetArchivesWorkflowsUidQueryError = UtilsAPIError
 
+/**
+ * Get the detail of an archived workflow.
+ * @summary Get the detail of an archived workflow.
+ */
 export function useGetArchivesWorkflowsUid<
   TData = Awaited<ReturnType<typeof getArchivesWorkflowsUid>>,
   TError = UtilsAPIError,
@@ -1052,6 +1123,10 @@ export function useGetArchivesWorkflowsUid<
   },
   queryClient?: QueryClient,
 ): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * Get the detail of an archived workflow.
+ * @summary Get the detail of an archived workflow.
+ */
 export function useGetArchivesWorkflowsUid<
   TData = Awaited<ReturnType<typeof getArchivesWorkflowsUid>>,
   TError = UtilsAPIError,
@@ -1070,6 +1145,10 @@ export function useGetArchivesWorkflowsUid<
   },
   queryClient?: QueryClient,
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * Get the detail of an archived workflow.
+ * @summary Get the detail of an archived workflow.
+ */
 export function useGetArchivesWorkflowsUid<
   TData = Awaited<ReturnType<typeof getArchivesWorkflowsUid>>,
   TError = UtilsAPIError,
@@ -1079,9 +1158,9 @@ export function useGetArchivesWorkflowsUid<
   queryClient?: QueryClient,
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 /**
+ * Get the detail of an archived workflow.
  * @summary Get the detail of an archived workflow.
  */
-
 export function useGetArchivesWorkflowsUid<
   TData = Awaited<ReturnType<typeof getArchivesWorkflowsUid>>,
   TError = UtilsAPIError,
@@ -1135,6 +1214,10 @@ export const getGetCommonAnnotationsQueryOptions = <
 export type GetCommonAnnotationsQueryResult = NonNullable<Awaited<ReturnType<typeof getCommonAnnotations>>>
 export type GetCommonAnnotationsQueryError = UtilsAPIError
 
+/**
+ * Get the annotations of the pods in the specified namespace from Kubernetes cluster.
+ * @summary Get the annotations of the pods in the specified namespace from Kubernetes cluster.
+ */
 export function useGetCommonAnnotations<
   TData = Awaited<ReturnType<typeof getCommonAnnotations>>,
   TError = UtilsAPIError,
@@ -1153,6 +1236,10 @@ export function useGetCommonAnnotations<
   },
   queryClient?: QueryClient,
 ): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * Get the annotations of the pods in the specified namespace from Kubernetes cluster.
+ * @summary Get the annotations of the pods in the specified namespace from Kubernetes cluster.
+ */
 export function useGetCommonAnnotations<
   TData = Awaited<ReturnType<typeof getCommonAnnotations>>,
   TError = UtilsAPIError,
@@ -1171,6 +1258,10 @@ export function useGetCommonAnnotations<
   },
   queryClient?: QueryClient,
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * Get the annotations of the pods in the specified namespace from Kubernetes cluster.
+ * @summary Get the annotations of the pods in the specified namespace from Kubernetes cluster.
+ */
 export function useGetCommonAnnotations<
   TData = Awaited<ReturnType<typeof getCommonAnnotations>>,
   TError = UtilsAPIError,
@@ -1180,9 +1271,9 @@ export function useGetCommonAnnotations<
   queryClient?: QueryClient,
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 /**
+ * Get the annotations of the pods in the specified namespace from Kubernetes cluster.
  * @summary Get the annotations of the pods in the specified namespace from Kubernetes cluster.
  */
-
 export function useGetCommonAnnotations<
   TData = Awaited<ReturnType<typeof getCommonAnnotations>>,
   TError = UtilsAPIError,
@@ -1237,6 +1328,10 @@ export type GetCommonChaosAvailableNamespacesQueryResult = NonNullable<
 >
 export type GetCommonChaosAvailableNamespacesQueryError = UtilsAPIError
 
+/**
+ * Get all namespaces which could inject chaos(explosion scope) from Kubernetes cluster.
+ * @summary Get all namespaces which could inject chaos(explosion scope) from Kubernetes cluster.
+ */
 export function useGetCommonChaosAvailableNamespaces<
   TData = Awaited<ReturnType<typeof getCommonChaosAvailableNamespaces>>,
   TError = UtilsAPIError,
@@ -1254,6 +1349,10 @@ export function useGetCommonChaosAvailableNamespaces<
   },
   queryClient?: QueryClient,
 ): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * Get all namespaces which could inject chaos(explosion scope) from Kubernetes cluster.
+ * @summary Get all namespaces which could inject chaos(explosion scope) from Kubernetes cluster.
+ */
 export function useGetCommonChaosAvailableNamespaces<
   TData = Awaited<ReturnType<typeof getCommonChaosAvailableNamespaces>>,
   TError = UtilsAPIError,
@@ -1271,6 +1370,10 @@ export function useGetCommonChaosAvailableNamespaces<
   },
   queryClient?: QueryClient,
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * Get all namespaces which could inject chaos(explosion scope) from Kubernetes cluster.
+ * @summary Get all namespaces which could inject chaos(explosion scope) from Kubernetes cluster.
+ */
 export function useGetCommonChaosAvailableNamespaces<
   TData = Awaited<ReturnType<typeof getCommonChaosAvailableNamespaces>>,
   TError = UtilsAPIError,
@@ -1281,9 +1384,9 @@ export function useGetCommonChaosAvailableNamespaces<
   queryClient?: QueryClient,
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 /**
+ * Get all namespaces which could inject chaos(explosion scope) from Kubernetes cluster.
  * @summary Get all namespaces which could inject chaos(explosion scope) from Kubernetes cluster.
  */
-
 export function useGetCommonChaosAvailableNamespaces<
   TData = Awaited<ReturnType<typeof getCommonChaosAvailableNamespaces>>,
   TError = UtilsAPIError,
@@ -1336,6 +1439,10 @@ export const getGetCommonConfigQueryOptions = <
 export type GetCommonConfigQueryResult = NonNullable<Awaited<ReturnType<typeof getCommonConfig>>>
 export type GetCommonConfigQueryError = UtilsAPIError
 
+/**
+ * Get the config of Dashboard.
+ * @summary Get the config of Dashboard.
+ */
 export function useGetCommonConfig<TData = Awaited<ReturnType<typeof getCommonConfig>>, TError = UtilsAPIError>(
   options: {
     query: Partial<UseQueryOptions<Awaited<ReturnType<typeof getCommonConfig>>, TError, TData>> &
@@ -1350,6 +1457,10 @@ export function useGetCommonConfig<TData = Awaited<ReturnType<typeof getCommonCo
   },
   queryClient?: QueryClient,
 ): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * Get the config of Dashboard.
+ * @summary Get the config of Dashboard.
+ */
 export function useGetCommonConfig<TData = Awaited<ReturnType<typeof getCommonConfig>>, TError = UtilsAPIError>(
   options?: {
     query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getCommonConfig>>, TError, TData>> &
@@ -1364,14 +1475,18 @@ export function useGetCommonConfig<TData = Awaited<ReturnType<typeof getCommonCo
   },
   queryClient?: QueryClient,
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * Get the config of Dashboard.
+ * @summary Get the config of Dashboard.
+ */
 export function useGetCommonConfig<TData = Awaited<ReturnType<typeof getCommonConfig>>, TError = UtilsAPIError>(
   options?: { query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getCommonConfig>>, TError, TData>> },
   queryClient?: QueryClient,
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 /**
+ * Get the config of Dashboard.
  * @summary Get the config of Dashboard.
  */
-
 export function useGetCommonConfig<TData = Awaited<ReturnType<typeof getCommonConfig>>, TError = UtilsAPIError>(
   options?: { query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getCommonConfig>>, TError, TData>> },
   queryClient?: QueryClient,
@@ -1419,6 +1534,10 @@ export const getGetCommonKindsQueryOptions = <
 export type GetCommonKindsQueryResult = NonNullable<Awaited<ReturnType<typeof getCommonKinds>>>
 export type GetCommonKindsQueryError = UtilsAPIError
 
+/**
+ * Get all chaos kinds from Kubernetes cluster.
+ * @summary Get all chaos kinds from Kubernetes cluster.
+ */
 export function useGetCommonKinds<TData = Awaited<ReturnType<typeof getCommonKinds>>, TError = UtilsAPIError>(
   options: {
     query: Partial<UseQueryOptions<Awaited<ReturnType<typeof getCommonKinds>>, TError, TData>> &
@@ -1433,6 +1552,10 @@ export function useGetCommonKinds<TData = Awaited<ReturnType<typeof getCommonKin
   },
   queryClient?: QueryClient,
 ): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * Get all chaos kinds from Kubernetes cluster.
+ * @summary Get all chaos kinds from Kubernetes cluster.
+ */
 export function useGetCommonKinds<TData = Awaited<ReturnType<typeof getCommonKinds>>, TError = UtilsAPIError>(
   options?: {
     query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getCommonKinds>>, TError, TData>> &
@@ -1447,14 +1570,18 @@ export function useGetCommonKinds<TData = Awaited<ReturnType<typeof getCommonKin
   },
   queryClient?: QueryClient,
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * Get all chaos kinds from Kubernetes cluster.
+ * @summary Get all chaos kinds from Kubernetes cluster.
+ */
 export function useGetCommonKinds<TData = Awaited<ReturnType<typeof getCommonKinds>>, TError = UtilsAPIError>(
   options?: { query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getCommonKinds>>, TError, TData>> },
   queryClient?: QueryClient,
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 /**
+ * Get all chaos kinds from Kubernetes cluster.
  * @summary Get all chaos kinds from Kubernetes cluster.
  */
-
 export function useGetCommonKinds<TData = Awaited<ReturnType<typeof getCommonKinds>>, TError = UtilsAPIError>(
   options?: { query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getCommonKinds>>, TError, TData>> },
   queryClient?: QueryClient,
@@ -1504,6 +1631,10 @@ export const getGetCommonLabelsQueryOptions = <
 export type GetCommonLabelsQueryResult = NonNullable<Awaited<ReturnType<typeof getCommonLabels>>>
 export type GetCommonLabelsQueryError = UtilsAPIError
 
+/**
+ * Get the labels of the pods in the specified namespace from Kubernetes cluster.
+ * @summary Get the labels of the pods in the specified namespace from Kubernetes cluster.
+ */
 export function useGetCommonLabels<TData = Awaited<ReturnType<typeof getCommonLabels>>, TError = UtilsAPIError>(
   params: GetCommonLabelsParams,
   options: {
@@ -1519,6 +1650,10 @@ export function useGetCommonLabels<TData = Awaited<ReturnType<typeof getCommonLa
   },
   queryClient?: QueryClient,
 ): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * Get the labels of the pods in the specified namespace from Kubernetes cluster.
+ * @summary Get the labels of the pods in the specified namespace from Kubernetes cluster.
+ */
 export function useGetCommonLabels<TData = Awaited<ReturnType<typeof getCommonLabels>>, TError = UtilsAPIError>(
   params: GetCommonLabelsParams,
   options?: {
@@ -1534,15 +1669,19 @@ export function useGetCommonLabels<TData = Awaited<ReturnType<typeof getCommonLa
   },
   queryClient?: QueryClient,
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * Get the labels of the pods in the specified namespace from Kubernetes cluster.
+ * @summary Get the labels of the pods in the specified namespace from Kubernetes cluster.
+ */
 export function useGetCommonLabels<TData = Awaited<ReturnType<typeof getCommonLabels>>, TError = UtilsAPIError>(
   params: GetCommonLabelsParams,
   options?: { query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getCommonLabels>>, TError, TData>> },
   queryClient?: QueryClient,
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 /**
+ * Get the labels of the pods in the specified namespace from Kubernetes cluster.
  * @summary Get the labels of the pods in the specified namespace from Kubernetes cluster.
  */
-
 export function useGetCommonLabels<TData = Awaited<ReturnType<typeof getCommonLabels>>, TError = UtilsAPIError>(
   params: GetCommonLabelsParams,
   options?: { query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getCommonLabels>>, TError, TData>> },
@@ -1593,6 +1732,11 @@ export const getGetCommonNamespacesQueryOptions = <
 export type GetCommonNamespacesQueryResult = NonNullable<Awaited<ReturnType<typeof getCommonNamespaces>>>
 export type GetCommonNamespacesQueryError = UtilsAPIError
 
+/**
+ * Get all from Kubernetes cluster.
+ * @deprecated
+ * @summary Get all namespaces from Kubernetes cluster.
+ */
 export function useGetCommonNamespaces<TData = Awaited<ReturnType<typeof getCommonNamespaces>>, TError = UtilsAPIError>(
   options: {
     query: Partial<UseQueryOptions<Awaited<ReturnType<typeof getCommonNamespaces>>, TError, TData>> &
@@ -1607,6 +1751,11 @@ export function useGetCommonNamespaces<TData = Awaited<ReturnType<typeof getComm
   },
   queryClient?: QueryClient,
 ): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * Get all from Kubernetes cluster.
+ * @deprecated
+ * @summary Get all namespaces from Kubernetes cluster.
+ */
 export function useGetCommonNamespaces<TData = Awaited<ReturnType<typeof getCommonNamespaces>>, TError = UtilsAPIError>(
   options?: {
     query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getCommonNamespaces>>, TError, TData>> &
@@ -1621,15 +1770,20 @@ export function useGetCommonNamespaces<TData = Awaited<ReturnType<typeof getComm
   },
   queryClient?: QueryClient,
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * Get all from Kubernetes cluster.
+ * @deprecated
+ * @summary Get all namespaces from Kubernetes cluster.
+ */
 export function useGetCommonNamespaces<TData = Awaited<ReturnType<typeof getCommonNamespaces>>, TError = UtilsAPIError>(
   options?: { query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getCommonNamespaces>>, TError, TData>> },
   queryClient?: QueryClient,
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 /**
+ * Get all from Kubernetes cluster.
  * @deprecated
  * @summary Get all namespaces from Kubernetes cluster.
  */
-
 export function useGetCommonNamespaces<TData = Awaited<ReturnType<typeof getCommonNamespaces>>, TError = UtilsAPIError>(
   options?: { query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getCommonNamespaces>>, TError, TData>> },
   queryClient?: QueryClient,
@@ -1691,6 +1845,10 @@ export type GetCommonPhysicalmachineAnnotationsQueryResult = NonNullable<
 >
 export type GetCommonPhysicalmachineAnnotationsQueryError = UtilsAPIError
 
+/**
+ * Get the annotations of the physicalMachines in the specified namespace from Kubernetes cluster.
+ * @summary Get the annotations of the physicalMachines in the specified namespace from Kubernetes cluster.
+ */
 export function useGetCommonPhysicalmachineAnnotations<
   TData = Awaited<ReturnType<typeof getCommonPhysicalmachineAnnotations>>,
   TError = UtilsAPIError,
@@ -1709,6 +1867,10 @@ export function useGetCommonPhysicalmachineAnnotations<
   },
   queryClient?: QueryClient,
 ): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * Get the annotations of the physicalMachines in the specified namespace from Kubernetes cluster.
+ * @summary Get the annotations of the physicalMachines in the specified namespace from Kubernetes cluster.
+ */
 export function useGetCommonPhysicalmachineAnnotations<
   TData = Awaited<ReturnType<typeof getCommonPhysicalmachineAnnotations>>,
   TError = UtilsAPIError,
@@ -1727,6 +1889,10 @@ export function useGetCommonPhysicalmachineAnnotations<
   },
   queryClient?: QueryClient,
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * Get the annotations of the physicalMachines in the specified namespace from Kubernetes cluster.
+ * @summary Get the annotations of the physicalMachines in the specified namespace from Kubernetes cluster.
+ */
 export function useGetCommonPhysicalmachineAnnotations<
   TData = Awaited<ReturnType<typeof getCommonPhysicalmachineAnnotations>>,
   TError = UtilsAPIError,
@@ -1738,9 +1904,9 @@ export function useGetCommonPhysicalmachineAnnotations<
   queryClient?: QueryClient,
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 /**
+ * Get the annotations of the physicalMachines in the specified namespace from Kubernetes cluster.
  * @summary Get the annotations of the physicalMachines in the specified namespace from Kubernetes cluster.
  */
-
 export function useGetCommonPhysicalmachineAnnotations<
   TData = Awaited<ReturnType<typeof getCommonPhysicalmachineAnnotations>>,
   TError = UtilsAPIError,
@@ -1805,6 +1971,10 @@ export type GetCommonPhysicalmachineLabelsQueryResult = NonNullable<
 >
 export type GetCommonPhysicalmachineLabelsQueryError = UtilsAPIError
 
+/**
+ * Get the labels of the physicalMachines in the specified namespace from Kubernetes cluster.
+ * @summary Get the labels of the physicalMachines in the specified namespace from Kubernetes cluster.
+ */
 export function useGetCommonPhysicalmachineLabels<
   TData = Awaited<ReturnType<typeof getCommonPhysicalmachineLabels>>,
   TError = UtilsAPIError,
@@ -1823,6 +1993,10 @@ export function useGetCommonPhysicalmachineLabels<
   },
   queryClient?: QueryClient,
 ): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * Get the labels of the physicalMachines in the specified namespace from Kubernetes cluster.
+ * @summary Get the labels of the physicalMachines in the specified namespace from Kubernetes cluster.
+ */
 export function useGetCommonPhysicalmachineLabels<
   TData = Awaited<ReturnType<typeof getCommonPhysicalmachineLabels>>,
   TError = UtilsAPIError,
@@ -1841,6 +2015,10 @@ export function useGetCommonPhysicalmachineLabels<
   },
   queryClient?: QueryClient,
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * Get the labels of the physicalMachines in the specified namespace from Kubernetes cluster.
+ * @summary Get the labels of the physicalMachines in the specified namespace from Kubernetes cluster.
+ */
 export function useGetCommonPhysicalmachineLabels<
   TData = Awaited<ReturnType<typeof getCommonPhysicalmachineLabels>>,
   TError = UtilsAPIError,
@@ -1852,9 +2030,9 @@ export function useGetCommonPhysicalmachineLabels<
   queryClient?: QueryClient,
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 /**
+ * Get the labels of the physicalMachines in the specified namespace from Kubernetes cluster.
  * @summary Get the labels of the physicalMachines in the specified namespace from Kubernetes cluster.
  */
-
 export function useGetCommonPhysicalmachineLabels<
   TData = Awaited<ReturnType<typeof getCommonPhysicalmachineLabels>>,
   TError = UtilsAPIError,
@@ -1933,6 +2111,7 @@ export type PostCommonPhysicalmachinesMutationError = UtilsAPIError
 export type PostCommonPhysicalmachinesMutationVariables = { data: V1alpha1PhysicalMachineSelectorSpec }
 
 /**
+ * Get physicalMachines from Kubernetes cluster.
  * @summary Get physicalMachines from Kubernetes cluster.
  */
 export const usePostCommonPhysicalmachines = <TError = UtilsAPIError, TContext = unknown>(
@@ -2007,6 +2186,7 @@ export type PostCommonPodsMutationError = UtilsAPIError
 export type PostCommonPodsMutationVariables = { data: V1alpha1PodSelectorSpec }
 
 /**
+ * Get pods from Kubernetes cluster.
  * @summary Get pods from Kubernetes cluster.
  */
 export const usePostCommonPods = <TError = UtilsAPIError, TContext = unknown>(
@@ -2058,6 +2238,7 @@ export const getGetCommonQueryKindsQueryOptions = <
 export type GetCommonQueryKindsQueryResult = NonNullable<Awaited<ReturnType<typeof getCommonQueryKinds>>>
 export type GetCommonQueryKindsQueryError = UtilsAPIError
 
+/** @summary List resource kinds the current user can list in the selected scope. */
 export function useGetCommonQueryKinds<TData = Awaited<ReturnType<typeof getCommonQueryKinds>>, TError = UtilsAPIError>(
   params: undefined | GetCommonQueryKindsParams,
   options: {
@@ -2073,6 +2254,7 @@ export function useGetCommonQueryKinds<TData = Awaited<ReturnType<typeof getComm
   },
   queryClient?: QueryClient,
 ): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary List resource kinds the current user can list in the selected scope. */
 export function useGetCommonQueryKinds<TData = Awaited<ReturnType<typeof getCommonQueryKinds>>, TError = UtilsAPIError>(
   params?: GetCommonQueryKindsParams,
   options?: {
@@ -2088,15 +2270,13 @@ export function useGetCommonQueryKinds<TData = Awaited<ReturnType<typeof getComm
   },
   queryClient?: QueryClient,
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary List resource kinds the current user can list in the selected scope. */
 export function useGetCommonQueryKinds<TData = Awaited<ReturnType<typeof getCommonQueryKinds>>, TError = UtilsAPIError>(
   params?: GetCommonQueryKindsParams,
   options?: { query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getCommonQueryKinds>>, TError, TData>> },
   queryClient?: QueryClient,
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-/**
- * @summary List resource kinds the current user can list in the selected scope.
- */
-
+/** @summary List resource kinds the current user can list in the selected scope. */
 export function useGetCommonQueryKinds<TData = Awaited<ReturnType<typeof getCommonQueryKinds>>, TError = UtilsAPIError>(
   params?: GetCommonQueryKindsParams,
   options?: { query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getCommonQueryKinds>>, TError, TData>> },
@@ -2149,6 +2329,7 @@ export const getGetCommonQueryNamespacesQueryOptions = <
 export type GetCommonQueryNamespacesQueryResult = NonNullable<Awaited<ReturnType<typeof getCommonQueryNamespaces>>>
 export type GetCommonQueryNamespacesQueryError = UtilsAPIError
 
+/** @summary Get the namespaces the current user can query in the Dashboard. */
 export function useGetCommonQueryNamespaces<
   TData = Awaited<ReturnType<typeof getCommonQueryNamespaces>>,
   TError = UtilsAPIError,
@@ -2166,6 +2347,7 @@ export function useGetCommonQueryNamespaces<
   },
   queryClient?: QueryClient,
 ): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Get the namespaces the current user can query in the Dashboard. */
 export function useGetCommonQueryNamespaces<
   TData = Awaited<ReturnType<typeof getCommonQueryNamespaces>>,
   TError = UtilsAPIError,
@@ -2183,6 +2365,7 @@ export function useGetCommonQueryNamespaces<
   },
   queryClient?: QueryClient,
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Get the namespaces the current user can query in the Dashboard. */
 export function useGetCommonQueryNamespaces<
   TData = Awaited<ReturnType<typeof getCommonQueryNamespaces>>,
   TError = UtilsAPIError,
@@ -2190,10 +2373,7 @@ export function useGetCommonQueryNamespaces<
   options?: { query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getCommonQueryNamespaces>>, TError, TData>> },
   queryClient?: QueryClient,
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-/**
- * @summary Get the namespaces the current user can query in the Dashboard.
- */
-
+/** @summary Get the namespaces the current user can query in the Dashboard. */
 export function useGetCommonQueryNamespaces<
   TData = Awaited<ReturnType<typeof getCommonQueryNamespaces>>,
   TError = UtilsAPIError,
@@ -2246,6 +2426,10 @@ export const getGetCommonRbacConfigQueryOptions = <
 export type GetCommonRbacConfigQueryResult = NonNullable<Awaited<ReturnType<typeof getCommonRbacConfig>>>
 export type GetCommonRbacConfigQueryError = UtilsAPIError
 
+/**
+ * Get the rbac config according to the user's choice.
+ * @summary Get the rbac config according to the user's choice.
+ */
 export function useGetCommonRbacConfig<TData = Awaited<ReturnType<typeof getCommonRbacConfig>>, TError = UtilsAPIError>(
   params: undefined | GetCommonRbacConfigParams,
   options: {
@@ -2261,6 +2445,10 @@ export function useGetCommonRbacConfig<TData = Awaited<ReturnType<typeof getComm
   },
   queryClient?: QueryClient,
 ): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * Get the rbac config according to the user's choice.
+ * @summary Get the rbac config according to the user's choice.
+ */
 export function useGetCommonRbacConfig<TData = Awaited<ReturnType<typeof getCommonRbacConfig>>, TError = UtilsAPIError>(
   params?: GetCommonRbacConfigParams,
   options?: {
@@ -2276,15 +2464,19 @@ export function useGetCommonRbacConfig<TData = Awaited<ReturnType<typeof getComm
   },
   queryClient?: QueryClient,
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * Get the rbac config according to the user's choice.
+ * @summary Get the rbac config according to the user's choice.
+ */
 export function useGetCommonRbacConfig<TData = Awaited<ReturnType<typeof getCommonRbacConfig>>, TError = UtilsAPIError>(
   params?: GetCommonRbacConfigParams,
   options?: { query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getCommonRbacConfig>>, TError, TData>> },
   queryClient?: QueryClient,
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 /**
+ * Get the rbac config according to the user's choice.
  * @summary Get the rbac config according to the user's choice.
  */
-
 export function useGetCommonRbacConfig<TData = Awaited<ReturnType<typeof getCommonRbacConfig>>, TError = UtilsAPIError>(
   params?: GetCommonRbacConfigParams,
   options?: { query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getCommonRbacConfig>>, TError, TData>> },
@@ -2329,9 +2521,7 @@ export type PostCommonValidateTokenMutationResult = NonNullable<Awaited<ReturnTy
 
 export type PostCommonValidateTokenMutationError = UtilsAPIError
 
-/**
- * @summary Validate a Dashboard token without enumerating namespaces.
- */
+/** @summary Validate a Dashboard token without enumerating namespaces. */
 export const usePostCommonValidateToken = <TError = UtilsAPIError, TContext = unknown>(
   options?: {
     mutation?: UseMutationOptions<Awaited<ReturnType<typeof postCommonValidateToken>>, TError, void, TContext>
@@ -2374,6 +2564,11 @@ export const getGetEventsQueryOptions = <TData = Awaited<ReturnType<typeof getEv
 export type GetEventsQueryResult = NonNullable<Awaited<ReturnType<typeof getEvents>>>
 export type GetEventsQueryError = UtilsAPIError
 
+/**
+ * Returns an event array ordered by ID descending unless sort/order is supplied. Repeated namespace/name/kind/object_id values are ORed within each field; fields and inclusive time bounds are ANDed.
+ * Requests without sort/order or repeated filters retain legacy time parsing and second precision. Enhanced requests accept RFC3339 time bounds. Comparison precision depends on the database. Sort ties use ID in the same direction. Pagination parameters are only supported by /events/page.
+ * @summary list events.
+ */
 export function useGetEvents<TData = Awaited<ReturnType<typeof getEvents>>, TError = UtilsAPIError>(
   params: undefined | GetEventsParams,
   options: {
@@ -2385,6 +2580,11 @@ export function useGetEvents<TData = Awaited<ReturnType<typeof getEvents>>, TErr
   },
   queryClient?: QueryClient,
 ): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * Returns an event array ordered by ID descending unless sort/order is supplied. Repeated namespace/name/kind/object_id values are ORed within each field; fields and inclusive time bounds are ANDed.
+ * Requests without sort/order or repeated filters retain legacy time parsing and second precision. Enhanced requests accept RFC3339 time bounds. Comparison precision depends on the database. Sort ties use ID in the same direction. Pagination parameters are only supported by /events/page.
+ * @summary list events.
+ */
 export function useGetEvents<TData = Awaited<ReturnType<typeof getEvents>>, TError = UtilsAPIError>(
   params?: GetEventsParams,
   options?: {
@@ -2400,15 +2600,21 @@ export function useGetEvents<TData = Awaited<ReturnType<typeof getEvents>>, TErr
   },
   queryClient?: QueryClient,
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * Returns an event array ordered by ID descending unless sort/order is supplied. Repeated namespace/name/kind/object_id values are ORed within each field; fields and inclusive time bounds are ANDed.
+ * Requests without sort/order or repeated filters retain legacy time parsing and second precision. Enhanced requests accept RFC3339 time bounds. Comparison precision depends on the database. Sort ties use ID in the same direction. Pagination parameters are only supported by /events/page.
+ * @summary list events.
+ */
 export function useGetEvents<TData = Awaited<ReturnType<typeof getEvents>>, TError = UtilsAPIError>(
   params?: GetEventsParams,
   options?: { query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getEvents>>, TError, TData>> },
   queryClient?: QueryClient,
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 /**
+ * Returns an event array ordered by ID descending unless sort/order is supplied. Repeated namespace/name/kind/object_id values are ORed within each field; fields and inclusive time bounds are ANDed.
+ * Requests without sort/order or repeated filters retain legacy time parsing and second precision. Enhanced requests accept RFC3339 time bounds. Comparison precision depends on the database. Sort ties use ID in the same direction. Pagination parameters are only supported by /events/page.
  * @summary list events.
  */
-
 export function useGetEvents<TData = Awaited<ReturnType<typeof getEvents>>, TError = UtilsAPIError>(
   params?: GetEventsParams,
   options?: { query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getEvents>>, TError, TData>> },
@@ -2460,6 +2666,10 @@ export const getGetEventsIdQueryOptions = <TData = Awaited<ReturnType<typeof get
 export type GetEventsIdQueryResult = NonNullable<Awaited<ReturnType<typeof getEventsId>>>
 export type GetEventsIdQueryError = UtilsAPIError
 
+/**
+ * Get the event from db by ID.
+ * @summary Get an event.
+ */
 export function useGetEventsId<TData = Awaited<ReturnType<typeof getEventsId>>, TError = UtilsAPIError>(
   id: number,
   options: {
@@ -2475,6 +2685,10 @@ export function useGetEventsId<TData = Awaited<ReturnType<typeof getEventsId>>, 
   },
   queryClient?: QueryClient,
 ): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * Get the event from db by ID.
+ * @summary Get an event.
+ */
 export function useGetEventsId<TData = Awaited<ReturnType<typeof getEventsId>>, TError = UtilsAPIError>(
   id: number,
   options?: {
@@ -2490,15 +2704,19 @@ export function useGetEventsId<TData = Awaited<ReturnType<typeof getEventsId>>, 
   },
   queryClient?: QueryClient,
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * Get the event from db by ID.
+ * @summary Get an event.
+ */
 export function useGetEventsId<TData = Awaited<ReturnType<typeof getEventsId>>, TError = UtilsAPIError>(
   id: number,
   options?: { query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getEventsId>>, TError, TData>> },
   queryClient?: QueryClient,
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 /**
+ * Get the event from db by ID.
  * @summary Get an event.
  */
-
 export function useGetEventsId<TData = Awaited<ReturnType<typeof getEventsId>>, TError = UtilsAPIError>(
   id: number,
   options?: { query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getEventsId>>, TError, TData>> },
@@ -2547,6 +2765,11 @@ export const getGetEventsPageQueryOptions = <TData = Awaited<ReturnType<typeof g
 export type GetEventsPageQueryResult = NonNullable<Awaited<ReturnType<typeof getEventsPage>>>
 export type GetEventsPageQueryError = UtilsAPIError
 
+/**
+ * Returns a paginated event object. Page is one-based and required, with 12 rows by default and a maximum of 1000. Repeated namespace/name/kind/object_id values are ORed within each field; fields and inclusive time bounds are ANDed.
+ * Time bounds accept RFC3339 timestamps. Comparison precision depends on the database. Sort ties use ID in the same direction. next_page is null when there are no more events. include_total=true additionally returns total and total_pages, with total_pages=0 for no matches. Count and page can change under concurrent writes; separate requests are not a fixed snapshot.
+ * @summary list a page of events.
+ */
 export function useGetEventsPage<TData = Awaited<ReturnType<typeof getEventsPage>>, TError = UtilsAPIError>(
   params: GetEventsPageParams,
   options: {
@@ -2562,6 +2785,11 @@ export function useGetEventsPage<TData = Awaited<ReturnType<typeof getEventsPage
   },
   queryClient?: QueryClient,
 ): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * Returns a paginated event object. Page is one-based and required, with 12 rows by default and a maximum of 1000. Repeated namespace/name/kind/object_id values are ORed within each field; fields and inclusive time bounds are ANDed.
+ * Time bounds accept RFC3339 timestamps. Comparison precision depends on the database. Sort ties use ID in the same direction. next_page is null when there are no more events. include_total=true additionally returns total and total_pages, with total_pages=0 for no matches. Count and page can change under concurrent writes; separate requests are not a fixed snapshot.
+ * @summary list a page of events.
+ */
 export function useGetEventsPage<TData = Awaited<ReturnType<typeof getEventsPage>>, TError = UtilsAPIError>(
   params: GetEventsPageParams,
   options?: {
@@ -2577,15 +2805,21 @@ export function useGetEventsPage<TData = Awaited<ReturnType<typeof getEventsPage
   },
   queryClient?: QueryClient,
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * Returns a paginated event object. Page is one-based and required, with 12 rows by default and a maximum of 1000. Repeated namespace/name/kind/object_id values are ORed within each field; fields and inclusive time bounds are ANDed.
+ * Time bounds accept RFC3339 timestamps. Comparison precision depends on the database. Sort ties use ID in the same direction. next_page is null when there are no more events. include_total=true additionally returns total and total_pages, with total_pages=0 for no matches. Count and page can change under concurrent writes; separate requests are not a fixed snapshot.
+ * @summary list a page of events.
+ */
 export function useGetEventsPage<TData = Awaited<ReturnType<typeof getEventsPage>>, TError = UtilsAPIError>(
   params: GetEventsPageParams,
   options?: { query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getEventsPage>>, TError, TData>> },
   queryClient?: QueryClient,
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 /**
+ * Returns a paginated event object. Page is one-based and required, with 12 rows by default and a maximum of 1000. Repeated namespace/name/kind/object_id values are ORed within each field; fields and inclusive time bounds are ANDed.
+ * Time bounds accept RFC3339 timestamps. Comparison precision depends on the database. Sort ties use ID in the same direction. next_page is null when there are no more events. include_total=true additionally returns total and total_pages, with total_pages=0 for no matches. Count and page can change under concurrent writes; separate requests are not a fixed snapshot.
  * @summary list a page of events.
  */
-
 export function useGetEventsPage<TData = Awaited<ReturnType<typeof getEventsPage>>, TError = UtilsAPIError>(
   params: GetEventsPageParams,
   options?: { query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getEventsPage>>, TError, TData>> },
@@ -2642,6 +2876,10 @@ export const getGetEventsWorkflowUidQueryOptions = <
 export type GetEventsWorkflowUidQueryResult = NonNullable<Awaited<ReturnType<typeof getEventsWorkflowUid>>>
 export type GetEventsWorkflowUidQueryError = UtilsAPIError
 
+/**
+ * list all events for Workflow and related WorkflowNode.
+ * @summary cascadeFetchEventsForWorkflow list all events for Workflow and related WorkflowNode.
+ */
 export function useGetEventsWorkflowUid<
   TData = Awaited<ReturnType<typeof getEventsWorkflowUid>>,
   TError = UtilsAPIError,
@@ -2661,6 +2899,10 @@ export function useGetEventsWorkflowUid<
   },
   queryClient?: QueryClient,
 ): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * list all events for Workflow and related WorkflowNode.
+ * @summary cascadeFetchEventsForWorkflow list all events for Workflow and related WorkflowNode.
+ */
 export function useGetEventsWorkflowUid<
   TData = Awaited<ReturnType<typeof getEventsWorkflowUid>>,
   TError = UtilsAPIError,
@@ -2680,6 +2922,10 @@ export function useGetEventsWorkflowUid<
   },
   queryClient?: QueryClient,
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * list all events for Workflow and related WorkflowNode.
+ * @summary cascadeFetchEventsForWorkflow list all events for Workflow and related WorkflowNode.
+ */
 export function useGetEventsWorkflowUid<
   TData = Awaited<ReturnType<typeof getEventsWorkflowUid>>,
   TError = UtilsAPIError,
@@ -2690,9 +2936,9 @@ export function useGetEventsWorkflowUid<
   queryClient?: QueryClient,
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 /**
+ * list all events for Workflow and related WorkflowNode.
  * @summary cascadeFetchEventsForWorkflow list all events for Workflow and related WorkflowNode.
  */
-
 export function useGetEventsWorkflowUid<
   TData = Awaited<ReturnType<typeof getEventsWorkflowUid>>,
   TError = UtilsAPIError,
@@ -2759,6 +3005,7 @@ export type DeleteExperimentsMutationError = UtilsAPIError
 export type DeleteExperimentsMutationVariables = { params: DeleteExperimentsParams }
 
 /**
+ * Batch delete chaos experiments by uids.
  * @summary Batch delete chaos experiments.
  */
 export const useDeleteExperiments = <TError = UtilsAPIError, TContext = unknown>(
@@ -2816,6 +3063,10 @@ export const getGetExperimentsQueryOptions = <
 export type GetExperimentsQueryResult = NonNullable<Awaited<ReturnType<typeof getExperiments>>>
 export type GetExperimentsQueryError = UtilsAPIError
 
+/**
+ * Get chaos experiments from k8s clusters in real time.
+ * @summary List chaos experiments.
+ */
 export function useGetExperiments<TData = Awaited<ReturnType<typeof getExperiments>>, TError = UtilsAPIError>(
   params: undefined | GetExperimentsParams,
   options: {
@@ -2831,6 +3082,10 @@ export function useGetExperiments<TData = Awaited<ReturnType<typeof getExperimen
   },
   queryClient?: QueryClient,
 ): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * Get chaos experiments from k8s clusters in real time.
+ * @summary List chaos experiments.
+ */
 export function useGetExperiments<TData = Awaited<ReturnType<typeof getExperiments>>, TError = UtilsAPIError>(
   params?: GetExperimentsParams,
   options?: {
@@ -2846,15 +3101,19 @@ export function useGetExperiments<TData = Awaited<ReturnType<typeof getExperimen
   },
   queryClient?: QueryClient,
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * Get chaos experiments from k8s clusters in real time.
+ * @summary List chaos experiments.
+ */
 export function useGetExperiments<TData = Awaited<ReturnType<typeof getExperiments>>, TError = UtilsAPIError>(
   params?: GetExperimentsParams,
   options?: { query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getExperiments>>, TError, TData>> },
   queryClient?: QueryClient,
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 /**
+ * Get chaos experiments from k8s clusters in real time.
  * @summary List chaos experiments.
  */
-
 export function useGetExperiments<TData = Awaited<ReturnType<typeof getExperiments>>, TError = UtilsAPIError>(
   params?: GetExperimentsParams,
   options?: { query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getExperiments>>, TError, TData>> },
@@ -2922,6 +3181,7 @@ export type PostExperimentsMutationError = UtilsAPIError
 export type PostExperimentsMutationVariables = { data: PostExperimentsBody }
 
 /**
+ * Pass a JSON object to create a new chaos experiment. The schema for JSON is the same as the YAML schema for the Kubernetes object.
  * @summary Create a new chaos experiment.
  */
 export const usePostExperiments = <TError = UtilsAPIError, TContext = unknown>(
@@ -2991,6 +3251,7 @@ export type DeleteExperimentsUidMutationError = UtilsAPIError
 export type DeleteExperimentsUidMutationVariables = { uid: string; params?: DeleteExperimentsUidParams }
 
 /**
+ * Delete the chaos experiment by uid.
  * @summary Delete a chaos experiment.
  */
 export const useDeleteExperimentsUid = <TError = UtilsAPIError, TContext = unknown>(
@@ -3053,6 +3314,10 @@ export const getGetExperimentsUidQueryOptions = <
 export type GetExperimentsUidQueryResult = NonNullable<Awaited<ReturnType<typeof getExperimentsUid>>>
 export type GetExperimentsUidQueryError = UtilsAPIError
 
+/**
+ * Get the chaos experiment's detail by uid.
+ * @summary Get a chaos experiment.
+ */
 export function useGetExperimentsUid<TData = Awaited<ReturnType<typeof getExperimentsUid>>, TError = UtilsAPIError>(
   uid: string,
   options: {
@@ -3068,6 +3333,10 @@ export function useGetExperimentsUid<TData = Awaited<ReturnType<typeof getExperi
   },
   queryClient?: QueryClient,
 ): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * Get the chaos experiment's detail by uid.
+ * @summary Get a chaos experiment.
+ */
 export function useGetExperimentsUid<TData = Awaited<ReturnType<typeof getExperimentsUid>>, TError = UtilsAPIError>(
   uid: string,
   options?: {
@@ -3083,15 +3352,19 @@ export function useGetExperimentsUid<TData = Awaited<ReturnType<typeof getExperi
   },
   queryClient?: QueryClient,
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * Get the chaos experiment's detail by uid.
+ * @summary Get a chaos experiment.
+ */
 export function useGetExperimentsUid<TData = Awaited<ReturnType<typeof getExperimentsUid>>, TError = UtilsAPIError>(
   uid: string,
   options?: { query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getExperimentsUid>>, TError, TData>> },
   queryClient?: QueryClient,
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 /**
+ * Get the chaos experiment's detail by uid.
  * @summary Get a chaos experiment.
  */
-
 export function useGetExperimentsUid<TData = Awaited<ReturnType<typeof getExperimentsUid>>, TError = UtilsAPIError>(
   uid: string,
   options?: { query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getExperimentsUid>>, TError, TData>> },
@@ -3154,6 +3427,7 @@ export type PutExperimentsPauseUidMutationError = UtilsAPIError
 export type PutExperimentsPauseUidMutationVariables = { uid: string }
 
 /**
+ * Pause a chaos experiment.
  * @summary Pause a chaos experiment.
  */
 export const usePutExperimentsPauseUid = <TError = UtilsAPIError, TContext = unknown>(
@@ -3223,6 +3497,7 @@ export type PutExperimentsStartUidMutationError = UtilsAPIError
 export type PutExperimentsStartUidMutationVariables = { uid: string }
 
 /**
+ * Start a chaos experiment.
  * @summary Start a chaos experiment.
  */
 export const usePutExperimentsStartUid = <TError = UtilsAPIError, TContext = unknown>(
@@ -3280,6 +3555,10 @@ export const getGetExperimentsStateQueryOptions = <
 export type GetExperimentsStateQueryResult = NonNullable<Awaited<ReturnType<typeof getExperimentsState>>>
 export type GetExperimentsStateQueryError = UtilsAPIError
 
+/**
+ * Get the status of all experiments.
+ * @summary Get the status of all experiments.
+ */
 export function useGetExperimentsState<TData = Awaited<ReturnType<typeof getExperimentsState>>, TError = UtilsAPIError>(
   params: undefined | GetExperimentsStateParams,
   options: {
@@ -3295,6 +3574,10 @@ export function useGetExperimentsState<TData = Awaited<ReturnType<typeof getExpe
   },
   queryClient?: QueryClient,
 ): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * Get the status of all experiments.
+ * @summary Get the status of all experiments.
+ */
 export function useGetExperimentsState<TData = Awaited<ReturnType<typeof getExperimentsState>>, TError = UtilsAPIError>(
   params?: GetExperimentsStateParams,
   options?: {
@@ -3310,15 +3593,19 @@ export function useGetExperimentsState<TData = Awaited<ReturnType<typeof getExpe
   },
   queryClient?: QueryClient,
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * Get the status of all experiments.
+ * @summary Get the status of all experiments.
+ */
 export function useGetExperimentsState<TData = Awaited<ReturnType<typeof getExperimentsState>>, TError = UtilsAPIError>(
   params?: GetExperimentsStateParams,
   options?: { query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getExperimentsState>>, TError, TData>> },
   queryClient?: QueryClient,
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 /**
+ * Get the status of all experiments.
  * @summary Get the status of all experiments.
  */
-
 export function useGetExperimentsState<TData = Awaited<ReturnType<typeof getExperimentsState>>, TError = UtilsAPIError>(
   params?: GetExperimentsStateParams,
   options?: { query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getExperimentsState>>, TError, TData>> },
@@ -3380,6 +3667,7 @@ export type DeleteSchedulesMutationError = UtilsAPIError
 export type DeleteSchedulesMutationVariables = { params: DeleteSchedulesParams }
 
 /**
+ * Batch delete schedules by uids.
  * @summary Batch delete schedules.
  */
 export const useDeleteSchedules = <TError = UtilsAPIError, TContext = unknown>(
@@ -3433,6 +3721,10 @@ export const getGetSchedulesQueryOptions = <TData = Awaited<ReturnType<typeof ge
 export type GetSchedulesQueryResult = NonNullable<Awaited<ReturnType<typeof getSchedules>>>
 export type GetSchedulesQueryError = UtilsAPIError
 
+/**
+ * Get chaos schedules from k8s cluster in real time.
+ * @summary List chaos schedules.
+ */
 export function useGetSchedules<TData = Awaited<ReturnType<typeof getSchedules>>, TError = UtilsAPIError>(
   params: undefined | GetSchedulesParams,
   options: {
@@ -3448,6 +3740,10 @@ export function useGetSchedules<TData = Awaited<ReturnType<typeof getSchedules>>
   },
   queryClient?: QueryClient,
 ): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * Get chaos schedules from k8s cluster in real time.
+ * @summary List chaos schedules.
+ */
 export function useGetSchedules<TData = Awaited<ReturnType<typeof getSchedules>>, TError = UtilsAPIError>(
   params?: GetSchedulesParams,
   options?: {
@@ -3463,15 +3759,19 @@ export function useGetSchedules<TData = Awaited<ReturnType<typeof getSchedules>>
   },
   queryClient?: QueryClient,
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * Get chaos schedules from k8s cluster in real time.
+ * @summary List chaos schedules.
+ */
 export function useGetSchedules<TData = Awaited<ReturnType<typeof getSchedules>>, TError = UtilsAPIError>(
   params?: GetSchedulesParams,
   options?: { query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getSchedules>>, TError, TData>> },
   queryClient?: QueryClient,
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 /**
+ * Get chaos schedules from k8s cluster in real time.
  * @summary List chaos schedules.
  */
-
 export function useGetSchedules<TData = Awaited<ReturnType<typeof getSchedules>>, TError = UtilsAPIError>(
   params?: GetSchedulesParams,
   options?: { query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getSchedules>>, TError, TData>> },
@@ -3534,6 +3834,7 @@ export type PostSchedulesMutationError = UtilsAPIError
 export type PostSchedulesMutationVariables = { data: V1alpha1Schedule }
 
 /**
+ * Pass a JSON object to create a new schedule. The schema for JSON is the same as the YAML schema for the Kubernetes object.
  * @summary Create a new schedule.
  */
 export const usePostSchedules = <TError = UtilsAPIError, TContext = unknown>(
@@ -3598,6 +3899,7 @@ export type DeleteSchedulesUidMutationError = UtilsAPIError
 export type DeleteSchedulesUidMutationVariables = { uid: string }
 
 /**
+ * Delete the schedule by uid.
  * @summary Delete a schedule.
  */
 export const useDeleteSchedulesUid = <TError = UtilsAPIError, TContext = unknown>(
@@ -3660,6 +3962,10 @@ export const getGetSchedulesUidQueryOptions = <
 export type GetSchedulesUidQueryResult = NonNullable<Awaited<ReturnType<typeof getSchedulesUid>>>
 export type GetSchedulesUidQueryError = UtilsAPIError
 
+/**
+ * Get the schedule's detail by uid.
+ * @summary Get a schedule.
+ */
 export function useGetSchedulesUid<TData = Awaited<ReturnType<typeof getSchedulesUid>>, TError = UtilsAPIError>(
   uid: string,
   options: {
@@ -3675,6 +3981,10 @@ export function useGetSchedulesUid<TData = Awaited<ReturnType<typeof getSchedule
   },
   queryClient?: QueryClient,
 ): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * Get the schedule's detail by uid.
+ * @summary Get a schedule.
+ */
 export function useGetSchedulesUid<TData = Awaited<ReturnType<typeof getSchedulesUid>>, TError = UtilsAPIError>(
   uid: string,
   options?: {
@@ -3690,15 +4000,19 @@ export function useGetSchedulesUid<TData = Awaited<ReturnType<typeof getSchedule
   },
   queryClient?: QueryClient,
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * Get the schedule's detail by uid.
+ * @summary Get a schedule.
+ */
 export function useGetSchedulesUid<TData = Awaited<ReturnType<typeof getSchedulesUid>>, TError = UtilsAPIError>(
   uid: string,
   options?: { query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getSchedulesUid>>, TError, TData>> },
   queryClient?: QueryClient,
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 /**
+ * Get the schedule's detail by uid.
  * @summary Get a schedule.
  */
-
 export function useGetSchedulesUid<TData = Awaited<ReturnType<typeof getSchedulesUid>>, TError = UtilsAPIError>(
   uid: string,
   options?: { query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getSchedulesUid>>, TError, TData>> },
@@ -3761,6 +4075,7 @@ export type PutSchedulesPauseUidMutationError = UtilsAPIError
 export type PutSchedulesPauseUidMutationVariables = { uid: string }
 
 /**
+ * Pause a schedule.
  * @summary Pause a schedule.
  */
 export const usePutSchedulesPauseUid = <TError = UtilsAPIError, TContext = unknown>(
@@ -3830,6 +4145,7 @@ export type PutSchedulesStartUidMutationError = UtilsAPIError
 export type PutSchedulesStartUidMutationVariables = { uid: string }
 
 /**
+ * Start a schedule.
  * @summary Start a schedule.
  */
 export const usePutSchedulesStartUid = <TError = UtilsAPIError, TContext = unknown>(
@@ -3892,6 +4208,10 @@ export const getGetTemplatesStatuschecksQueryOptions = <
 export type GetTemplatesStatuschecksQueryResult = NonNullable<Awaited<ReturnType<typeof getTemplatesStatuschecks>>>
 export type GetTemplatesStatuschecksQueryError = UtilsAPIError
 
+/**
+ * Get status check templates from k8s cluster in real time.
+ * @summary List status check templates.
+ */
 export function useGetTemplatesStatuschecks<
   TData = Awaited<ReturnType<typeof getTemplatesStatuschecks>>,
   TError = UtilsAPIError,
@@ -3910,6 +4230,10 @@ export function useGetTemplatesStatuschecks<
   },
   queryClient?: QueryClient,
 ): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * Get status check templates from k8s cluster in real time.
+ * @summary List status check templates.
+ */
 export function useGetTemplatesStatuschecks<
   TData = Awaited<ReturnType<typeof getTemplatesStatuschecks>>,
   TError = UtilsAPIError,
@@ -3928,6 +4252,10 @@ export function useGetTemplatesStatuschecks<
   },
   queryClient?: QueryClient,
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * Get status check templates from k8s cluster in real time.
+ * @summary List status check templates.
+ */
 export function useGetTemplatesStatuschecks<
   TData = Awaited<ReturnType<typeof getTemplatesStatuschecks>>,
   TError = UtilsAPIError,
@@ -3937,9 +4265,9 @@ export function useGetTemplatesStatuschecks<
   queryClient?: QueryClient,
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 /**
+ * Get status check templates from k8s cluster in real time.
  * @summary List status check templates.
  */
-
 export function useGetTemplatesStatuschecks<
   TData = Awaited<ReturnType<typeof getTemplatesStatuschecks>>,
   TError = UtilsAPIError,
@@ -4011,6 +4339,7 @@ export type PostTemplatesStatuschecksMutationError = UtilsAPIError
 export type PostTemplatesStatuschecksMutationVariables = { data: TypesStatusCheckTemplate }
 
 /**
+ * Pass a JSON object to create a new status check template.
  * @summary Create a new status check template.
  */
 export const usePostTemplatesStatuschecks = <TError = UtilsAPIError, TContext = unknown>(
@@ -4091,6 +4420,7 @@ export type DeleteTemplatesStatuschecksStatuscheckMutationVariables = {
 }
 
 /**
+ * Delete the status check template by namespaced name.
  * @summary Delete a status check template.
  */
 export const useDeleteTemplatesStatuschecksStatuscheck = <TError = UtilsAPIError, TContext = unknown>(
@@ -4160,6 +4490,10 @@ export type GetTemplatesStatuschecksStatuscheckQueryResult = NonNullable<
 >
 export type GetTemplatesStatuschecksStatuscheckQueryError = UtilsAPIError
 
+/**
+ * Get the status check template's detail by namespaced name.
+ * @summary Get a status check template.
+ */
 export function useGetTemplatesStatuschecksStatuscheck<
   TData = Awaited<ReturnType<typeof getTemplatesStatuschecksStatuscheck>>,
   TError = UtilsAPIError,
@@ -4178,6 +4512,10 @@ export function useGetTemplatesStatuschecksStatuscheck<
   },
   queryClient?: QueryClient,
 ): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * Get the status check template's detail by namespaced name.
+ * @summary Get a status check template.
+ */
 export function useGetTemplatesStatuschecksStatuscheck<
   TData = Awaited<ReturnType<typeof getTemplatesStatuschecksStatuscheck>>,
   TError = UtilsAPIError,
@@ -4196,6 +4534,10 @@ export function useGetTemplatesStatuschecksStatuscheck<
   },
   queryClient?: QueryClient,
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * Get the status check template's detail by namespaced name.
+ * @summary Get a status check template.
+ */
 export function useGetTemplatesStatuschecksStatuscheck<
   TData = Awaited<ReturnType<typeof getTemplatesStatuschecksStatuscheck>>,
   TError = UtilsAPIError,
@@ -4207,9 +4549,9 @@ export function useGetTemplatesStatuschecksStatuscheck<
   queryClient?: QueryClient,
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 /**
+ * Get the status check template's detail by namespaced name.
  * @summary Get a status check template.
  */
-
 export function useGetTemplatesStatuschecksStatuscheck<
   TData = Awaited<ReturnType<typeof getTemplatesStatuschecksStatuscheck>>,
   TError = UtilsAPIError,
@@ -4291,6 +4633,7 @@ export type PutTemplatesStatuschecksStatuscheckMutationError = UtilsAPIError
 export type PutTemplatesStatuschecksStatuscheckMutationVariables = { data: TypesStatusCheckTemplate }
 
 /**
+ * Update a status check template by namespaced name.
  * @summary Update a status check template.
  */
 export const usePutTemplatesStatuschecksStatuscheck = <TError = UtilsAPIError, TContext = unknown>(
@@ -4344,6 +4687,10 @@ export const getGetWorkflowsQueryOptions = <TData = Awaited<ReturnType<typeof ge
 export type GetWorkflowsQueryResult = NonNullable<Awaited<ReturnType<typeof getWorkflows>>>
 export type GetWorkflowsQueryError = UtilsAPIError
 
+/**
+ * List workflows from Kubernetes cluster.
+ * @summary List workflows from Kubernetes cluster.
+ */
 export function useGetWorkflows<TData = Awaited<ReturnType<typeof getWorkflows>>, TError = UtilsAPIError>(
   params: undefined | GetWorkflowsParams,
   options: {
@@ -4359,6 +4706,10 @@ export function useGetWorkflows<TData = Awaited<ReturnType<typeof getWorkflows>>
   },
   queryClient?: QueryClient,
 ): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * List workflows from Kubernetes cluster.
+ * @summary List workflows from Kubernetes cluster.
+ */
 export function useGetWorkflows<TData = Awaited<ReturnType<typeof getWorkflows>>, TError = UtilsAPIError>(
   params?: GetWorkflowsParams,
   options?: {
@@ -4374,15 +4725,19 @@ export function useGetWorkflows<TData = Awaited<ReturnType<typeof getWorkflows>>
   },
   queryClient?: QueryClient,
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * List workflows from Kubernetes cluster.
+ * @summary List workflows from Kubernetes cluster.
+ */
 export function useGetWorkflows<TData = Awaited<ReturnType<typeof getWorkflows>>, TError = UtilsAPIError>(
   params?: GetWorkflowsParams,
   options?: { query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getWorkflows>>, TError, TData>> },
   queryClient?: QueryClient,
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 /**
+ * List workflows from Kubernetes cluster.
  * @summary List workflows from Kubernetes cluster.
  */
-
 export function useGetWorkflows<TData = Awaited<ReturnType<typeof getWorkflows>>, TError = UtilsAPIError>(
   params?: GetWorkflowsParams,
   options?: { query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getWorkflows>>, TError, TData>> },
@@ -4445,6 +4800,7 @@ export type PostWorkflowsMutationError = UtilsAPIError
 export type PostWorkflowsMutationVariables = { data: V1alpha1Workflow }
 
 /**
+ * Create a new workflow.
  * @summary Create a new workflow.
  */
 export const usePostWorkflows = <TError = UtilsAPIError, TContext = unknown>(
@@ -4509,6 +4865,7 @@ export type DeleteWorkflowsUidMutationError = UtilsAPIError
 export type DeleteWorkflowsUidMutationVariables = { uid: string }
 
 /**
+ * Delete the specified workflow.
  * @summary Delete the specified workflow.
  */
 export const useDeleteWorkflowsUid = <TError = UtilsAPIError, TContext = unknown>(
@@ -4571,6 +4928,10 @@ export const getGetWorkflowsUidQueryOptions = <
 export type GetWorkflowsUidQueryResult = NonNullable<Awaited<ReturnType<typeof getWorkflowsUid>>>
 export type GetWorkflowsUidQueryError = UtilsAPIError
 
+/**
+ * Get detailed information about the specified workflow. If that object is not existed in kubernetes, it will only return ths persisted data in the database.
+ * @summary Get detailed information about the specified workflow.
+ */
 export function useGetWorkflowsUid<TData = Awaited<ReturnType<typeof getWorkflowsUid>>, TError = UtilsAPIError>(
   uid: string,
   options: {
@@ -4586,6 +4947,10 @@ export function useGetWorkflowsUid<TData = Awaited<ReturnType<typeof getWorkflow
   },
   queryClient?: QueryClient,
 ): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * Get detailed information about the specified workflow. If that object is not existed in kubernetes, it will only return ths persisted data in the database.
+ * @summary Get detailed information about the specified workflow.
+ */
 export function useGetWorkflowsUid<TData = Awaited<ReturnType<typeof getWorkflowsUid>>, TError = UtilsAPIError>(
   uid: string,
   options?: {
@@ -4601,15 +4966,19 @@ export function useGetWorkflowsUid<TData = Awaited<ReturnType<typeof getWorkflow
   },
   queryClient?: QueryClient,
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * Get detailed information about the specified workflow. If that object is not existed in kubernetes, it will only return ths persisted data in the database.
+ * @summary Get detailed information about the specified workflow.
+ */
 export function useGetWorkflowsUid<TData = Awaited<ReturnType<typeof getWorkflowsUid>>, TError = UtilsAPIError>(
   uid: string,
   options?: { query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getWorkflowsUid>>, TError, TData>> },
   queryClient?: QueryClient,
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 /**
+ * Get detailed information about the specified workflow. If that object is not existed in kubernetes, it will only return ths persisted data in the database.
  * @summary Get detailed information about the specified workflow.
  */
-
 export function useGetWorkflowsUid<TData = Awaited<ReturnType<typeof getWorkflowsUid>>, TError = UtilsAPIError>(
   uid: string,
   options?: { query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getWorkflowsUid>>, TError, TData>> },
@@ -4677,6 +5046,7 @@ export type PutWorkflowsUidMutationError = UtilsAPIError
 export type PutWorkflowsUidMutationVariables = { uid: string; data: V1alpha1Workflow }
 
 /**
+ * Update a workflow.
  * @summary Update a workflow.
  */
 export const usePutWorkflowsUid = <TError = UtilsAPIError, TContext = unknown>(
@@ -4754,6 +5124,7 @@ export type PostWorkflowsParseTaskHttpMutationError = UtilsAPIError
 export type PostWorkflowsParseTaskHttpMutationVariables = { data: V1alpha1Template }
 
 /**
+ * Parse the rendered task back to the original request
  * @summary Parse the rendered task back to the original request
  */
 export const usePostWorkflowsParseTaskHttp = <TError = UtilsAPIError, TContext = unknown>(
@@ -4831,6 +5202,7 @@ export type PostWorkflowsRenderTaskHttpMutationError = UtilsAPIError
 export type PostWorkflowsRenderTaskHttpMutationVariables = { data: CurlRequestForm }
 
 /**
+ * Render a task which sends HTTP request
  * @summary Render a task which sends HTTP request
  */
 export const usePostWorkflowsRenderTaskHttp = <TError = UtilsAPIError, TContext = unknown>(
@@ -4908,6 +5280,7 @@ export type PostWorkflowsValidateTaskHttpMutationError = UtilsAPIError
 export type PostWorkflowsValidateTaskHttpMutationVariables = { data: V1alpha1Template }
 
 /**
+ * Validate the given template is a valid rendered HTTP Task
  * @summary Validate the given template is a valid rendered HTTP Task
  */
 export const usePostWorkflowsValidateTaskHttp = <TError = UtilsAPIError, TContext = unknown>(

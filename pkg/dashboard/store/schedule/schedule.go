@@ -52,18 +52,29 @@ type Store struct {
 
 // ListMeta implements the core.ScheduleStore.ListMeta method.
 func (e *Store) ListMeta(ctx context.Context, namespace, name string, archived bool) ([]*core.ScheduleMeta, error) {
-	db := e.db.WithContext(ctx).Model(&core.Schedule{})
-	sches := make([]*core.ScheduleMeta, 0)
+	var schedules []*core.ScheduleMeta
+	if err := e.listQuery(ctx, namespace, name, archived).Find(&schedules).Error; err != nil {
+		return nil, err
+	}
+	return schedules, nil
+}
+
+// ListArchived implements the core.ScheduleStore.ListArchived method.
+func (e *Store) ListArchived(ctx context.Context, namespace, name string) ([]*core.Schedule, error) {
+	var schedules []*core.Schedule
+	if err := e.listQuery(ctx, namespace, name, true).Find(&schedules).Error; err != nil {
+		return nil, err
+	}
+	return schedules, nil
+}
+
+func (e *Store) listQuery(ctx context.Context, namespace, name string, archived bool) *gorm.DB {
+	db := e.db.WithContext(ctx).Model(&core.Schedule{}).Where("archived = ?", archived)
 	query, args := utils.ConstructQueryArgs("", namespace, name, "")
 	if query != "" {
 		db = db.Where(query, args...)
 	}
-
-	if err := db.Where("archived = ?", archived).Find(&sches).Error; err != nil {
-		return nil, err
-	}
-
-	return sches, nil
+	return db
 }
 
 // FindByUID implements the core.ScheduleStore.FindByUID method.

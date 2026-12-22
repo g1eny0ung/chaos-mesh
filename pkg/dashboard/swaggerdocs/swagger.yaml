@@ -254,6 +254,7 @@ definitions:
         - $ref: '#/definitions/github_com_chaos-mesh_chaos-mesh_api_v1alpha1.BlockDelaySpec'
         description: |-
           Delay defines the delay distribution.
+          +ui:form:when=action=='delay'
           +optional
       duration:
         description: |-
@@ -321,8 +322,7 @@ definitions:
         type: array
       workers:
         description: |-
-          Workers specifies N workers to apply the stressor.
-          Maximum 8192 workers can run by stress-ng
+          Number of workers to run, up to 8192.
           +kubebuilder:validation:Maximum=8192
         type: integer
     type: object
@@ -563,7 +563,7 @@ definitions:
       fill-by-fallocate:
         description: |-
           fill disk by fallocate
-          +ui:form:default=true
+          +ui:form:default=false
         type: boolean
       path:
         description: |-
@@ -1841,9 +1841,8 @@ definitions:
         type: array
       size:
         description: |-
-          Size specifies N bytes consumed per vm worker, default is the total available memory.
-          One can specify the size as % of total available memory or in units of B, KB/KiB,
-          MB/MiB, GB/GiB, TB/TiB.
+          Total memory to allocate across all workers. Set a positive size here or with --size in options.
+          Use a fixed amount such as 64MiB or a whole percentage from 1% to 100%.
           +optional
         type: string
       time:
@@ -1856,8 +1855,7 @@ definitions:
         type: string
       workers:
         description: |-
-          Workers specifies N workers to apply the stressor.
-          Maximum 8192 workers can run by stress-ng
+          Number of workers to run, up to 8192.
           +kubebuilder:validation:Maximum=8192
         type: integer
     type: object
@@ -4106,6 +4104,8 @@ definitions:
         type: string
       namespace:
         type: string
+      nodeName:
+        type: string
       state:
         type: string
     type: object
@@ -4121,6 +4121,21 @@ definitions:
         type: string
       status:
         $ref: '#/definitions/github_com_chaos-mesh_chaos-mesh_pkg_status.ScheduleStatus'
+      uid:
+        type: string
+    type: object
+  github_com_chaos-mesh_chaos-mesh_pkg_dashboard_apiserver_types.ScheduleArchive:
+    properties:
+      created_at:
+        type: string
+      kind:
+        type: string
+      name:
+        type: string
+      namespace:
+        type: string
+      schedule_type:
+        type: string
       uid:
         type: string
     type: object
@@ -4142,8 +4157,23 @@ definitions:
         type: string
       namespace:
         type: string
+      runs:
+        items:
+          $ref: '#/definitions/github_com_chaos-mesh_chaos-mesh_pkg_dashboard_apiserver_types.ScheduleRun'
+        type: array
       status:
         $ref: '#/definitions/github_com_chaos-mesh_chaos-mesh_pkg_status.ScheduleStatus'
+      uid:
+        type: string
+    type: object
+  github_com_chaos-mesh_chaos-mesh_pkg_dashboard_apiserver_types.ScheduleRun:
+    properties:
+      created_at:
+        type: string
+      name:
+        type: string
+      status:
+        type: string
       uid:
         type: string
     type: object
@@ -4210,6 +4240,8 @@ definitions:
     type: object
   github_com_chaos-mesh_chaos-mesh_pkg_dashboard_core.ConditionalBranch:
     properties:
+      evaluation_result:
+        type: string
       expression:
         type: string
       name:
@@ -4282,16 +4314,24 @@ definitions:
         items:
           $ref: '#/definitions/github_com_chaos-mesh_chaos-mesh_pkg_dashboard_core.ConditionalBranch'
         type: array
+      deadline:
+        type: string
+      exit_code:
+        type: integer
       name:
         type: string
       parallel:
         items:
           $ref: '#/definitions/github_com_chaos-mesh_chaos-mesh_pkg_dashboard_core.NodeNameWithTemplate'
         type: array
+      reason:
+        type: string
       serial:
         items:
           $ref: '#/definitions/github_com_chaos-mesh_chaos-mesh_pkg_dashboard_core.NodeNameWithTemplate'
         type: array
+      started_at:
+        type: string
       state:
         $ref: '#/definitions/github_com_chaos-mesh_chaos-mesh_pkg_dashboard_core.NodeState'
       template:
@@ -4313,11 +4353,13 @@ definitions:
     - Running
     - Succeed
     - Failed
+    - Aborted
     type: string
     x-enum-varnames:
     - NodeRunning
     - NodeSucceed
     - NodeFailed
+    - NodeAborted
   github_com_chaos-mesh_chaos-mesh_pkg_dashboard_core.NodeType:
     enum:
     - ChaosNode
@@ -8635,7 +8677,7 @@ paths:
           description: OK
           schema:
             items:
-              $ref: '#/definitions/github_com_chaos-mesh_chaos-mesh_pkg_dashboard_apiserver_types.Archive'
+              $ref: '#/definitions/github_com_chaos-mesh_chaos-mesh_pkg_dashboard_apiserver_types.ScheduleArchive'
             type: array
         "500":
           description: Internal Server Error

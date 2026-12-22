@@ -89,7 +89,7 @@ type ClientsPool struct {
 	sync.RWMutex
 
 	scheme      *runtime.Scheme
-	localConfig *rest.Config
+	baseConfig  *rest.Config
 	clients     *lru.Cache[string, pkgclient.Client]
 	authClients *lru.Cache[string, *authorizationv1.AuthorizationV1Client]
 }
@@ -107,7 +107,7 @@ func NewClientPool(localConfig *rest.Config, scheme *runtime.Scheme, maxClientNu
 	}
 
 	return &ClientsPool{
-		localConfig: localConfig,
+		baseConfig:  rest.AnonymousClientConfig(localConfig),
 		scheme:      scheme,
 		clients:     clients,
 		authClients: authClients,
@@ -128,9 +128,8 @@ func (c *ClientsPool) Client(token string) (pkgclient.Client, error) {
 		return value, nil
 	}
 
-	config := rest.CopyConfig(c.localConfig)
+	config := rest.CopyConfig(c.baseConfig)
 	config.BearerToken = token
-	config.BearerTokenFile = ""
 
 	newFunc := pkgclient.New
 
@@ -163,9 +162,8 @@ func (c *ClientsPool) AuthClient(token string) (authorizationv1.AuthorizationV1I
 		return value, nil
 	}
 
-	config := rest.CopyConfig(c.localConfig)
+	config := rest.CopyConfig(c.baseConfig)
 	config.BearerToken = token
-	config.BearerTokenFile = ""
 
 	authCli, err := authorizationv1.NewForConfig(config)
 	if err != nil {

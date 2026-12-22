@@ -14,17 +14,16 @@
  * limitations under the License.
  *
  */
-import { isPrivilegeError } from '@/api/interceptors'
-import { Alert } from '@mui/material'
-import { isAxiosError } from 'axios'
+import { isNotFound, isPermissionDenied } from '@/api/queryUtils'
+import { Alert } from '@mui/joy'
 
 import { T } from '@/components/T'
 
 export default function ReadError({ error, denied = false }: { error?: unknown; denied?: boolean }) {
-  const missing = isAxiosError(error) && error.response?.status === 404
-  const forbidden = denied || isPrivilegeError(error)
+  const missing = isNotFound(error)
+  const forbidden = denied || isPermissionDenied(error)
   return (
-    <Alert severity={forbidden || missing ? 'warning' : 'error'}>
+    <Alert role="alert" color={forbidden || missing ? 'warning' : 'danger'}>
       <T id={forbidden ? 'common.readDenied' : missing ? 'common.readMissing' : 'common.readFailed'} />
     </Alert>
   )

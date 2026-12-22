@@ -524,9 +524,10 @@ func Test_convertWorkflowNode(t *testing.T) {
 				},
 			},
 			want: Node{
-				Name:  "the-entry-0",
-				Type:  SerialNode,
-				State: NodeSucceed,
+				Name:   "the-entry-0",
+				Type:   SerialNode,
+				State:  NodeSucceed,
+				Reason: "unit test mocked true",
 				Serial: []NodeNameWithTemplate{
 					{Name: "", Template: "unimportant-task-0"},
 				},
@@ -561,6 +562,7 @@ func Test_convertWorkflowNode(t *testing.T) {
 				Name:     "deadline-exceed-node-0",
 				Type:     ChaosNode,
 				State:    NodeSucceed,
+				Reason:   "unit test mocked true",
 				Serial:   nil,
 				Parallel: nil,
 				Template: "deadline-exceed-node",
@@ -594,9 +596,10 @@ func Test_convertWorkflowNode(t *testing.T) {
 				},
 			},
 			want: Node{
-				Name:  "the-entry-0",
-				Type:  SerialNode,
-				State: NodeSucceed,
+				Name:   "the-entry-0",
+				Type:   SerialNode,
+				State:  NodeSucceed,
+				Reason: "unit test mocked true",
 				Serial: []NodeNameWithTemplate{
 					{Name: "", Template: "unimportant-task-0"},
 				},
@@ -656,14 +659,16 @@ func Test_convertWorkflowNode(t *testing.T) {
 				State: NodeRunning,
 				ConditionalBranches: []ConditionalBranch{
 					{
-						Template:   "one-node",
-						Name:       "",
-						Expression: "exitCode == 0",
+						Template:         "one-node",
+						Name:             "",
+						Expression:       "exitCode == 0",
+						EvaluationResult: "False",
 					},
 					{
-						Template:   "another-node",
-						Name:       "another-node-0",
-						Expression: "exitCode != 0",
+						Template:         "another-node",
+						Name:             "another-node-0",
+						Expression:       "exitCode != 0",
+						EvaluationResult: "True",
 					},
 				},
 				Template: "mocking-task-node",
@@ -748,13 +753,13 @@ func Test_composeParallelTaskAndNodes(t *testing.T) {
 			},
 			want: []NodeNameWithTemplate{
 				{
-					Name:     "node-a-instance",
+					Name:     "node-a-another_instance",
 					Template: "node-a",
 				}, {
 					Name:     "",
 					Template: "node-b",
 				}, {
-					Name:     "node-a-another_instance",
+					Name:     "node-a-instance",
 					Template: "node-a",
 				}, {
 					Name:     "",
@@ -768,7 +773,7 @@ func Test_composeParallelTaskAndNodes(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			if got := composeParallelTaskAndNodes(tt.args.children, tt.args.nodes); !reflect.DeepEqual(got, tt.want) {
+			if got := composeParallelTaskAndNodes(tt.args.children, groupChildNodes(tt.args.nodes, nil)); !reflect.DeepEqual(got, tt.want) {
 				t.Errorf("composeParallelTaskAndNodes() = %v, want %v", got, tt.want)
 			}
 		})
@@ -905,7 +910,7 @@ func Test_composeTaskConditionalBranches(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			if got := composeTaskConditionalBranches(tt.args.conditionalBranches, tt.args.nodes); !reflect.DeepEqual(got, tt.want) {
+			if got := composeTaskConditionalBranches(tt.args.conditionalBranches, groupChildNodes(tt.args.nodes, nil), nil); !reflect.DeepEqual(got, tt.want) {
 				t.Errorf("composeTaskConditionalBranches() = %v, want %v", got, tt.want)
 			}
 		})

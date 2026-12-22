@@ -14,156 +14,135 @@
  * limitations under the License.
  *
  */
-import { Branch } from '@/zustand/workflow'
-import { Box, Table, TableBody, TableRow, Typography } from '@mui/material'
+import type { V1alpha1Template } from '@/openapi/index.schemas'
+import { Box, Stack } from '@mui/joy'
+import { useIntl } from 'react-intl'
 
-import i18n from '@/components/T'
+import { workflowExperiment } from '@/lib/experimentCatalog'
 
-import ObjectConfiguration from '.'
-import { TableCell } from './common'
+import { FaultOverview, Rows } from './ResourceOverview'
+import { displayValue, secondsLabel } from './displayValue'
 
 interface NodeConfigurationProps {
-  template: any
+  template: V1alpha1Template
 }
 
-const SimpleNode = ({ template: t }: NodeConfigurationProps) => (
-  <Table size="small">
-    <TableBody>
-      <TableRow>
-        <TableCell>{i18n('common.name')}</TableCell>
-        <TableCell>
-          <Typography variant="body2" color="textSecondary">
-            {t.name}
-          </Typography>
-        </TableCell>
-      </TableRow>
-      <TableRow>
-        <TableCell>{i18n('newE.target.kind')}</TableCell>
-        <TableCell>
-          <Typography variant="body2" color="textSecondary">
-            {t.templateType}
-          </Typography>
-        </TableCell>
-      </TableRow>
-      {t.deadline && (
-        <TableRow>
-          <TableCell>{i18n('newW.node.deadline')}</TableCell>
-          <TableCell>
-            <Typography variant="body2" color="textSecondary">
-              {t.deadline}
-            </Typography>
-          </TableCell>
-        </TableRow>
-      )}
-    </TableBody>
-  </Table>
-)
+function checkEndpoint(value?: string) {
+  if (!value) return
 
-const Custom = ({ template: t }: NodeConfigurationProps) => {
-  const { container } = t.task
+  // Credentials and query parameters do not belong in the overview.
+  try {
+    const url = new URL(value)
+    if (url.protocol === 'http:' || url.protocol === 'https:') return url.origin + url.pathname
+  } catch {
+    return undefined
+  }
+}
 
+export function StatusCheckDetails({
+  check,
+  abortOnFailure,
+}: {
+  check?: V1alpha1Template['statusCheck']
+  abortOnFailure?: boolean
+}) {
+  const intl = useIntl()
+  const t = (id: string) => intl.formatMessage({ id })
+  if (!check) return null
+
+  const { http, mode = 'Synchronous' } = check
   return (
     <>
-      <Typography variant="subtitle2" gutterBottom>
-        {i18n('newE.steps.basic')}
-      </Typography>
-      <Table size="small">
-        <TableBody>
-          <TableRow>
-            <TableCell>{i18n('common.name')}</TableCell>
-            <TableCell>
-              <Typography variant="body2" color="textSecondary">
-                {t.name}
-              </Typography>
-            </TableCell>
-          </TableRow>
-        </TableBody>
-      </Table>
-      <Typography variant="subtitle2" gutterBottom>
-        {i18n('newW.node.container.title')}
-      </Typography>
-      <Table size="small">
-        <TableRow>
-          <TableCell>{i18n('common.name')}</TableCell>
-          <TableCell>
-            <Typography variant="body2" color="textSecondary">
-              {container.name}
-            </Typography>
-          </TableCell>
-        </TableRow>
-        <TableRow>
-          <TableCell>{i18n('newW.node.container.image')}</TableCell>
-          <TableCell>
-            <Typography variant="body2" color="textSecondary">
-              {container.image}
-            </Typography>
-          </TableCell>
-        </TableRow>
-        {container.command && (
-          <TableRow>
-            <TableCell>{i18n('newW.node.container.command')}</TableCell>
-            <TableCell>
-              {container.command.map((d: string, i: number) => (
-                <Typography key={i} variant="body2" color="textSecondary">
-                  - {d}
-                </Typography>
-              ))}
-            </TableCell>
-          </TableRow>
-        )}
-      </Table>
-      <Typography variant="subtitle2" gutterBottom>
-        {i18n('newW.node.conditionalBranches.title')}
-      </Typography>
-      {t.conditionalBranches &&
-        t.conditionalBranches.map((d: Branch, i: number) => (
-          <Box key={i}>
-            <Typography variant="subtitle2" gutterBottom>
-              {i18n('newW.node.conditionalBranches.branch')} {i + 1}
-            </Typography>
-            <Table size="small">
-              <TableRow>
-                <TableCell>{i18n('newW.node.conditionalBranches.target')}</TableCell>
-                <TableCell>
-                  <Typography variant="body2" color="textSecondary">
-                    {d.target}
-                  </Typography>
-                </TableCell>
-              </TableRow>
-              <TableRow>
-                <TableCell>{i18n('newW.node.conditionalBranches.expression')}</TableCell>
-                <TableCell>
-                  <Typography variant="body2" color="textSecondary">
-                    {d.expression}
-                  </Typography>
-                </TableCell>
-              </TableRow>
-            </Table>
-          </Box>
-        ))}
+      {http && (
+        <Rows
+          title={check.type ?? 'HTTP'}
+          rows={[
+            [t('fault.field.method'), http.method ?? 'GET'],
+            [t('fault.field.url'), checkEndpoint(http.url)],
+            [t('newWorkflow.node.statusCode'), http.criteria?.statusCode],
+            [t('workflow.celExpression'), http.criteria?.expression],
+          ]}
+        />
+      )}
+      <Rows
+        title={t('newExperiment.sections.runSettings')}
+        rows={[
+          [t('workflow.checkMode'), mode],
+          [t('common.duration'), check.duration],
+          [secondsLabel(intl, 'workflow.checkInterval'), displayValue(check.intervalSeconds)],
+          [secondsLabel(intl, 'workflow.checkTimeout'), displayValue(check.timeoutSeconds)],
+          [t('workflow.failureThreshold'), displayValue(check.failureThreshold)],
+          [t('workflow.successThreshold'), displayValue(check.successThreshold)],
+          [t('newWorkflow.node.history'), displayValue(check.recordsHistoryLimit)],
+          [t('workflow.abortOnFailure'), displayValue(abortOnFailure)],
+        ]}
+      />
     </>
   )
 }
 
-const NodeConfiguration: ReactFCWithChildren<NodeConfigurationProps> = ({ template: t }) => {
-  const rendered = () => {
-    switch (t.templateType) {
-      case 'Suspend':
-      case 'StatusCheck':
-      case 'Schedule':
-        return <SimpleNode template={t} />
-      case 'Task':
-        return <Custom template={t} />
-      default:
-        return (
-          <Box p={4.5}>
-            <ObjectConfiguration config={t} inNode vertical />
-          </Box>
-        )
-    }
-  }
-
-  return rendered()
+function formatArguments(parts?: string[]) {
+  return parts?.map((part) => JSON.stringify(part)).join(', ')
 }
 
-export default NodeConfiguration
+function TaskDetails({ template }: NodeConfigurationProps) {
+  const intl = useIntl()
+  const t = (id: string) => intl.formatMessage({ id })
+  const { task, conditionalBranches } = template
+  const container = task?.container
+
+  return (
+    <>
+      <Rows
+        title={t('newWorkflow.node.container.title')}
+        rows={[
+          [t('common.name'), container?.name],
+          [t('newWorkflow.node.container.image'), container?.image],
+          [t('newWorkflow.node.container.command'), formatArguments(container?.command)],
+          [t('fault.field.parameters'), formatArguments(container?.args)],
+          [t('workflow.serviceAccount'), task?.serviceAccountName],
+          [t('k8s.nodeSelectors'), displayValue(task?.nodeSelector)],
+        ]}
+      />
+      {conditionalBranches?.map(({ target, expression }, index) => (
+        <Rows
+          key={index}
+          title={`${t('newWorkflow.node.conditionalBranches.branch')} ${index + 1}`}
+          rows={[
+            [t('newWorkflow.node.conditionalBranches.target'), target],
+            [t('newWorkflow.node.conditionalBranches.expression'), expression || t('workflow.always')],
+          ]}
+        />
+      ))}
+    </>
+  )
+}
+
+export default function NodeConfiguration({ template }: NodeConfigurationProps) {
+  const intl = useIntl()
+  const t = (id: string) => intl.formatMessage({ id })
+  const { templateType: kind, schedule } = template
+  const fault = kind === 'Schedule' ? undefined : workflowExperiment(template).spec
+
+  return (
+    <Stack spacing={3} sx={{ '--overview-field-columns': 'min(35%, 11rem) minmax(0, 1fr)', '& dl': { rowGap: 1.5 } }}>
+      <Box sx={{ container: 'overview / inline-size' }}>
+        <Rows
+          rows={[
+            [t('workflow.nodeType'), kind],
+            [t(kind === 'Suspend' ? 'common.duration' : 'newWorkflow.node.deadline'), template.deadline],
+            [t('workflow.children'), displayValue(template.children)],
+          ]}
+        />
+      </Box>
+      {kind === 'StatusCheck' && (
+        <StatusCheckDetails check={template.statusCheck} abortOnFailure={template.abortWithStatusCheck ?? false} />
+      )}
+      {kind === 'Task' && <TaskDetails template={template} />}
+      {kind === 'Schedule' && schedule && <FaultOverview type="workflowSchedule" spec={{ ...schedule }} />}
+      {fault && typeof fault === 'object' && (
+        <FaultOverview type="workflowNode" resourceKind={kind} spec={{ ...fault }} />
+      )}
+    </Stack>
+  )
+}

@@ -112,8 +112,7 @@ func (s *Service) listStatusCheckTemplate(c *gin.Context) {
 	templates := make([]*apiservertypes.StatusCheckTemplateBase, 0)
 	for _, cm := range configMapList.Items {
 		templateName := cm.Annotations[templateNameAnnotationKey]
-		if templateName == "" {
-			// skip illegal template
+		if templateName == "" || !isStatusCheckTemplate(cm) {
 			continue
 		}
 		if name != "" && templateName != name {

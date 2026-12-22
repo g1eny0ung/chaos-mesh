@@ -14,10 +14,13 @@
  * limitations under the License.
  *
  */
+import { translate } from '@/i18n/messages'
 import { type Alert } from '@/zustand/component'
-import { type AxiosError, isAxiosError } from 'axios'
+import { type AxiosError, isCancel } from 'axios'
 
+import { type OAuthProvider, sessionHeaders, tokenHeaders } from './auth'
 import http from './http'
+import { isPermissionDenied } from './queryUtils'
 
 interface ErrorData {
   code: number
@@ -26,90 +29,71 @@ interface ErrorData {
   full_text: string
 }
 
-export const isPrivilegeError = (error: unknown) => {
-  if (!isAxiosError<ErrorData>(error)) return false
-  const type = error.response?.data?.type
-  return (
-    error.response?.status === 403 ||
-    type === 'error.api.no_namespace_privilege' ||
-    type === 'error.api.no_cluster_privilege'
-  )
-}
-
-export const retryRead = (attempt: number, error: unknown) =>
-  attempt < 1 && !isPrivilegeError(error) && !(isAxiosError(error) && error.response?.status === 404)
-
 export const applyErrorHandling = ({
   openAlert,
   removeToken,
+  expiredSessionMessage,
 }: {
   openAlert: (alert: Alert) => void
   removeToken: () => void
+  expiredSessionMessage: Alert['message']
 }) => {
-  http.interceptors.response.use(
+  const interceptorId = http.interceptors.response.use(
     (response) => response,
     (error: AxiosError<ErrorData>) => {
+      if (isCancel(error)) {
+        return Promise.reject(error)
+      }
+
       const data = error.response?.data
       const type = data?.type?.slice(10) // slice(10): error.api.xxx => xxx
       const message = data?.message ?? ''
+      const method = error.config?.headers.get('X-Authorization-Method')
+      const isSession = method === 'gcp' || method === 'oidc'
+      const isExpiredSession = error.response?.status === 401 && type === `${method}_session_expired`
       const isTokenError =
         error.response?.status === 401 ||
         (type === 'bad_request' && (message.includes('token') || message.includes('Unauthorized'))) ||
         (type === 'internal_server_error' && message.includes('Unauthorized'))
 
-      if (isPrivilegeError(error)) {
+      if (isPermissionDenied(error) || (isSession && error.config?.url === `/auth/${method}/session`)) {
         return Promise.reject(error)
       }
 
-      if (isTokenError) {
+      if (isSession ? isExpiredSession : isTokenError) {
         openAlert({
           type: 'error',
-          message: 'Please check the validity of the token',
+          message: isSession ? expiredSessionMessage : translate('auth.addToken.invalidToken'),
         })
-        resetAPIAuthentication()
         removeToken()
       } else {
         openAlert({
           type: 'error',
-          message: data?.message || 'An unknown error occurred',
+          message: data?.message || translate('common.unknownError'),
         })
       }
 
       return Promise.reject(error)
     },
   )
+
+  return () => http.interceptors.response.eject(interceptorId)
 }
 
 let tokenInterceptorId: number
 
-interface GCPToken {
-  accessToken: string
-  expiry: string
-}
+type OAuthAuthentication = { method: OAuthProvider }
 
-export const applyAPIAuthentication = (token: string | GCPToken) => {
-  if (tokenInterceptorId !== undefined) {
-    http.interceptors.request.eject(tokenInterceptorId)
-  }
+export const applyAPIAuthentication = (authentication: string | OAuthAuthentication) => {
+  resetAPIAuthentication()
 
-  const headers: {
-    Authorization?: string
-    'X-Authorization-Method'?: string
-    'X-Authorization-AccessToken'?: string
-    'X-Authorization-Expiry'?: string
-  } =
-    typeof token === 'string'
-      ? {
-          Authorization: `Bearer ${token}`,
-        }
-      : {
-          'X-Authorization-Method': 'gcp',
-          'X-Authorization-AccessToken': token.accessToken,
-          'X-Authorization-Expiry': token.expiry,
-        }
+  const headers =
+    typeof authentication === 'string' ? tokenHeaders(authentication) : sessionHeaders(authentication.method)
 
   tokenInterceptorId = http.interceptors.request.use((config) => {
-    Object.assign(config.headers, headers)
+    if (!config.headers.has('X-Authorization-Method')) {
+      Object.assign(config.headers, headers)
+    }
 
     return config
   })

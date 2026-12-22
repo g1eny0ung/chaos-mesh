@@ -25,8 +25,6 @@ import {
   isUIFormIgnore,
 } from './utils.js'
 
-const { factory } = ts
-
 /**
  * Convert typescript internal type to form field type.
  *
@@ -41,17 +39,15 @@ export function typeTextToFieldType(type) {
       return 'number'
     case 'boolean':
       return 'select'
-    case 'string[]':
-      return 'label'
     case 'number[]':
       return 'numbers'
+    case 'string[]':
     case '{[key: string]: string}':
     case '{ [key: string]: string }':
-      return 'text-text'
     case 'string[][]':
     case '{[key: string]: string[]}':
     case '{ [key: string]: string[] }':
-      return 'text-label'
+      return 'label'
     default:
       throw new Error(`Unsupported type: ${type}`)
   }
@@ -63,9 +59,6 @@ export function typeTextToInitialValue(type) {
     case 'label':
     case 'numbers':
       return []
-    case 'text-text':
-    case 'text-label':
-      return {}
     default:
       return ''
   }
@@ -151,27 +144,4 @@ export function fieldData(node, parent, checker) {
     helperText: cleanMarkers(comment),
     ...rules,
   }
-}
-
-function expression(value) {
-  if (Array.isArray(value)) return factory.createArrayLiteralExpression(value.map(expression), !!value[0]?.field)
-  if (typeof value === 'object') {
-    return factory.createObjectLiteralExpression(
-      Object.entries(value)
-        .filter(([, v]) => v !== undefined)
-        .map(([key, v]) => factory.createPropertyAssignment(key, expression(v))),
-      true,
-    )
-  }
-  if (typeof value === 'boolean') return value ? factory.createTrue() : factory.createFalse()
-  if (typeof value === 'number') {
-    return value < 0
-      ? factory.createPrefixMinus(factory.createNumericLiteral(-value))
-      : factory.createNumericLiteral(value)
-  }
-  return factory.createStringLiteral(value)
-}
-
-export function nodeToField(node, schema, checker) {
-  return expression(fieldData(node, schema, checker))
 }

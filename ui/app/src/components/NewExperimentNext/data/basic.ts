@@ -15,9 +15,11 @@
  *
  */
 import type { Env } from '@/zustand/experiment'
-import * as Yup from 'yup'
+import { z } from 'zod'
 
+import { experimentDurationSchema, resourceNameSchema } from '@/components/AutoForm/validation'
 import { schema as scheduleSchema } from '@/components/Schedule/types'
+import { scopeSchema } from '@/components/Scope/schema'
 
 const data = {
   metadata: {
@@ -29,11 +31,6 @@ const data = {
   spec: {
     selector: {
       namespaces: [],
-      labelSelectors: [],
-      annotationSelectors: [],
-      podPhaseSelectors: [],
-      pods: [],
-      physicalMachines: [],
     },
     mode: 'all',
     value: undefined,
@@ -42,39 +39,23 @@ const data = {
   },
 }
 
-export const schema = (options: { env: Env; scopeDisabled: boolean; scheduled?: boolean; needDeadline?: boolean }) => {
-  const result = Yup.object({
-    metadata: Yup.object({
-      name: Yup.string().trim().required('The name is required'),
-    }),
+export const schema = (options: {
+  env: Env
+  scopeDisabled: boolean
+  useHostSelector: boolean
+  scheduled: boolean
+  durationRequired: boolean
+}) => {
+  const { env, scopeDisabled, scheduled, durationRequired, useHostSelector } = options
+  const settings = z.object({
+    duration: experimentDurationSchema(env === 'physic', durationRequired),
+    ...(scheduled && scheduleSchema),
   })
 
-  const { env, scopeDisabled, scheduled, needDeadline } = options
-  let spec = Yup.object()
-
-  if (!scopeDisabled && env === 'k8s') {
-    spec = spec.shape({
-      selector: Yup.object({
-        namespaces: Yup.array().min(1, 'The namespace selectors is required'),
-      }),
-    })
-  }
-
-  if (scheduled) {
-    spec = spec.shape(scheduleSchema)
-  }
-
-  if (needDeadline) {
-    spec = spec.shape({
-      duration: Yup.string().trim().required('The deadline is required'),
-    })
-  }
-
-  return result.shape({
-    spec,
+  return z.object({
+    metadata: z.object({ name: resourceNameSchema }),
+    spec: scopeDisabled ? settings : settings.and(scopeSchema(env, undefined, useHostSelector)),
   })
 }
-
-export type dataType = typeof data
 
 export default data

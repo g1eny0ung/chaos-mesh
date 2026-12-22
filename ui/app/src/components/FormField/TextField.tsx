@@ -14,25 +14,95 @@
  * limitations under the License.
  *
  */
-import MuiExtendsTextField, { TextFieldProps } from '@/mui-extends/TextField'
-import { FastField, Field, FieldValidator } from 'formik'
-import { WheelEvent } from 'react'
+import { FormControl, FormHelperText, FormLabel, Input, Textarea } from '@mui/joy'
+import type { InputProps } from '@mui/joy'
+import type { WheelEvent } from 'react'
+import { useController } from 'react-hook-form'
 
-const preventScrollChangingNumberInput = (e: WheelEvent<HTMLInputElement>) => {
-  if (e.target instanceof HTMLInputElement) {
-    // Prevent the input value change
-    e.target.blur()
-  }
+import { SpecLabel } from './SpecLabel'
+
+export type TextFieldProps = Omit<InputProps, 'color' | 'error' | 'fullWidth' | 'slotProps'> & {
+  label?: React.ReactNode
+  helperText?: React.ReactNode
+  multiline?: boolean
+  rows?: number
+  inputProps?: Record<string, unknown> &
+    (React.InputHTMLAttributes<HTMLInputElement> | React.TextareaHTMLAttributes<HTMLTextAreaElement>)
+  name: string
+  clearToNull?: boolean
 }
 
-const TextField: ReactFCWithChildren<TextFieldProps & { validate?: FieldValidator; fast?: boolean }> = ({
-  fast = false, // https://formik.org/docs/api/fastfield
+const preventScrollChangingNumberInput = (event: WheelEvent<HTMLInputElement>) => {
+  event.currentTarget.blur()
+}
+
+const TextField: ReactFCWithChildren<TextFieldProps> = ({
+  label,
+  helperText,
+  multiline = false,
+  rows,
+  inputProps,
+  size = 'sm',
+  name,
+  clearToNull,
   ...rest
 }) => {
-  if (rest.type === 'number') {
-    rest = { onWheel: preventScrollChangingNumberInput, ...rest }
-  }
-  return fast ? <FastField {...rest} as={MuiExtendsTextField} /> : <Field {...rest} as={MuiExtendsTextField} />
+  const {
+    field: { ref, ...field },
+    fieldState,
+  } = useController({ name })
+  const message = fieldState.error?.message
+  const invalid = !!message
+  const nativeProps = { ref, 'aria-invalid': invalid || undefined, ...inputProps }
+
+  return (
+    <FormControl disabled={rest.disabled} error={invalid}>
+      {label && (
+        <FormLabel>
+          <SpecLabel name={name}>{label}</SpecLabel>
+        </FormLabel>
+      )}
+      {multiline ? (
+        <Textarea
+          {...(rest as any)}
+          {...(field as any)}
+          value={field.value ?? ''}
+          onChange={(e) => field.onChange(clearToNull && !e.target.value ? null : e.target.value)}
+          minRows={rows}
+          maxRows={rows}
+          size={size}
+          slotProps={{ textarea: nativeProps as any }}
+        />
+      ) : (
+        <Input
+          {...rest}
+          {...field}
+          onChange={(event) => {
+            const { value, valueAsNumber } = event.target
+            field.onChange(
+              !value && clearToNull ? null : rest.type === 'number' && value !== '' ? valueAsNumber : value,
+            )
+          }}
+          value={field.value ?? ''}
+          size={size}
+          slotProps={{
+            input: {
+              // Zod checks for integers. Native validation catches incomplete numbers like "1e".
+              step: rest.type === 'number' ? 'any' : undefined,
+              ...nativeProps,
+              onWheel:
+                rest.type === 'number'
+                  ? preventScrollChangingNumberInput
+                  : (inputProps as React.InputHTMLAttributes<HTMLInputElement> | undefined)?.onWheel,
+            } as any,
+          }}
+        />
+      )}
+      {(message || helperText) && (
+        <FormHelperText role={message ? 'alert' : undefined}>{message || helperText}</FormHelperText>
+      )}
+    </FormControl>
+  )
 }
 
 export default TextField

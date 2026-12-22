@@ -14,49 +14,63 @@
  * limitations under the License.
  *
  */
+import type { HttpHeader } from '@/openapi/index.schemas'
+import type { Env } from '@/zustand/experiment'
 import _ from 'lodash'
+import type { FieldValues } from 'react-hook-form'
 
-export enum Belong {
-  Experiment = 'Experiment',
-  Schedule = 'Schedule',
-  Workflow = 'Workflow',
-}
+import { data as scheduleDefaults } from '@/components/Schedule/types'
+
+import { fieldsForSelector } from '@/lib/selectorSpec'
 
 export const podPhases = ['Pending', 'Running', 'Succeeded', 'Failed', 'Unknown']
 
-export const scopeInitialValues = ({ hasSelector }: { hasSelector: boolean }) => ({
-  ...(hasSelector && {
-    selector: {
-      namespaces: [],
-      labelSelectors: [],
-      annotationSelectors: [],
-      podPhaseSelectors: [],
-      pods: [],
-      physicalMachines: [],
-    },
+export const scopeInitialValues = (env: Env, useHostSelector = true) => ({
+  // Explicit empty controls prevent a re-enabled target from inheriting imported filters.
+  ...((env === 'k8s' || useHostSelector) && {
+    selector: Object.fromEntries(fieldsForSelector(env).map(([key]) => [key, []])),
   }),
   mode: 'all',
-  value: undefined,
+  value: '',
 })
 
-export interface Schedule {
-  schedule: string
-  historyLimit?: number
-  concurrencyPolicy?: 'Forbid' | 'Allow'
-  startingDeadlineSeconds?: number
+export const scheduleInitialValues = scheduleDefaults
+
+export const removeScheduleValues = (values: FieldValues) =>
+  _.omit(values, ['scheduled', 'duration', ...Object.keys(scheduleInitialValues)])
+
+export function formatRequestHeaders(headers: HttpHeader = {}) {
+  return Object.entries(headers)
+    .flatMap(([key, values]) => values.map((value) => `${key}: ${value}`))
+    .join('\n')
 }
 
-export const scheduleInitialValues: Schedule = {
-  schedule: '',
-  historyLimit: 1,
-  concurrencyPolicy: 'Forbid',
-  startingDeadlineSeconds: undefined,
+export function parseRequestHeaders(text: string): HttpHeader | undefined {
+  const headers = new Map<string, string[]>()
+  for (const line of text.split(/\r?\n/)) {
+    if (!line.trim()) continue
+    const colon = line.indexOf(':')
+    const key = line.slice(0, colon).trim()
+    if (colon < 1 || !/^[!#$%&'*+.^_`|~0-9A-Za-z-]+$/.test(key)) return
+    const values = headers.get(key) ?? []
+    values.push(line.slice(colon + 1).trim())
+    headers.set(key, values)
+  }
+  return Object.fromEntries(headers)
 }
 
-export const removeScheduleValues = (values: any) =>
-  _.omit(values, ['scheduled', 'schedule', 'historyLimit', 'concurrencyPolicy', 'startingDeadlineSeconds'])
-
-export const workflowNodeInfoInitialValues = {
-  name: '',
-  deadline: '',
+export function statusCheckSpec({ statusCheck: initial, requestHeaders }: FieldValues) {
+  const statusCheck = structuredClone(initial)
+  const { http } = statusCheck
+  if (http.method == null) delete http.method
+  if (http.body == null) delete http.body
+  if (requestHeaders !== undefined && requestHeaders !== formatRequestHeaders(http.headers)) {
+    if (requestHeaders.trim()) http.headers = parseRequestHeaders(requestHeaders)
+    else delete http.headers
+  }
+  http.url = http.url.trim()
+  http.criteria.statusCode = http.criteria.statusCode.trim()
+  if (!http.criteria.expression?.trim()) delete http.criteria.expression
+  if (statusCheck.duration) statusCheck.duration = statusCheck.duration.trim()
+  return { type: 'HTTP' as const, ..._.omitBy(statusCheck, (value) => value == null || value === '') }
 }

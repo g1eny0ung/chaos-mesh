@@ -19,161 +19,312 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/http/cookiejar"
 	"net/http/httptest"
 	"net/url"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/gin-gonic/gin"
+	"github.com/glebarez/sqlite"
 	"github.com/go-logr/logr"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 	"golang.org/x/oauth2"
+	"gorm.io/gorm"
+	"gorm.io/gorm/logger"
 
 	"github.com/chaos-mesh/chaos-mesh/pkg/config"
+	"github.com/chaos-mesh/chaos-mesh/pkg/dashboard/apiserver/auth/oidc"
 )
+
+const (
+	rootURL      = "https://dashboard.test/mesh"
+	authPath     = "/api/auth/gcp"
+	initialToken = `{"access_token":"fixture-google-access","refresh_token":"fixture-google-refresh","expires_in":120,"token_type":"Bearer"}`
+	renewedToken = `{"access_token":"fixture-google-renewed","refresh_token":"fixture-google-rotated","expires_in":120,"token_type":"Bearer"}`
+)
+
+var gcpHeaders = http.Header{"X-Authorization-Method": {"gcp"}}
 
 type tokenTransport func(*http.Request) (*http.Response, error)
 
 func (f tokenTransport) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
 
-func gcpRequest(t *testing.T, target, grant, response string, status int) *http.Request {
+func tokenResponse(status int, body string) (*http.Response, error) {
+	return &http.Response{StatusCode: status, Header: http.Header{"Content-Type": {"application/json"}}, Body: io.NopCloser(strings.NewReader(body))}, nil
+}
+
+type testBrowser struct {
+	db               *gorm.DB
+	router           http.Handler
+	jar              http.CookieJar
+	ctx              context.Context
+	tokenEndpoint    tokenTransport
+	userInfoEndpoint tokenTransport
+	challenge        string
+	wantBearer       string
+}
+
+func newBrowser(t *testing.T, conf *config.ChaosDashboardConfig) *testBrowser {
+	t.Helper()
+	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{Logger: logger.Default.LogMode(logger.Silent)})
+	require.NoError(t, err)
+	sqlDB, err := db.DB()
+	require.NoError(t, err)
+	sqlDB.SetMaxOpenConns(1)
+	t.Cleanup(func() { require.NoError(t, sqlDB.Close()) })
+	conf.RootURL = rootURL
+	conf.GcpClientID = "client"
+	conf.GcpClientSecret = "secret"
+	conf.OidcClientID, conf.OidcClientSecret = "oidc-client", "oidc-secret"
+	conf.OidcIssuerURL = "https://issuer.test"
+	jar, err := cookiejar.New(nil)
+	require.NoError(t, err)
+	b := &testBrowser{db: db, jar: jar, ctx: t.Context()}
+	b.startService(t, conf)
+	return b
+}
+
+func (b *testBrowser) startService(t *testing.T, conf *config.ChaosDashboardConfig) {
+	t.Helper()
+	service, err := NewService(conf, logr.Discard(), b.db)
+	require.NoError(t, err)
+	oidcService, err := oidc.NewService(conf, logr.Discard(), b.db)
+	require.NoError(t, err)
+	router := gin.New()
+	api := router.Group("/api")
+	Register(api, service, conf)
+	oidc.Register(api, oidcService, conf)
+	api.GET("/resource", func(c *gin.Context) {
+		assert.Equal(t, b.wantBearer, c.GetHeader("Authorization"))
+		c.Status(http.StatusNoContent)
+	})
+	b.router = http.StripPrefix("/mesh", router)
+}
+
+func (b *testBrowser) request(t *testing.T, method, path string, headers http.Header) *httptest.ResponseRecorder {
 	t.Helper()
 	transport := tokenTransport(func(r *http.Request) (*http.Response, error) {
-		if r.URL.String() != "https://oauth2.googleapis.com/token" {
-			return nil, fmt.Errorf("unexpected provider URL %s", r.URL)
+		if r.URL.String() == googleUserInfoURL && b.userInfoEndpoint != nil {
+			return b.userInfoEndpoint(r)
+		}
+		if r.URL.String() != "https://oauth2.googleapis.com/token" || b.tokenEndpoint == nil {
+			t.Errorf("unexpected provider request to %s", r.URL)
+			return nil, fmt.Errorf("unexpected provider request")
 		}
 		if err := r.ParseForm(); err != nil {
-			t.Fatal(err)
+			return nil, err
 		}
-		if r.Form.Get("grant_type") != grant {
-			t.Errorf("grant %q, want %q", r.Form.Get("grant_type"), grant)
+		if r.Form.Get("grant_type") == "authorization_code" {
+			assert.Equal(t, "code", r.Form.Get("code"))
+			assert.Equal(t, rootURL+authPath+"/callback", r.Form.Get("redirect_uri"))
+			verifier := r.Form.Get("code_verifier")
+			assert.NotEmpty(t, verifier)
+			assert.Equal(t, b.challenge, oauth2.S256ChallengeFromVerifier(verifier))
 		}
-		if grant == "authorization_code" && (r.Form.Get("code") != "code" || r.Form.Get("redirect_uri") != "https://dashboard.test/mesh/api/auth/gcp/callback") {
-			t.Errorf("token form %v", r.Form)
-		}
-		if grant == "refresh_token" && r.Form.Get("refresh_token") != "refresh" {
-			t.Errorf("token form %v", r.Form)
-		}
-		return &http.Response{StatusCode: status, Header: http.Header{"Content-Type": {"application/json"}}, Body: io.NopCloser(strings.NewReader(response)), Request: r}, nil
+		return b.tokenEndpoint(r)
 	})
-	r := httptest.NewRequest("GET", target, nil)
-	return r.WithContext(context.WithValue(r.Context(), oauth2.HTTPClient, &http.Client{Transport: transport}))
-}
-
-func testService(t *testing.T) *Service {
-	t.Helper()
-	s, err := NewService(&config.ChaosDashboardConfig{RootURL: "https://dashboard.test/mesh", GcpClientID: "client", GcpClientSecret: "secret"}, logr.Discard())
-	if err != nil {
-		t.Fatal(err)
+	ctx := context.WithValue(b.ctx, oauth2.HTTPClient, &http.Client{Transport: transport})
+	req := httptest.NewRequestWithContext(ctx, method, rootURL+path, nil)
+	for name, values := range headers {
+		for _, value := range values {
+			req.Header.Add(name, value)
+		}
 	}
-	return s
-}
-
-func cookies(w *httptest.ResponseRecorder) map[string]string {
-	values := make(map[string]string)
-	for _, c := range w.Result().Cookies() {
-		values[c.Name], _ = url.QueryUnescape(c.Value)
+	for _, cookie := range b.jar.Cookies(req.URL) {
+		req.AddCookie(cookie)
 	}
-	return values
-}
-
-func TestGCPRedirect(t *testing.T) {
-	r := gin.New()
-	Register(r.Group("/api"), testService(t), &config.ChaosDashboardConfig{GcpSecurityMode: true})
 	w := httptest.NewRecorder()
-	r.ServeHTTP(w, httptest.NewRequest("GET", "/api/auth/gcp/redirect", nil))
+	b.router.ServeHTTP(w, req)
+	cookies := w.Result().Cookies()
+	b.jar.SetCookies(req.URL, cookies)
+	for _, c := range cookies {
+		if c.Value != "" && c.MaxAge >= 0 {
+			assert.True(t, c.HttpOnly, c.Name)
+			assert.True(t, c.Secure, c.Name)
+			assert.Contains(t, []http.SameSite{http.SameSiteLaxMode, http.SameSiteStrictMode}, c.SameSite, c.Name)
+		}
+	}
+	assert.NotContains(t, fmt.Sprint(w.Header()), "fixture-google-")
+	assert.NotContains(t, w.Body.String(), "fixture-google-")
+	return w
+}
+
+func (b *testBrowser) beginLogin(t *testing.T) string {
+	t.Helper()
+	w := b.request(t, http.MethodGet, authPath+"/redirect", nil)
+	require.Equal(t, http.StatusFound, w.Code)
 	u, err := url.Parse(w.Header().Get("Location"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if w.Code != 302 || u.Host != "accounts.google.com" || u.Query().Get("client_id") != "client" || u.Query().Get("access_type") != "offline" || u.Query().Get("redirect_uri") != "https://dashboard.test/mesh/api/auth/gcp/callback" {
-		t.Fatalf("status %d redirect %s", w.Code, u)
-	}
+	require.NoError(t, err)
+	require.Equal(t, "accounts.google.com", u.Host)
+	q := u.Query()
+	assert.Equal(t, "client", q.Get("client_id"))
+	assert.Equal(t, []string{"https://www.googleapis.com/auth/userinfo.email https://www.googleapis.com/auth/container.read-only"}, q["scope"])
+	assert.Equal(t, "offline", q.Get("access_type"))
+	assert.Equal(t, rootURL+authPath+"/callback", q.Get("redirect_uri"))
+	assert.Equal(t, "S256", q.Get("code_challenge_method"))
+	b.challenge = q.Get("code_challenge")
+	require.NotEmpty(t, b.challenge)
+	require.NotEmpty(t, q.Get("state"))
+	return authPath + "/callback?" + url.Values{"state": {q.Get("state")}, "code": {"code"}}.Encode()
 }
 
-func TestGCPCallback(t *testing.T) {
-	for _, tc := range []struct {
-		name, body             string
-		providerStatus, status int
-	}{
-		{"success", `{"access_token":"access","refresh_token":"refresh","expires_in":3600,"token_type":"Bearer"}`, 200, 302},
-		{"provider error", `{"error":"invalid_grant"}`, 400, 500},
-		{"malformed token", `{`, 200, 500},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			r := gin.New()
-			Register(r.Group("/api"), testService(t), &config.ChaosDashboardConfig{GcpSecurityMode: true})
-			w := httptest.NewRecorder()
-			r.ServeHTTP(w, gcpRequest(t, "/api/auth/gcp/callback?code=code", "authorization_code", tc.body, tc.providerStatus))
-			got := cookies(w)
-			if w.Code != tc.status {
-				t.Fatalf("status %d body %s", w.Code, w.Body)
-			}
-			if tc.status == 302 {
-				if got["access_token"] != "access" || got["refresh_token"] != "refresh" || w.Header().Get("Location") != "/" {
-					t.Fatalf("cookies %v location %q", got, w.Header().Get("Location"))
-				}
-				if expiry, err := time.Parse(time.RFC3339, got["expiry"]); err != nil || !expiry.After(time.Now()) {
-					t.Fatalf("expiry %q error %v", got["expiry"], err)
-				}
-			} else if len(got) != 0 {
-				t.Fatalf("failed authentication set cookies %v", got)
-			}
-		})
+func (b *testBrowser) login(t *testing.T, token string) {
+	t.Helper()
+	b.tokenEndpoint = func(r *http.Request) (*http.Response, error) {
+		assert.Equal(t, "authorization_code", r.Form.Get("grant_type"))
+		return tokenResponse(http.StatusOK, token)
 	}
+	callback := b.beginLogin(t)
+	w := b.request(t, http.MethodGet, callback, nil)
+	require.Equal(t, http.StatusFound, w.Code, w.Body.String())
+	require.Equal(t, "/mesh/", w.Header().Get("Location"))
+	b.tokenEndpoint = nil
 }
 
-func TestGCPMiddleware(t *testing.T) {
-	for _, tc := range []struct {
-		name, method, expiry, body, token string
-		providerStatus, status            int
-	}{
-		{"other authentication", "", "", "", "", 200, 204},
-		{"invalid expiry", "gcp", "invalid", "", "", 200, 500},
-		{"valid token", "gcp", time.Now().Add(time.Hour).Format(time.RFC3339), "", "Bearer existing", 200, 204},
-		{"refresh", "gcp", time.Now().Add(-time.Hour).Format(time.RFC3339), `{"access_token":"new-access","expires_in":3600,"token_type":"Bearer"}`, "Bearer new-access", 200, 204},
-		{"refresh error", "gcp", time.Now().Add(-time.Hour).Format(time.RFC3339), `{"error":"invalid_grant"}`, "", 400, 500},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			r := gin.New()
-			r.Use(testService(t).Middleware)
-			continued := false
-			r.GET("/", func(c *gin.Context) {
-				continued = true
-				if got := c.GetHeader("Authorization"); got != tc.token {
-					t.Errorf("token %q, want %q", got, tc.token)
-				}
-				c.Status(204)
-			})
-			req := gcpRequest(t, "/", "refresh_token", tc.body, tc.providerStatus)
-			req.Header.Set("X-Authorization-Method", tc.method)
-			req.Header.Set("X-Authorization-Expiry", tc.expiry)
-			req.Header.Set("X-Authorization-AccessToken", "existing")
-			req.Header.Set("X-Authorization-RefreshToken", "refresh")
-			w := httptest.NewRecorder()
-			r.ServeHTTP(w, req)
-			if w.Code != tc.status || continued != (tc.status == 204) {
-				t.Fatalf("status %d continued %v body %s", w.Code, continued, w.Body)
+func (b *testBrowser) checkSession(t *testing.T, authenticated bool) {
+	t.Helper()
+	w := b.request(t, http.MethodGet, authPath+"/session", gcpHeaders)
+	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
+	assert.Contains(t, w.Header().Get("Cache-Control"), "no-store")
+	assert.JSONEq(t, fmt.Sprintf(`{"authenticated":%t}`, authenticated), w.Body.String())
+}
+
+func TestGCPAccount(t *testing.T) {
+	b := newBrowser(t, &config.ChaosDashboardConfig{SecurityMode: true, GcpSecurityMode: true})
+	endpoint := authPath + "/account"
+
+	require.Equal(t, http.StatusUnauthorized, b.request(t, http.MethodGet, endpoint, gcpHeaders).Code)
+	b.login(t, initialToken)
+	require.Equal(t, http.StatusForbidden, b.request(t, http.MethodGet, endpoint, nil).Code)
+	b.userInfoEndpoint = func(request *http.Request) (*http.Response, error) {
+		assert.Equal(t, http.MethodGet, request.Method)
+		assert.Equal(t, "Bearer fixture-google-access", request.Header.Get("Authorization"))
+		return tokenResponse(http.StatusOK, `{"email":"operator@example.test","id":"provider-id","name":"Operator"}`)
+	}
+	response := b.request(t, http.MethodGet, endpoint, gcpHeaders)
+	require.Equal(t, http.StatusOK, response.Code)
+	assert.Equal(t, "no-store", response.Header().Get("Cache-Control"))
+	assert.JSONEq(t, `{"email":"operator@example.test"}`, response.Body.String())
+
+	b.userInfoEndpoint = func(*http.Request) (*http.Response, error) {
+		return tokenResponse(http.StatusForbidden, `{"error":"private provider response"}`)
+	}
+	response = b.request(t, http.MethodGet, endpoint, gcpHeaders)
+	require.Equal(t, http.StatusBadGateway, response.Code)
+	assert.NotContains(t, response.Body.String(), "private provider response")
+	b.checkSession(t, true)
+	require.Equal(t, http.StatusNoContent, b.request(t, http.MethodPost, authPath+"/logout", gcpHeaders).Code)
+	require.Equal(t, http.StatusUnauthorized, b.request(t, http.MethodGet, endpoint, gcpHeaders).Code)
+}
+
+func TestGCPSessionLifecycle(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		b := newBrowser(t, &config.ChaosDashboardConfig{SecurityMode: true, GcpSecurityMode: true, OidcSecurityMode: true})
+		b.checkSession(t, false)
+		b.login(t, initialToken)
+		b.checkSession(t, true)
+		b.wantBearer = "Bearer fixture-google-access"
+		require.Equal(t, 204, b.request(t, "GET", "/api/resource", gcpHeaders).Code)
+		b.wantBearer = "Bearer manual"
+		require.Equal(t, 204, b.request(t, "GET", "/api/resource", http.Header{"Authorization": {"Bearer manual"}}).Code)
+
+		time.Sleep(3 * time.Minute)
+		var calls atomic.Int32
+		b.tokenEndpoint = func(r *http.Request) (*http.Response, error) {
+			assert.Equal(t, "refresh_token", r.Form.Get("grant_type"))
+			assert.Equal(t, "fixture-google-refresh", r.Form.Get("refresh_token"))
+			calls.Add(1)
+			return tokenResponse(http.StatusOK, renewedToken)
+		}
+		b.wantBearer = "Bearer fixture-google-renewed"
+		var wg sync.WaitGroup
+		for range 4 {
+			wg.Go(func() { assert.Equal(t, 204, b.request(t, "GET", "/api/resource", gcpHeaders).Code) })
+		}
+		wg.Wait()
+		require.EqualValues(t, 1, calls.Load())
+		time.Sleep(3 * time.Minute)
+		ctx, cancel := context.WithCancel(t.Context())
+		defer cancel()
+		b.ctx = ctx
+		b.tokenEndpoint = func(r *http.Request) (*http.Response, error) {
+			assert.Equal(t, "fixture-google-rotated", r.Form.Get("refresh_token"))
+			cancel()
+			return tokenResponse(http.StatusOK, renewedToken)
+		}
+		b.request(t, "GET", authPath+"/session", gcpHeaders)
+		b.ctx = t.Context()
+		b.tokenEndpoint = nil
+		b.checkSession(t, true)
+		require.Equal(t, 403, b.request(t, "GET", authPath+"/session", nil).Code)
+		require.Equal(t, 403, b.request(t, "POST", authPath+"/logout", nil).Code)
+		b.checkSession(t, true)
+		sessionURL, err := url.Parse(rootURL + "/api/resource")
+		require.NoError(t, err)
+		priorCookies := b.jar.Cookies(sessionURL)
+		require.NotEmpty(t, priorCookies)
+		for range 2 {
+			require.Equal(t, 204, b.request(t, "POST", authPath+"/logout", gcpHeaders).Code)
+		}
+		b.checkSession(t, false)
+		require.Empty(t, b.jar.Cookies(sessionURL))
+		b.jar.SetCookies(sessionURL, priorCookies)
+		response := b.request(t, "GET", "/api/resource", gcpHeaders)
+		require.Equal(t, http.StatusUnauthorized, response.Code)
+		assert.JSONEq(t, `{"type":"error.api.gcp_session_expired","message":"Unauthorized"}`, response.Body.String())
+	})
+}
+
+func TestGCPCallbackRequiresLoginState(t *testing.T) {
+	for _, which := range []string{"missing state", "different login", "fresh browser"} {
+		t.Run(which, func(t *testing.T) {
+			b := newBrowser(t, &config.ChaosDashboardConfig{SecurityMode: true, GcpSecurityMode: true})
+			callback := b.beginLogin(t)
+			switch which {
+			case "missing state":
+				callback = authPath + "/callback?code=code"
+			case "different login":
+				require.NotEqual(t, callback, b.beginLogin(t))
+			case "fresh browser":
+				var err error
+				b.jar, err = cookiejar.New(nil)
+				require.NoError(t, err)
 			}
-			if tc.token != "" && (cookies(w)["access_token"] != strings.TrimPrefix(tc.token, "Bearer ") || cookies(w)["refresh_token"] != "refresh") {
-				t.Fatalf("cookies %v", cookies(w))
-			}
-			if tc.status == 500 && len(cookies(w)) != 0 {
-				t.Fatalf("failed authentication set cookies %v", cookies(w))
-			}
+			require.Equal(t, 400, b.request(t, "GET", callback, nil).Code)
+			b.checkSession(t, false)
 		})
 	}
 }
 
 func TestGCPConfiguration(t *testing.T) {
-	if _, err := NewService(&config.ChaosDashboardConfig{RootURL: "://invalid"}, logr.Discard()); err == nil {
-		t.Fatal("accepted invalid root URL")
+	_, err := NewService(&config.ChaosDashboardConfig{RootURL: "://invalid"}, logr.Discard(), nil)
+	require.Error(t, err)
+	for _, conf := range []config.ChaosDashboardConfig{{}, {SecurityMode: true}, {GcpSecurityMode: true}} {
+		b := newBrowser(t, &conf)
+		for _, endpoint := range []string{"redirect", "callback", "session", "logout"} {
+			method := http.MethodGet
+			if endpoint == "logout" {
+				method = http.MethodPost
+			}
+			require.Equal(t, 404, b.request(t, method, authPath+"/"+endpoint, nil).Code)
+		}
 	}
-	r := gin.New()
-	Register(r.Group("/api"), testService(t), &config.ChaosDashboardConfig{})
-	w := httptest.NewRecorder()
-	r.ServeHTTP(w, httptest.NewRequest("GET", "/api/auth/gcp/redirect", nil))
-	if w.Code != 404 {
-		t.Fatalf("disabled GCP route status %d", w.Code)
-	}
+}
+
+func TestExistingGCPSessionAfterUpgrade(t *testing.T) {
+	conf := &config.ChaosDashboardConfig{SecurityMode: true, GcpSecurityMode: true}
+	b := newBrowser(t, conf)
+	b.login(t, initialToken)
+
+	b.startService(t, conf)
+	b.wantBearer = "Bearer fixture-google-access"
+	require.Equal(t, http.StatusNoContent, b.request(t, http.MethodGet, "/api/resource", gcpHeaders).Code)
+	require.True(t, b.db.Migrator().HasIndex("gcp_logins", "idx_gcp_logins_expires_at"))
+	require.True(t, b.db.Migrator().HasIndex("gcp_sessions", "idx_gcp_sessions_expires_at"))
 }

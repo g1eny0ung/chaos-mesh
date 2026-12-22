@@ -76,9 +76,11 @@ func (it *AbortWorkflowReconciler) Reconcile(ctx context.Context, request reconc
 
 		entryNode := entryNodes[0]
 		if WorkflowAborted(workflowNeedUpdate) {
-			if !ConditionEqualsTo(entryNode.Status, v1alpha1.ConditionAborted, corev1.ConditionTrue) {
-				it.eventRecorder.Event(&entryNode, recorder.WorkflowAborted{WorkflowName: workflow.Name})
+			// A failed entry StatusCheck already records why the workflow aborted.
+			if ConditionEqualsTo(entryNode.Status, v1alpha1.ConditionAborted, corev1.ConditionTrue) {
+				return nil
 			}
+			it.eventRecorder.Event(&entryNode, recorder.WorkflowAborted{WorkflowName: workflow.Name})
 			SetCondition(&entryNode.Status, v1alpha1.WorkflowNodeCondition{
 				Type:   v1alpha1.ConditionAborted,
 				Status: corev1.ConditionTrue,

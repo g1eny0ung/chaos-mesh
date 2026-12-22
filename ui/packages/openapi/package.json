@@ -7,20 +7,17 @@
   "type": "module",
   "scripts": {
     "codegen": "node ./codegen.js",
-    "test": "jest"
+    "test": "vitest run"
   },
   "dependencies": {
-    "js-yaml": "^4.3.2",
-    "orval": "^8.42.0",
+    "js-yaml": "^5.5.0",
+    "orval": "^8.49.0",
     "rimraf": "^6.1.4",
     "signale": "^1.4.0",
-    "typescript": "^5.8.3",
-    "yargs": "^17.3.0"
+    "typescript": "^6.0.3",
+    "yargs": "^18.2.0"
   },
   "devDependencies": {
-    "@babel/core": "^7.29.6",
-    "@babel/preset-env": "^7.16.5",
-    "babel-jest": "^29.7.0",
-    "jest": "^29.7.0"
+    "vitest": "^5.1.2"
   }
 }

@@ -14,47 +14,16 @@
  * limitations under the License.
  *
  */
-import { usePostSchedules } from '@/openapi'
-import { useComponentActions } from '@/zustand/component'
-import { useExperimentActions } from '@/zustand/experiment'
-import { Grid } from '@mui/material'
-import { useIntl } from 'react-intl'
-import { useNavigate } from 'react-router'
+import { ExperimentStoreContext, createExperimentStore } from '@/zustand/experiment'
 
 import NewExperiment from '@/components/NewExperimentNext'
-import i18n from '@/components/T'
 
-const New = () => {
-  const navigate = useNavigate()
-  const intl = useIntl()
+const scheduleDraft = createExperimentStore()
 
-  const { setAlert } = useComponentActions()
-  const reset = useExperimentActions().reset
-
-  const { mutateAsync } = usePostSchedules()
-
-  const onSubmit = (parsedValues: any) => {
-    mutateAsync({ data: parsedValues })
-      .then(() => {
-        setAlert({
-          type: 'success',
-          message: i18n('confirm.success.create', intl),
-        })
-
-        reset()
-
-        navigate('/schedules')
-      })
-      .catch(console.error)
-  }
-
+export default function New() {
   return (
-    <Grid container>
-      <Grid item xs={12} lg={8}>
-        <NewExperiment inSchedule={true} onSubmit={onSubmit} />
-      </Grid>
-    </Grid>
+    <ExperimentStoreContext.Provider value={scheduleDraft}>
+      <NewExperiment inSchedule />
+    </ExperimentStoreContext.Provider>
   )
 }
-
-export default New

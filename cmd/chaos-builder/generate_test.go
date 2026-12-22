@@ -30,9 +30,7 @@ func TestGenerateBuildsAPIAndTemplateArtifacts(t *testing.T) {
 	g := NewWithT(t)
 	root := t.TempDir()
 	apiDir := filepath.Join(root, "api", "v1alpha1")
-	uiDir := filepath.Join(root, "ui", "app", "src", "api")
 	g.Expect(os.MkdirAll(apiDir, 0o755)).To(Succeed())
-	g.Expect(os.MkdirAll(uiDir, 0o755)).To(Succeed())
 
 	fixtures := map[string]string{
 		"pod.go": `package v1alpha1
@@ -95,11 +93,6 @@ type StatusCheck struct{}`,
 	g.Expect(schedule).To(ContainSubstring("*it.Workflow = chaos.Spec"))
 	g.Expect(schedule).NotTo(ContainSubstring("ScheduleTypeStatusCheck"))
 
-	frontend, err := os.ReadFile(filepath.Join(uiDir, "zz_generated.frontend.chaos-mesh.ts"))
-	g.Expect(err).NotTo(HaveOccurred())
-	g.Expect(string(frontend)).To(ContainSubstring("['HTTPChaos', 'httpChaos']"))
-	g.Expect(string(frontend)).To(ContainSubstring("['PodChaos', 'podChaos']"))
-	g.Expect(string(frontend)).NotTo(ContainSubstring("['Workflow'"))
 }
 
 func TestGeneratePreservesOutputsWhenInputIsInvalid(t *testing.T) {

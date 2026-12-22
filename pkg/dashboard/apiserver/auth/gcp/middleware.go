@@ -16,44 +16,54 @@
 package gcp
 
 import (
-	"time"
+	"context"
+	"encoding/json"
+	"io"
+	"net/http"
 
 	"github.com/gin-gonic/gin"
 	"golang.org/x/oauth2"
 
-	"github.com/chaos-mesh/chaos-mesh/pkg/dashboard/apiserver/utils"
+	"github.com/chaos-mesh/chaos-mesh/pkg/dashboard/apiserver/auth/browser"
 )
 
-func (s *Service) Middleware(c *gin.Context) {
-	ctx := c.Request.Context()
+const googleUserInfoURL = "https://www.googleapis.com/oauth2/v2/userinfo"
 
-	s.logger.Info("handling gcp middleware")
-	if c.Request.Header.Get("X-Authorization-Method") != "gcp" {
-		c.Next()
+func (s *Service) account(c *gin.Context) {
+	if c.GetHeader("X-Authorization-Method") != "gcp" {
+		authError(c, http.StatusForbidden)
+		return
+	}
+	token := s.RequireToken(c)
+	if token == nil {
 		return
 	}
 
-	expiry, err := time.Parse(time.RFC3339, c.Request.Header.Get("X-Authorization-Expiry"))
+	ctx, cancel := context.WithTimeout(c.Request.Context(), browser.ProviderTimeout)
+	defer cancel()
+	request, err := http.NewRequestWithContext(ctx, http.MethodGet, googleUserInfoURL, nil)
 	if err != nil {
-		utils.SetAPIError(c, utils.ErrInternalServer.WrapWithNoMessage(err))
+		authError(c, http.StatusInternalServerError)
 		return
 	}
-	oauth := s.getOauthConfig(c)
-	token, err := oauth.TokenSource(ctx, &oauth2.Token{
-		AccessToken:  c.Request.Header.Get("X-Authorization-AccessToken"),
-		RefreshToken: c.Request.Header.Get("X-Authorization-RefreshToken"),
-		Expiry:       expiry,
-	}).Token()
-
+	token.SetAuthHeader(request)
+	response, err := oauth2.NewClient(ctx, nil).Do(request)
 	if err != nil {
-		utils.SetAPIError(c, utils.ErrInternalServer.WrapWithNoMessage(err))
+		authError(c, http.StatusBadGateway)
 		return
 	}
+	defer response.Body.Close()
 
-	s.logger.Info("setting request header")
-	token.SetAuthHeader(c.Request)
-	s.logger.Info("setting request header", "header", c.Request.Header)
-	setCookie(c, token)
+	var account struct {
+		Email string `json:"email"`
+	}
+	if response.StatusCode != http.StatusOK || json.NewDecoder(io.LimitReader(response.Body, 8<<10)).Decode(&account) != nil {
+		authError(c, http.StatusBadGateway)
+		return
+	}
+	c.JSON(http.StatusOK, account)
+}
 
-	c.Next()
+func authError(c *gin.Context, status int) {
+	c.AbortWithStatusJSON(status, gin.H{"message": http.StatusText(status)})
 }

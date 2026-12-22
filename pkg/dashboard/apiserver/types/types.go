@@ -24,6 +24,12 @@ import (
 // Archive defines the basic information of an archive.
 type Archive = core.ObjectBase
 
+// ScheduleArchive describes an archived schedule and the type of resource it runs.
+type ScheduleArchive struct {
+	Archive
+	ScheduleType string `json:"schedule_type,omitempty"`
+}
+
 /*
 ArchiveDetail represents an archive instance.
 
@@ -63,6 +69,7 @@ type Pod struct {
 	IP        string `json:"ip"`
 	Name      string `json:"name"`
 	Namespace string `json:"namespace"`
+	NodeName  string `json:"nodeName"`
 	State     string `json:"state"`
 }
 
@@ -72,15 +79,20 @@ type Schedule struct {
 	Status status.ScheduleStatus `json:"status"`
 }
 
-/*
-ScheduleDetail represents an archive instance.
+// ScheduleRun describes a retained experiment or workflow created by a schedule.
+type ScheduleRun struct {
+	UID     string `json:"uid"`
+	Name    string `json:"name"`
+	Created string `json:"created_at"`
+	Status  string `json:"status"`
+}
 
-It inherits `Schedule` and adds complete definition of a schedule.
-*/
+// ScheduleDetail includes the schedule definition and its retained runs.
 type ScheduleDetail struct {
 	ChildrenForbidden bool `json:"children_forbidden,omitempty"`
 	Schedule
 	ExperimentUIDs []string            `json:"experiment_uids"`
+	Runs           []ScheduleRun       `json:"runs"`
 	KubeObject     core.KubeObjectDesc `json:"kube_object"`
 }
 

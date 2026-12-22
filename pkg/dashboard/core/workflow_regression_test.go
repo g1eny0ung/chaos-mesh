@@ -17,11 +17,17 @@ package core
 
 import (
 	"context"
+	"encoding/json"
 	"reflect"
 	"testing"
+	"time"
+
+	. "github.com/onsi/ginkgo/v2"
+	. "github.com/onsi/gomega"
 
 	corev1 "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
@@ -199,3 +205,124 @@ func TestWorkflowRepositoryRejectsUnknownNodeType(t *testing.T) {
 		t.Fatalf("invalid node detail = %#v, error = %v", got, err)
 	}
 }
+
+var _ = Describe("Workflow node execution results", func() {
+	completed := v1alpha1.WorkflowNodeCondition{
+		Type: v1alpha1.ConditionAccomplished, Status: corev1.ConditionTrue, Reason: v1alpha1.StatusCheckCompleted,
+	}
+	deadline := func(reason string) v1alpha1.WorkflowNodeCondition {
+		return v1alpha1.WorkflowNodeCondition{Type: v1alpha1.ConditionDeadlineExceed, Status: corev1.ConditionTrue, Reason: reason}
+	}
+	aborted := func(reason string) v1alpha1.WorkflowNodeCondition {
+		return v1alpha1.WorkflowNodeCondition{Type: v1alpha1.ConditionAborted, Status: corev1.ConditionTrue, Reason: reason}
+	}
+	DescribeTable("reports the observed outcome",
+		func(state NodeState, reason string, conditions ...v1alpha1.WorkflowNodeCondition) {
+			gotState, gotReason := workflowNodeOutcome(v1alpha1.WorkflowNodeStatus{Conditions: conditions})
+			Expect(gotState).To(Equal(state))
+			Expect(gotReason).To(Equal(reason))
+		},
+		Entry("check caused the abort", NodeFailed, v1alpha1.StatusCheckNotExceedSuccessThreshold,
+			completed, aborted(v1alpha1.StatusCheckNotExceedSuccessThreshold)),
+		Entry("workflow aborted", NodeAborted, v1alpha1.WorkflowAborted,
+			aborted(v1alpha1.WorkflowAborted)),
+		Entry("parent aborted before the node deadline", NodeAborted, v1alpha1.ParentNodeAborted,
+			aborted(v1alpha1.ParentNodeAborted), deadline(v1alpha1.NodeDeadlineExceed)),
+		Entry("completed before its deadline", NodeSucceed, v1alpha1.StatusCheckCompleted,
+			completed, deadline(v1alpha1.NodeDeadlineOmitted)),
+		Entry("suspend elapsed", NodeSucceed, v1alpha1.NodeDeadlineExceed,
+			deadline(v1alpha1.NodeDeadlineExceed)),
+		Entry("parent deadline reached", NodeSucceed, v1alpha1.ParentNodeDeadlineExceed,
+			deadline(v1alpha1.ParentNodeDeadlineExceed)),
+		Entry("still running", NodeRunning, "",
+			v1alpha1.WorkflowNodeCondition{Type: v1alpha1.ConditionAborted, Status: corev1.ConditionFalse}),
+	)
+
+	DescribeTable("exposes only a recorded Task exit code", func(raw string, code *int) {
+		node, err := convertWorkflowNode(v1alpha1.WorkflowNode{
+			Spec: v1alpha1.WorkflowNodeSpec{Type: v1alpha1.TypeTask},
+			Status: v1alpha1.WorkflowNodeStatus{
+				ConditionalBranchesStatus: &v1alpha1.ConditionalBranchesStatus{Context: []string{raw}},
+				Conditions:                []v1alpha1.WorkflowNodeCondition{{Type: v1alpha1.ConditionAccomplished, Status: corev1.ConditionTrue}},
+			},
+		}, nil)
+		Expect(err).NotTo(HaveOccurred())
+		Expect(node.State).To(Equal(NodeSucceed))
+		Expect(node.ExitCode).To(Equal(code))
+		body, err := json.Marshal(node)
+		Expect(err).NotTo(HaveOccurred())
+		Expect(string(body)).NotTo(ContainSubstring("private"))
+		if code == nil {
+			Expect(string(body)).NotTo(ContainSubstring("exit_code"))
+		} else {
+			Expect(string(body)).To(ContainSubstring(`"exit_code":%d`, *code))
+		}
+	},
+		Entry("zero", `{"exitCode":0,"stdout":"private"}`, new(0)),
+		Entry("nonzero", `{"exitCode":42}`, new(42)),
+		Entry("missing", `{"stdout":"private"}`, (*int)(nil)),
+		Entry("invalid", `{"exitCode":"invalid"}`, (*int)(nil)),
+	)
+
+	It("keeps repeated parallel steps attached to their instances when the second finishes first", func() {
+		first := v1alpha1.WorkflowNode{
+			Name: "check-zzzzz", CreationTimestamp: metav1.NewTime(time.Unix(100, 0)),
+			Spec: v1alpha1.WorkflowNodeSpec{Type: v1alpha1.TypeStatusCheck, TemplateName: "check"},
+		}
+		second := first
+		second.Name = "check-aaaaa"
+		second.CreationTimestamp = metav1.NewTime(time.Unix(101, 0))
+		parent := v1alpha1.WorkflowNode{
+			Spec: v1alpha1.WorkflowNodeSpec{Type: v1alpha1.TypeParallel, Children: []string{"check", "check"}},
+		}
+		children := []corev1.LocalObjectReference{{Name: first.Name}, {Name: second.Name}}
+		parent.Status.ActiveChildren = children
+		before, err := convertWorkflowDetail(v1alpha1.Workflow{}, []v1alpha1.WorkflowNode{parent, first, second})
+		Expect(err).NotTo(HaveOccurred())
+		parent.Status.ActiveChildren = children[:1]
+		parent.Status.FinishedChildren = children[1:]
+		after, err := convertWorkflowDetail(v1alpha1.Workflow{}, []v1alpha1.WorkflowNode{parent, first, second})
+		Expect(err).NotTo(HaveOccurred())
+		Expect(before.Topology.Nodes[0].Parallel[0].Name).To(Equal(first.Name))
+		Expect(after.Topology.Nodes[0].Parallel).To(Equal(before.Topology.Nodes[0].Parallel))
+	})
+
+	It("matches truncated child names by template and skips unselected Task branches", func() {
+		const target = "a-long-template-name-that-does-not-fit-in-the-generated-child-name"
+		start := metav1.NewTime(time.Unix(100, 0).UTC())
+		end := metav1.NewTime(start.Add(time.Minute))
+		child := v1alpha1.WorkflowNode{
+			Name: "truncated-abcde",
+			Spec: v1alpha1.WorkflowNodeSpec{Type: v1alpha1.TypeSuspend, TemplateName: target, StartTime: &start, Deadline: &end},
+		}
+		active := []corev1.LocalObjectReference{{Name: child.Name}}
+		parallel := v1alpha1.WorkflowNode{
+			Spec:   v1alpha1.WorkflowNodeSpec{Type: v1alpha1.TypeParallel, Children: []string{"truncated", target}},
+			Status: v1alpha1.WorkflowNodeStatus{ActiveChildren: active},
+		}
+		task := v1alpha1.WorkflowNode{
+			Spec: v1alpha1.WorkflowNodeSpec{
+				Type:                v1alpha1.TypeTask,
+				ConditionalBranches: []v1alpha1.ConditionalBranch{{Target: target}, {Target: target}, {Target: "later"}},
+			},
+			Status: v1alpha1.WorkflowNodeStatus{ActiveChildren: active, ConditionalBranchesStatus: &v1alpha1.ConditionalBranchesStatus{
+				Branches: []v1alpha1.ConditionalBranchStatus{
+					{Target: target, EvaluationResult: corev1.ConditionFalse},
+					{Target: target, EvaluationResult: corev1.ConditionTrue},
+					{Target: "later", EvaluationResult: corev1.ConditionUnknown},
+				},
+			}},
+		}
+		detail, err := convertWorkflowDetail(v1alpha1.Workflow{}, []v1alpha1.WorkflowNode{parallel, task, child})
+		Expect(err).NotTo(HaveOccurred())
+		nodes := detail.Topology.Nodes
+		Expect(nodes[0].Parallel).To(Equal([]NodeNameWithTemplate{{Template: "truncated"}, {Name: child.Name, Template: target}}))
+		Expect(nodes[1].ConditionalBranches).To(Equal([]ConditionalBranch{
+			{Template: target, EvaluationResult: "False"},
+			{Template: target, Name: child.Name, EvaluationResult: "True"},
+			{Template: "later", EvaluationResult: "Unknown"},
+		}))
+		Expect(nodes[2].StartedAt).To(Equal(start.Format(time.RFC3339)))
+		Expect(nodes[2].Deadline).To(Equal(end.Format(time.RFC3339)))
+	})
+})

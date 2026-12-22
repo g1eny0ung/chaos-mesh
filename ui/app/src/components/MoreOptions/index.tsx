@@ -14,50 +14,23 @@
  * limitations under the License.
  *
  */
-import Space from '@/mui-extends/Space'
-import ArrowDropDownIcon from '@mui/icons-material/ArrowDropDown'
-import ArrowDropUpIcon from '@mui/icons-material/ArrowDropUp'
-import { Box, Button } from '@mui/material'
-import { useState } from 'react'
+import { Box, Stack } from '@mui/joy'
+import { type ReactNode, useState } from 'react'
 
+import { SectionToggle } from '@/components/FormField/FormSection'
 import { T } from '@/components/T'
 
-interface MoreOptionsProps {
-  isOpen?: boolean
-  beforeOpen?: () => void
-  afterClose?: () => void
-  title?: string | JSX.Element
-}
-
-const MoreOptions: ReactFCWithChildren<MoreOptionsProps> = ({
-  isOpen = false,
-  beforeOpen,
-  afterClose,
-  title,
-  children,
-}) => {
-  const [open, _setOpen] = useState(isOpen)
-
-  const setOpen = () => {
-    if (open) {
-      _setOpen(false)
-      typeof afterClose === 'function' && afterClose()
-    } else {
-      typeof beforeOpen === 'function' && beforeOpen()
-      _setOpen(true)
-    }
-  }
+export default function MoreOptions({ children }: { children: ReactNode }) {
+  const [open, setOpen] = useState(false)
 
   return (
-    <Space>
-      <Box textAlign="right">
-        <Button color="primary" startIcon={open ? <ArrowDropUpIcon /> : <ArrowDropDownIcon />} onClick={setOpen}>
-          {title ? title : <T id="common.moreOptions" />}
-        </Button>
+    <Stack spacing={1.5}>
+      <Box sx={{ textAlign: 'right' }}>
+        <SectionToggle open={open} onClick={() => setOpen(!open)}>
+          <T id="common.moreOptions" />
+        </SectionToggle>
       </Box>
-      <Space sx={{ display: open ? 'flex' : 'none' }}>{children}</Space>
-    </Space>
+      {open && children}
+    </Stack>
   )
 }
-
-export default MoreOptions

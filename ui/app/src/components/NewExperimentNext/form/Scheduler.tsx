@@ -15,114 +15,76 @@
  *
  */
 import { useExperimentStore } from '@/zustand/experiment'
-import { Box, FormControlLabel, Link, Switch, Typography } from '@mui/material'
-import { FormikErrors, FormikTouched, getIn, useFormikContext } from 'formik'
-import { useEffect, useState } from 'react'
-import { FormattedMessage } from 'react-intl'
+import { Switch, Typography } from '@mui/joy'
+import { TimerIcon } from 'lucide-react'
+import { useEffect, useRef } from 'react'
+import { useFormContext, useWatch } from 'react-hook-form'
+import { useIntl } from 'react-intl'
 
+import { isInstant } from '@/components/AutoForm/validation'
 import { TextField } from '@/components/FormField'
-import { type ExperimentKind } from '@/components/NewExperiment/types'
-import i18n from '@/components/T'
-
-import { validateDuration, validateSchedule } from '@/lib/formikhelpers'
-
-function isInstant(kind: ExperimentKind | '', action: string) {
-  if (kind === 'PodChaos' && (action === 'pod-kill' || action === 'container-kill')) {
-    return true
-  }
-
-  return false
-}
+import { FormSection } from '@/components/FormField/FormSection'
+import { T } from '@/components/T'
 
 interface SchedulerProps {
-  errors: FormikErrors<Record<string, any>>
-  touched: FormikTouched<Record<string, any>>
-  inSchedule?: boolean
+  inSchedule: boolean
+  continuous: boolean
+  onContinuousChange: (checked: boolean) => void
 }
 
-const Scheduler: ReactFCWithChildren<SchedulerProps> = ({ errors, touched, inSchedule = false }) => {
-  const { fromExternal, kindAction, basic } = useExperimentStore()
-  const { values, setFieldValue } = useFormikContext()
-  const [kind, action] = kindAction
-  const instant = isInstant(kind, action)
+export default function Scheduler({ inSchedule, continuous, onContinuousChange }: SchedulerProps) {
+  const kindAction = useExperimentStore((state) => state.kindAction)
+  const { setValue, clearErrors } = useFormContext()
+  const intl = useIntl()
+  const instant = isInstant(...kindAction)
+  const duration = useWatch({ name: 'spec.duration' })
 
-  const [continuous, setContinuous] = useState(false)
-
+  // Only drop the previous action's duration. Imported PodChaos can explicitly include one.
+  const previousAction = useRef(kindAction)
   useEffect(() => {
-    if (!inSchedule && fromExternal && basic.spec.duration === '') {
-      setContinuous(true)
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [fromExternal])
+    if (instant && previousAction.current !== kindAction) setValue('spec.duration', '', { shouldValidate: true })
+    previousAction.current = kindAction
+  }, [kindAction, instant, setValue])
 
-  const handleChecked = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const checked = e.target.checked
-
-    setContinuous(checked)
-
-    if (checked && getIn(values, 'spec.duration') !== '') {
-      setFieldValue('spec.duration', '')
-    }
-  }
+  if (instant && !duration) return null
 
   return (
-    <>
-      <Box display="flex" justifyContent="space-between" alignItems="center" mb={3}>
-        <Typography fontWeight={500}>{i18n('newE.steps.run')}</Typography>
-        {!inSchedule && (
-          <FormControlLabel
-            style={{ marginRight: 0 }}
-            control={
-              <Switch name="continuous" color="primary" size="small" checked={continuous} onChange={handleChecked} />
-            }
-            label={i18n('newE.run.continuous')}
-            disabled={instant}
-          />
-        )}
-      </Box>
-
-      {inSchedule && (
-        <TextField
-          fast
-          name="spec.schedule"
-          label={i18n('schedules.single')}
-          validate={validateSchedule()}
-          helperText={
-            getIn(errors, 'spec.schedule') && getIn(touched, 'spec.schedule') ? (
-              getIn(errors, 'spec.schedule')
-            ) : (
-              <FormattedMessage
-                id="newS.basic.scheduleHelper"
-                values={{
-                  crontabguru: (
-                    <Link href="https://crontab.guru/" target="_blank" underline="always">
-                      https://crontab.guru/
-                    </Link>
-                  ),
+    <FormSection
+      title={inSchedule ? 'newSchedule.singleRun' : 'newExperiment.sections.runSettings'}
+      icon={<TimerIcon />}
+      action={
+        !inSchedule &&
+        !instant && (
+          <Typography
+            component="label"
+            level="body-sm"
+            endDecorator={
+              <Switch
+                size="sm"
+                checked={continuous}
+                onChange={(event) => {
+                  onContinuousChange(event.target.checked)
+                  if (event.target.checked) {
+                    setValue('spec.duration', '', { shouldDirty: true })
+                    clearErrors('spec.duration')
+                  }
                 }}
               />
-            )
-          }
-          error={getIn(errors, 'spec.schedule') && getIn(touched, 'spec.schedule') ? true : false}
-        />
-      )}
-
+            }
+          >
+            <T id="newExperiment.run.continuousWithoutDuration" />
+          </Typography>
+        )
+      }
+    >
       {!continuous && (
         <TextField
           name="spec.duration"
-          label={i18n('common.duration')}
-          validate={instant ? undefined : validateDuration()}
-          helperText={
-            getIn(errors, 'spec.duration') && getIn(touched, 'spec.duration')
-              ? getIn(errors, 'spec.duration')
-              : i18n('common.durationHelper')
-          }
-          error={getIn(errors, 'spec.duration') && getIn(touched, 'spec.duration') ? true : false}
+          label={<T id="common.duration" />}
           disabled={instant}
+          placeholder={instant ? undefined : intl.formatMessage({ id: 'newExperiment.run.example' })}
         />
       )}
-    </>
+    </FormSection>
   )
 }
-
-export default Scheduler

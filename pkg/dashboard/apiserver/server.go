@@ -79,7 +79,10 @@ func register(lc fx.Lifecycle, r *gin.Engine, conf *config.ChaosDashboardConfig,
 }
 
 func newEngine(config *config.ChaosDashboardConfig) *gin.Engine {
-	r := gin.Default()
+	r := gin.New()
+	r.Use(gin.LoggerWithConfig(gin.LoggerConfig{
+		SkipPaths: []string{"/api/auth/gcp/callback", "/api/auth/oidc/callback"},
+	}), gin.Recovery())
 
 	if config.EnableProfiling {
 		// default is "/debug/pprof"

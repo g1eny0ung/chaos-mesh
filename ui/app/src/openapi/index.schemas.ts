@@ -381,6 +381,7 @@ export interface V1alpha1BlockChaosSpec {
   containerNames?: string[]
   /**
    * Delay defines the delay distribution.
+   * +ui:form:when=action=='delay'
    * +optional
    */
   delay?: V1alpha1BlockDelaySpec
@@ -428,8 +429,7 @@ export interface V1alpha1CPUStressor {
    */
   options?: string[]
   /**
-   * Workers specifies N workers to apply the stressor.
-   * Maximum 8192 workers can run by stress-ng
+   * Number of workers to run, up to 8192.
    * +kubebuilder:validation:Maximum=8192
    */
   workers?: number
@@ -1418,7 +1418,7 @@ export interface V1alpha1ClockSpec {
 export interface V1alpha1DiskFillSpec {
   /**
    * fill disk by fallocate
-   * +ui:form:default=true
+   * +ui:form:default=false
    */
   'fill-by-fallocate'?: boolean
   /**
@@ -2807,9 +2807,8 @@ export interface V1alpha1MemoryStressor {
    */
   options?: string[]
   /**
-   * Size specifies N bytes consumed per vm worker, default is the total available memory.
-   * One can specify the size as % of total available memory or in units of B, KB/KiB,
-   * MB/MiB, GB/GiB, TB/TiB.
+   * Total memory to allocate across all workers. Set a positive size here or with --size in options.
+   * Use a fixed amount such as 64MiB or a whole percentage from 1% to 100%.
    * +optional
    */
   size?: string
@@ -2822,8 +2821,7 @@ export interface V1alpha1MemoryStressor {
    */
   time?: string
   /**
-   * Workers specifies N workers to apply the stressor.
-   * Maximum 8192 workers can run by stress-ng
+   * Number of workers to run, up to 8192.
    * +kubebuilder:validation:Maximum=8192
    */
   workers?: number
@@ -7272,6 +7270,7 @@ export interface TypesPod {
   ip?: string
   name?: string
   namespace?: string
+  nodeName?: string
   state?: string
 }
 
@@ -7291,6 +7290,22 @@ export interface TypesSchedule {
   uid?: string
 }
 
+export interface TypesScheduleArchive {
+  created_at?: string
+  kind?: string
+  name?: string
+  namespace?: string
+  schedule_type?: string
+  uid?: string
+}
+
+export interface TypesScheduleRun {
+  created_at?: string
+  name?: string
+  status?: string
+  uid?: string
+}
+
 export interface TypesScheduleDetail {
   children_forbidden?: boolean
   created_at?: string
@@ -7299,6 +7314,7 @@ export interface TypesScheduleDetail {
   kube_object?: CoreKubeObjectDesc
   name?: string
   namespace?: string
+  runs?: TypesScheduleRun[]
   status?: StatusScheduleStatus
   uid?: string
 }
@@ -7343,6 +7359,7 @@ export interface UtilsResponse {
 }
 
 export interface CoreConditionalBranch {
+  evaluation_result?: string
   expression?: string
   name?: string
   template?: string
@@ -7359,6 +7376,7 @@ export const CoreNodeState = {
   NodeRunning: 'Running',
   NodeSucceed: 'Succeed',
   NodeFailed: 'Failed',
+  NodeAborted: 'Aborted',
 } as const
 
 export type CoreNodeType = (typeof CoreNodeType)[keyof typeof CoreNodeType]
@@ -7375,9 +7393,13 @@ export const CoreNodeType = {
 
 export interface CoreNode {
   conditional_branches?: CoreConditionalBranch[]
+  deadline?: string
+  exit_code?: number
   name?: string
   parallel?: CoreNodeNameWithTemplate[]
+  reason?: string
   serial?: CoreNodeNameWithTemplate[]
+  started_at?: string
   state?: CoreNodeState
   template?: string
   type?: CoreNodeType
@@ -7444,24 +7466,16 @@ export interface PkgDashboardApiserverCommonQueryNamespaces {
 }
 
 export type DeleteArchivesParams = {
-  /**
-   * uids
-   */
+  /** uids */
   uids: string
 }
 
 export type GetArchivesParams = {
-  /**
-   * namespace
-   */
+  /** namespace */
   namespace?: string
-  /**
-   * name
-   */
+  /** name */
   name?: string
-  /**
-   * kind
-   */
+  /** kind */
   kind?: GetArchivesKind
 }
 
@@ -7477,133 +7491,85 @@ export const GetArchivesKind = {
 } as const
 
 export type DeleteArchivesSchedulesParams = {
-  /**
-   * uids
-   */
+  /** uids */
   uids: string
 }
 
 export type GetArchivesSchedulesParams = {
-  /**
-   * namespace
-   */
+  /** namespace */
   namespace?: string
-  /**
-   * name
-   */
+  /** name */
   name?: string
 }
 
 export type DeleteArchivesWorkflowsParams = {
-  /**
-   * uids
-   */
+  /** uids */
   uids: string
 }
 
 export type GetArchivesWorkflowsParams = {
-  /**
-   * namespace
-   */
+  /** namespace */
   namespace?: string
-  /**
-   * name
-   */
+  /** name */
   name?: string
 }
 
 export type GetCommonAnnotationsParams = {
-  /**
-   * The pod's namespace list, split by ,
-   */
+  /** The pod's namespace list, split by , */
   podNamespaceList: string
 }
 
 export type GetCommonLabelsParams = {
-  /**
-   * The pod's namespace list, split by ,
-   */
+  /** The pod's namespace list, split by , */
   podNamespaceList: string
 }
 
 export type GetCommonPhysicalmachineAnnotationsParams = {
-  /**
-   * The physicalMachine's namespace list, split by ,
-   */
+  /** The physicalMachine's namespace list, split by , */
   physicalMachineNamespaceList: string
 }
 
 export type GetCommonPhysicalmachineLabelsParams = {
-  /**
-   * The physicalMachine's namespace list, split by ,
-   */
+  /** The physicalMachine's namespace list, split by , */
   physicalMachineNamespaceList: string
 }
 
 export type GetCommonQueryKindsParams = {
-  /**
-   * Selected namespace, omitted for cluster-wide queries
-   */
+  /** Selected namespace, omitted for cluster-wide queries */
   namespace?: string
 }
 
 export type GetCommonRbacConfigParams = {
-  /**
-   * The namespace of RBAC
-   */
+  /** The namespace of RBAC */
   namespace?: string
-  /**
-   * The role of RBAC
-   */
+  /** The role of RBAC */
   role?: string
-  /**
-   * Include cluster-wide physical-machine use permission for managers
-   */
+  /** Include cluster-wide physical-machine use permission for managers */
   allowPhysicalMachine?: boolean
 }
 
 export type GetCommonRbacConfig200 = { [key: string]: string }
 
 export type GetEventsParams = {
-  /**
-   * Deprecated, ignored; use start and end
-   */
+  /** Deprecated, ignored; use start and end */
   created_at?: string
-  /**
-   * Object names
-   */
+  /** Object names */
   name?: string[]
-  /**
-   * Object namespaces; every namespace must be authorized
-   */
+  /** Object namespaces; every namespace must be authorized */
   namespace?: string[]
-  /**
-   * Object UIDs
-   */
+  /** Object UIDs */
   object_id?: string[]
-  /**
-   * Object kinds
-   */
+  /** Object kinds */
   kind?: string[]
-  /**
-   * Inclusive creation time lower bound (RFC3339)
-   */
+  /** Inclusive creation time lower bound (RFC3339) */
   start?: string
-  /**
-   * Inclusive creation time upper bound (RFC3339)
-   */
+  /** Inclusive creation time upper bound (RFC3339) */
   end?: string
-  /**
-   * Maximum rows; unbounded when omitted
-   */
+  /** Maximum rows; unbounded when omitted */
   limit?: number
-  /**
-   * Sort field, default id
-   */
+  /** Sort field, default id */
   sort?: GetEventsSort
-  /**
-   * Sort direction, default desc
-   */
+  /** Sort direction, default desc */
   order?: GetEventsOrder
 }
 
@@ -7627,33 +7593,19 @@ export const GetEventsOrder = {
 } as const
 
 export type GetEventsPageParams = {
-  /**
-   * Deprecated, ignored; use start and end
-   */
+  /** Deprecated, ignored; use start and end */
   created_at?: string
-  /**
-   * Object names
-   */
+  /** Object names */
   name?: string[]
-  /**
-   * Object namespaces; every namespace must be authorized
-   */
+  /** Object namespaces; every namespace must be authorized */
   namespace?: string[]
-  /**
-   * Object UIDs
-   */
+  /** Object UIDs */
   object_id?: string[]
-  /**
-   * Object kinds
-   */
+  /** Object kinds */
   kind?: string[]
-  /**
-   * Inclusive creation time lower bound (RFC3339)
-   */
+  /** Inclusive creation time lower bound (RFC3339) */
   start?: string
-  /**
-   * Inclusive creation time upper bound (RFC3339)
-   */
+  /** Inclusive creation time upper bound (RFC3339) */
   end?: string
   /**
    * Page number; one-based
@@ -7666,17 +7618,11 @@ export type GetEventsPageParams = {
    * @maximum 1000
    */
   limit?: number
-  /**
-   * Include total and total_pages
-   */
+  /** Include total and total_pages */
   include_total?: boolean
-  /**
-   * Sort field, default id
-   */
+  /** Sort field, default id */
   sort?: GetEventsPageSort
-  /**
-   * Sort direction, default desc
-   */
+  /** Sort direction, default desc */
   order?: GetEventsPageOrder
 }
 
@@ -7700,24 +7646,16 @@ export const GetEventsPageOrder = {
 } as const
 
 export type GetEventsWorkflowUidParams = {
-  /**
-   * The namespace of the object
-   */
+  /** The namespace of the object */
   namespace?: string
-  /**
-   * The max length of events list
-   */
+  /** The max length of events list */
   limit?: number
 }
 
 export type DeleteExperimentsParams = {
-  /**
-   * the experiment uids, split with comma. Example: ?uids=uid1,uid2
-   */
+  /** the experiment uids, split with comma. Example: ?uids=uid1,uid2 */
   uids: string
-  /**
-   * force
-   */
+  /** force */
   force?: DeleteExperimentsForce
 }
 
@@ -7729,21 +7667,13 @@ export const DeleteExperimentsForce = {
 } as const
 
 export type GetExperimentsParams = {
-  /**
-   * filter exps by namespace
-   */
+  /** filter exps by namespace */
   namespace?: string
-  /**
-   * filter exps by name
-   */
+  /** filter exps by name */
   name?: string
-  /**
-   * filter exps by kind
-   */
+  /** filter exps by kind */
   kind?: GetExperimentsKind
-  /**
-   * filter exps by status
-   */
+  /** filter exps by status */
   status?: GetExperimentsStatus
 }
 
@@ -7777,9 +7707,7 @@ export type PostExperimentsBody = { [key: string]: unknown }
 export type PostExperiments200 = { [key: string]: unknown }
 
 export type DeleteExperimentsUidParams = {
-  /**
-   * force
-   */
+  /** force */
   force?: DeleteExperimentsUidForce
 }
 
@@ -7791,75 +7719,49 @@ export const DeleteExperimentsUidForce = {
 } as const
 
 export type GetExperimentsStateParams = {
-  /**
-   * namespace
-   */
+  /** namespace */
   namespace?: string
-  /**
-   * filter by experiment kind
-   */
+  /** filter by experiment kind */
   kind?: string
 }
 
 export type DeleteSchedulesParams = {
-  /**
-   * the schedule uids, split with comma. Example: ?uids=uid1,uid2
-   */
+  /** the schedule uids, split with comma. Example: ?uids=uid1,uid2 */
   uids: string
 }
 
 export type GetSchedulesParams = {
-  /**
-   * filter schedules by namespace
-   */
+  /** filter schedules by namespace */
   namespace?: string
-  /**
-   * filter schedules by name
-   */
+  /** filter schedules by name */
   name?: string
 }
 
 export type GetTemplatesStatuschecksParams = {
-  /**
-   * filter status check templates by namespace
-   */
+  /** filter status check templates by namespace */
   namespace?: string
-  /**
-   * filter status check templates by name
-   */
+  /** filter status check templates by name */
   name?: string
 }
 
 export type DeleteTemplatesStatuschecksStatuscheckParams = {
-  /**
-   * the namespace of status check templates
-   */
+  /** the namespace of status check templates */
   namespace: string
-  /**
-   * the name of status check templates
-   */
+  /** the name of status check templates */
   name: string
 }
 
 export type GetTemplatesStatuschecksStatuscheckParams = {
-  /**
-   * the namespace of status check templates
-   */
+  /** the namespace of status check templates */
   namespace: string
-  /**
-   * the name of status check templates
-   */
+  /** the name of status check templates */
   name: string
 }
 
 export type GetWorkflowsParams = {
-  /**
-   * namespace, given empty string means list from all namespace
-   */
+  /** namespace, given empty string means list from all namespace */
   namespace?: string
-  /**
-   * status
-   */
+  /** status */
   status?: GetWorkflowsStatus
 }
 

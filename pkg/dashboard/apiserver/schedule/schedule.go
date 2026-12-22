@@ -227,7 +227,6 @@ func (s *Service) findScheduleInCluster(c *gin.Context, kubeCli client.Client, r
 		return nil
 	}
 
-	UIDList := make([]string, 0)
 	schType := string(sch.Spec.Type)
 	chaosKind, ok := v1alpha1.AllScheduleItemKinds()[schType]
 	if !ok {
@@ -255,10 +254,30 @@ func (s *Service) findScheduleInCluster(c *gin.Context, kubeCli client.Client, r
 		u.SetAPImachineryError(c, err)
 		return nil
 	}
+	uids := make([]string, 0)
+	runs := make([]apiservertypes.ScheduleRun, 0)
 	if !denied {
 		for _, item := range chaosList.GetItems() {
-			UIDList = append(UIDList, string(item.GetUID()))
+			// Keep the legacy label-based UID list, but exclude runs from a previous schedule with the same name.
+			uid := string(item.GetUID())
+			uids = append(uids, uid)
+			if !metav1.IsControlledBy(item, sch) {
+				continue
+			}
+			run := apiservertypes.ScheduleRun{
+				UID:     uid,
+				Name:    item.GetName(),
+				Created: item.GetCreationTimestamp().UTC().Format(time.RFC3339),
+			}
+			switch child := item.(type) {
+			case *v1alpha1.Workflow:
+				run.Status = string(core.GetWorkflowStatus(*child))
+			case v1alpha1.InnerObject:
+				run.Status = string(status.GetChaosStatus(child))
+			}
+			runs = append(runs, run)
 		}
+		sort.Slice(runs, func(i, j int) bool { return runs[i].Created > runs[j].Created })
 	}
 	return &apiservertypes.ScheduleDetail{
 		Namespace:         sch.Namespace,
@@ -267,7 +286,8 @@ func (s *Service) findScheduleInCluster(c *gin.Context, kubeCli client.Client, r
 		UID:               string(sch.UID),
 		Created:           sch.CreationTimestamp.Format(time.RFC3339),
 		Status:            status.GetScheduleStatus(*sch),
-		ExperimentUIDs:    UIDList,
+		ExperimentUIDs:    uids,
+		Runs:              runs,
 		ChildrenForbidden: denied,
 		KubeObject: core.KubeObjectDesc{
 			TypeMeta: metav1.TypeMeta{

@@ -16,14 +16,12 @@
  */
 import type { AutoFormProps } from '@/components/AutoForm'
 
-export enum ElementTypes {
-  Kubernetes = 'Kubernetes',
-  PhysicalNodes = 'PhysicalNodes',
-  Suspend = 'Suspend',
-}
-
-export type ElementDragData = Omit<AutoFormProps, 'formikProps'>
+export type ElementDragData = Pick<AutoFormProps, 'kind' | 'act'>
 
 export interface ElementsProps {
   onElementClick: (kind: ElementDragData['kind'], act: ElementDragData['act']) => void
+}
+
+export interface SearchableElementsProps extends ElementsProps {
+  query: string
 }

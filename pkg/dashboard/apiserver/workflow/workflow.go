@@ -231,15 +231,9 @@ func (it *Service) getWorkflowDetailByUID(c *gin.Context) {
 		utils.SetAPImachineryError(c, err)
 		return
 	}
-	result, err := core.WorkflowEntity2WorkflowDetail(entity)
-	if err != nil {
-		utils.SetAPImachineryError(c, err)
-		return
-	}
-	result.Topology = workflowCRInKubernetes.Topology
-	result.KubeObject = workflowCRInKubernetes.KubeObject
-
-	c.JSON(http.StatusOK, result)
+	// Use the live object's status and timestamps together, even if the store lags behind.
+	workflowCRInKubernetes.ID = entity.ID
+	c.JSON(http.StatusOK, workflowCRInKubernetes)
 }
 
 // @Summary Create a new workflow.

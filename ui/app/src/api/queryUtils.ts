@@ -14,6 +14,33 @@
  * limitations under the License.
  *
  */
+import type { QueryStatus } from '@tanstack/react-query'
+import { isAxiosError } from 'axios'
+
+export function isPrivilegeError(type: unknown) {
+  return type === 'error.api.no_cluster_privilege' || type === 'error.api.no_namespace_privilege'
+}
+
+export function isPermissionDenied(error: unknown) {
+  return (
+    isAxiosError<{ type?: string }>(error) &&
+    (error.response?.status === 403 || isPrivilegeError(error.response?.data?.type))
+  )
+}
+
+export function isNotFound(error: unknown) {
+  return isAxiosError(error) && error.response?.status === 404
+}
+
+export const retryRead = (attempt: number, error: unknown) =>
+  attempt < 1 && !isPermissionDenied(error) && !isNotFound(error)
+
+export const resourceQueryOptions = { query: { retry: retryRead } }
+
+export function resourceDetailRefetchInterval({ state }: { state: { status: QueryStatus } }) {
+  return state.status === 'success' ? 5_000 : false
+}
+
 export enum Stale {
   DAY = 86400 * 1000,
 }

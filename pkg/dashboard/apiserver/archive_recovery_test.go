@@ -66,6 +66,7 @@ type archiveFixture struct {
 	router *gin.Engine
 	db     *gorm.DB
 	events *recoveryEvents
+	auth   *kubefake.Clientset
 }
 
 func newArchiveFixture(t *testing.T, conf *config.ChaosDashboardConfig) archiveFixture {
@@ -92,7 +93,7 @@ func newArchiveFixture(t *testing.T, conf *config.ChaosDashboardConfig) archiveF
 	})
 	clientpool.K8sClients = apiArchivePool{kube: kube, auth: auth.AuthorizationV1()}
 	archive.Register(router.Group("/api"), archive.NewService(experiments, schedules, failures, workflows, conf))
-	return archiveFixture{router, db, failures}
+	return archiveFixture{router, db, failures, auth}
 }
 
 type archiveKind struct {
@@ -401,5 +402,79 @@ func TestArchiveDeleteLookupFailurePreservesRecordsAndEvents(t *testing.T) {
 				require.Empty(t, after)
 			})
 		}
+	}
+}
+
+func TestArchiveObjectNamespaceAuthorization(t *testing.T) {
+	for _, kind := range archiveKinds() {
+		t.Run(kind.path, func(t *testing.T) {
+			fixture := newArchiveFixture(t, &config.ChaosDashboardConfig{ClusterScoped: true})
+			ctx := context.Background()
+			for _, fixtureRecord := range []struct{ uid, namespace string }{
+				{"first", "target"}, {"second", "target"}, {"outside", "unrelated"},
+			} {
+				require.NoError(t, fixture.db.Create(kind.record(fixtureRecord.uid, fixtureRecord.namespace, `{}`)).Error)
+				require.NoError(t, fixture.events.Create(ctx, &core.Event{ObjectID: fixtureRecord.uid, Namespace: fixtureRecord.namespace}))
+			}
+
+			allowPatch := false
+			fixture.auth.PrependReactor("create", "selfsubjectaccessreviews", func(action k8stesting.Action) (bool, runtime.Object, error) {
+				review := action.(k8stesting.CreateAction).GetObject().(*authorizationv1.SelfSubjectAccessReview)
+				attrs := review.Spec.ResourceAttributes
+				review.Status.Allowed = attrs.Namespace == "target" &&
+					(attrs.Verb == "list" || attrs.Verb == "get" || (attrs.Verb == "patch" && allowPatch))
+				return true, review, nil
+			})
+
+			apiRequest(t, fixture.router, http.MethodGet, kind.path+"?namespace=target", "", http.StatusOK)
+			apiRequest(t, fixture.router, http.MethodGet, kind.path+"/first", "", http.StatusOK)
+			apiRequest(t, fixture.router, http.MethodGet, kind.path+"/outside?namespace=target", "", http.StatusNotFound)
+			apiRequest(t, fixture.router, http.MethodDelete, kind.path+"/first", "", http.StatusUnauthorized)
+
+			allowPatch = true
+			outsideStatus := http.StatusUnauthorized
+			if kind.path == "/archives" {
+				outsideStatus = http.StatusNotFound
+			}
+			apiRequest(t, fixture.router, http.MethodDelete, kind.path+"/outside?namespace=target", "", outsideStatus)
+			apiRequest(t, fixture.router, http.MethodDelete, kind.path+"?uids=second,outside", "", http.StatusUnauthorized)
+			var count int64
+			require.NoError(t, fixture.db.Model(kind.record("", "", "")).Count(&count).Error)
+			require.EqualValues(t, 3, count)
+			events, err := fixture.events.List(ctx)
+			require.NoError(t, err)
+			require.Len(t, events, 3)
+
+			apiRequest(t, fixture.router, http.MethodDelete, kind.path+"/first", "", http.StatusOK)
+			apiRequest(t, fixture.router, http.MethodDelete, kind.path+"?uids=second,missing&namespace=target", "", http.StatusOK)
+			var remaining []string
+			require.NoError(t, fixture.db.Model(kind.record("", "", "")).Pluck("uid", &remaining).Error)
+			require.Equal(t, []string{"outside"}, remaining)
+			events, err = fixture.events.List(ctx)
+			require.NoError(t, err)
+			require.Len(t, events, 1)
+			require.Equal(t, "outside", events[0].ObjectID)
+		})
+	}
+}
+
+func TestArchiveObjectNamespaceRespectsDeploymentScope(t *testing.T) {
+	for _, kind := range archiveKinds() {
+		t.Run(kind.path, func(t *testing.T) {
+			fixture := newArchiveFixture(t, &config.ChaosDashboardConfig{TargetNamespace: "target"})
+			require.NoError(t, fixture.db.Create(kind.record("outside", "other", `{}`)).Error)
+
+			apiRequest(t, fixture.router, http.MethodGet, kind.path+"/outside", "", http.StatusNotFound)
+			single, batch := http.StatusUnauthorized, http.StatusUnauthorized
+			if kind.path == "/archives" {
+				// Out-of-scope experiments are hidden on lookup and skipped during batch deletion.
+				single, batch = http.StatusNotFound, http.StatusOK
+			}
+			apiRequest(t, fixture.router, http.MethodDelete, kind.path+"/outside", "", single)
+			apiRequest(t, fixture.router, http.MethodDelete, kind.path+"?uids=outside", "", batch)
+			var count int64
+			require.NoError(t, fixture.db.Model(kind.record("", "", "")).Count(&count).Error)
+			require.EqualValues(t, 1, count)
+		})
 	}
 }

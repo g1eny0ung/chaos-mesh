@@ -14,96 +14,70 @@
  * limitations under the License.
  *
  */
-import { applyAPIAuthentication, resetAPIAuthentication } from '@/api/interceptors'
-import Space from '@/mui-extends/Space'
-import { postCommonValidateToken } from '@/openapi'
-import { useAuthActions, useAuthStore } from '@/zustand/auth'
-import { useComponentActions } from '@/zustand/component'
-import { Form, Formik, FormikHelpers } from 'formik'
+import { validateToken } from '@/api/auth'
+import { type DashboardToken, saveToken } from '@/zustand/auth'
+import { Button, Stack } from '@mui/joy'
+import { isAxiosError } from 'axios'
 import { useIntl } from 'react-intl'
+import { z } from 'zod'
 
-import { Submit, TextField } from '@/components/FormField'
-import i18n from '@/components/T'
+import { message } from '@/components/AutoForm/constraints'
+import { Form, TextField, useZodForm } from '@/components/FormField'
+import { T } from '@/components/T'
 
-import { validateName } from '@/lib/formikhelpers'
-
-export interface TokenFormValues {
-  name: string
-  token: string
-}
+const tokenSchema = z.object({
+  name: z.string().trim().min(1, message('auth.addToken.nameValidation')),
+  token: z.string().trim().min(1, message('auth.addToken.tokenValidation')),
+})
 
 interface TokenProps {
-  onSubmitCallback?: (values: TokenFormValues) => void
+  disabled?: boolean
+  onSubmittingChange: (submitting: boolean) => void
 }
 
-const Token: ReactFCWithChildren<TokenProps> = ({ onSubmitCallback }) => {
+export default function Token({ disabled, onSubmittingChange }: TokenProps) {
   const intl = useIntl()
-  const validateToken = (value: string) => {
-    if (value === '') {
-      return i18n('settings.addToken.tokenValidation', intl)
-    }
-  }
+  const form = useZodForm({ name: '', token: '' }, tokenSchema)
+  const { isSubmitting } = form.formState
 
-  const { setAlert } = useComponentActions()
-  const tokens = useAuthStore((state) => state.tokens)
-  const { setTokens, setTokenName } = useAuthActions()
-
-  const saveToken = (values: TokenFormValues) => {
-    setTokens([...tokens, values])
-    setTokenName(values.name)
-  }
-
-  const submitToken = (values: TokenFormValues, { setFieldError, resetForm }: FormikHelpers<TokenFormValues>) => {
-    if (tokens.some((token) => token.name === values.name)) {
-      setAlert({
-        type: 'warning',
-        message: i18n('settings.addToken.duplicateDesc', intl),
-      })
-
+  async function submitToken(values: DashboardToken) {
+    if (disabled) return
+    onSubmittingChange(true)
+    const token = values.token.trim()
+    try {
+      await validateToken(token)
+    } catch (error) {
+      onSubmittingChange(false)
+      const detail = isAxiosError(error) && error.response?.data?.message
+      form.setError('token', { message: detail || intl.formatMessage({ id: 'auth.addToken.invalidToken' }) })
       return
     }
 
-    applyAPIAuthentication(values.token)
-
-    return postCommonValidateToken()
-      .then(() => {
-        saveToken(values)
-        onSubmitCallback?.(values)
-        resetForm()
-      })
-      .catch((error) => {
-        setFieldError('token', error.response?.data?.message || i18n('common.namespaceError', intl))
-        resetAPIAuthentication()
-      })
+    saveToken({ name: values.name.trim(), token })
+    window.location.reload()
   }
 
   return (
-    <Formik initialValues={{ name: '', token: '' }} onSubmit={submitToken}>
-      {({ errors, touched }) => (
-        <Form>
-          <Space>
-            <TextField
-              name="name"
-              label={i18n('common.name')}
-              validate={validateName(i18n('settings.addToken.nameValidation', intl))}
-              helperText={errors.name && touched.name ? errors.name : i18n('settings.addToken.nameHelper')}
-              error={errors.name && touched.name ? true : false}
-            />
-            <TextField
-              name="token"
-              label={i18n('settings.addToken.token')}
-              multiline
-              rows={12}
-              validate={validateToken}
-              helperText={errors.token && touched.token ? errors.token : i18n('settings.addToken.tokenHelper')}
-              error={errors.token && touched.token ? true : false}
-            />
-          </Space>
-          <Submit fullWidth />
-        </Form>
-      )}
-    </Formik>
+    <Form methods={form} method="post" noValidate onSubmit={submitToken}>
+      <Stack spacing={1.5}>
+        <TextField
+          name="name"
+          disabled={isSubmitting}
+          label={<T id="auth.addToken.tokenName" />}
+          inputProps={{ required: true }}
+        />
+        <TextField
+          name="token"
+          disabled={isSubmitting}
+          label={<T id="auth.addToken.kubernetesToken" />}
+          multiline
+          rows={3}
+          inputProps={{ required: true, autoCapitalize: 'none', autoCorrect: 'off', spellCheck: false }}
+        />
+        <Button type="submit" variant="solid" size="sm" fullWidth disabled={disabled} loading={isSubmitting}>
+          <T id="auth.addToken.signIn" />
+        </Button>
+      </Stack>
+    </Form>
   )
 }
-
-export default Token

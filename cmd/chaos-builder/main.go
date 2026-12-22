@@ -62,8 +62,6 @@ func generate(root string) error {
 
 	scheduleGenerator := newScheduleCodeGenerator(nil)
 
-	frontendGenerator := newFrontendCodeGenerator(nil)
-
 	apiDir := filepath.Join(root, "api", "v1alpha1")
 	err := filepath.Walk(apiDir, func(path string, info os.FileInfo, err error) error {
 		log := log.WithValues("file", path)
@@ -135,7 +133,6 @@ func generate(root string) error {
 							testCode.WriteString(generateTest(baseType.Name.Name))
 							workflowGenerator.AppendTypes(baseType.Name.Name)
 							workflowTestGenerator.AppendTypes(baseType.Name.Name)
-							frontendGenerator.AppendTypes(baseType.Name.Name)
 						}
 						scheduleImpl.WriteString(generateScheduleRegister(baseType.Name.Name))
 						scheduleGenerator.AppendTypes(baseType.Name.Name)
@@ -167,7 +164,6 @@ func init() {
 		{filepath.Join(apiDir, "zz_generated.workflow.chaosmesh.go"), workflowGenerator.Render()},
 		{filepath.Join(apiDir, "zz_generated.workflow.chaosmesh_test.go"), workflowTestGenerator.Render()},
 		{filepath.Join(apiDir, "zz_generated.schedule.chaosmesh.go"), scheduleGenerator.Render()},
-		{filepath.Join(root, "ui", "app", "src", "api", "zz_generated.frontend.chaos-mesh.ts"), frontendGenerator.Render()},
 	} {
 		if err := os.WriteFile(output.path, []byte(output.content), 0o666); err != nil {
 			return errors.Wrapf(err, "write %s", output.path)

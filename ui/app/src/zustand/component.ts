@@ -26,7 +26,7 @@ export interface Alert {
 export interface Confirm {
   title: string
   description?: React.ReactNode
-  handle?: () => void
+  handle: () => void | Promise<void>
 }
 
 export const useComponentStore = create(
@@ -36,16 +36,22 @@ export const useComponentStore = create(
         type: 'success',
         message: '' as React.ReactNode,
       } as Alert,
+      alertId: 0,
       alertOpen: false,
       confirm: {
         title: '',
+        handle: () => {},
       } as Confirm,
-      authOpen: false,
       confirmOpen: false,
     },
     (set) => ({
       actions: {
-        setAlert: (alert: Alert) => set({ alert, alertOpen: true }),
+        setAlert: (alert: Alert) =>
+          set((state) => ({
+            alert,
+            alertId: state.alertId + 1,
+            alertOpen: true,
+          })),
         setAlertOpen: (open: boolean) => set({ alertOpen: open }),
         setConfirm: (confirm: Confirm) => set({ confirm, confirmOpen: true }),
         setConfirmOpen: (open: boolean) => set({ confirmOpen: open }),

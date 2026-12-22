@@ -15,30 +15,6 @@
  *
  */
 
-/**
- * @callback filterCallbackFn
- * @param {ts.Node} node
- * @return {boolean}
- */
-
-/**
- * Visit all children in given node and filter them.
- *
- * @export
- * @param {ts.Node} node
- * @param {ts.Node[]} nodes
- * @param {filterCallbackFn} filterCallbackFn
- */
-export function visitFilter(node, nodes, filterCallbackFn) {
-  node.forEachChild((n) => {
-    filterCallbackFn(n) && nodes.push(n)
-
-    visitFilter(n, nodes, filterCallbackFn)
-  })
-
-  return nodes
-}
-
 const UI_FORM_ENUM = /\+ui:form:enum=([^\s]+)/
 const KUBEBUILDER_VALIDATION_ENUM = /\+kubebuilder:validation:Enum=([^\s]+)/
 const UI_FORM_DEFAULT = /\+ui:form:default=([^\s]*)/
@@ -102,7 +78,7 @@ export function isUIFormIgnore(s) {
 
 export function cleanMarkers(s) {
   // Kubebuilder rules, including quoted CEL expressions, can contain spaces.
-  const text = s
+  return s
     .replace(/\+kubebuilder:[^\n]*/g, '')
     .replace(UI_FORM_WHEN, '')
     .replace(UI_FORM_ENUM, '')
@@ -113,6 +89,4 @@ export function cleanMarkers(s) {
     .replace(/\+optional/g, '')
     .replace(/\n/g, ' ')
     .trim()
-
-  return (s.includes('+optional') && !UI_FORM_REQUIRED.test(s) ? 'Optional. ' + text : text).trim()
 }

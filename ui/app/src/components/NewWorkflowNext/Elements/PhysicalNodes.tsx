@@ -14,28 +14,72 @@
  * limitations under the License.
  *
  */
-import _actions from '@/formik/actions'
-import Space from '@/mui-extends/Space'
+import { Stack, Typography } from '@mui/joy'
+import { useIntl } from 'react-intl'
 
+import { actionLabel } from '@/components/AutoForm/fieldMessages'
+import { physicalMachineActionGroups } from '@/components/AutoForm/hostActions'
+import HostActionGroupIcon from '@/components/HostActionGroupIcon'
+import { T } from '@/components/T'
+
+import { matchesAction } from '../data'
 import DraggableBareNode from './DraggableBareNode'
-import { ElementTypes, ElementsProps } from './types'
+import NodeGrid from './NodeGrid'
+import type { SearchableElementsProps } from './types'
 
-const actions = _actions['PhysicalMachineChaos']
+const groups = Object.entries(physicalMachineActionGroups).map(([name, actions]) => ({
+  name,
+  actions: [...actions].sort(),
+}))
 
-export default function PhysicalNodes({ onElementClick }: ElementsProps) {
+export default function PhysicalNodes({ onElementClick, query }: SearchableElementsProps) {
+  const intl = useIntl()
+  const matchingGroups = groups.flatMap(({ name, actions }) => {
+    const groupLabel = intl.formatMessage({ id: 'fault.group.' + name })
+    const matches =
+      name.toLowerCase().includes(query) || groupLabel.toLowerCase().includes(query)
+        ? actions
+        : actions.filter((action) => matchesAction(intl, action, query))
+
+    return matches.length ? [{ name, actions: matches }] : []
+  })
+
+  if (!matchingGroups.length) {
+    return (
+      <Typography level="body-sm">
+        <T id="newWorkflow.noMatches" />
+      </Typography>
+    )
+  }
+
   return (
-    <Space>
-      {actions.sort().map((action) => (
-        <DraggableBareNode
-          key={action}
-          elementType={ElementTypes.PhysicalNodes}
-          kind="PhysicalMachineChaos"
-          act={action}
-          onNodeClick={onElementClick}
-        >
-          {action}
-        </DraggableBareNode>
+    <Stack spacing={1.5}>
+      {matchingGroups.map(({ name, actions }) => (
+        <Stack key={name} spacing={1}>
+          <Typography
+            component="h4"
+            level="title-sm"
+            fontWeight="lg"
+            startDecorator={<HostActionGroupIcon name={name} />}
+          >
+            <T id={'fault.group.' + name} />
+          </Typography>
+          <NodeGrid>
+            {actions.map((action) => (
+              <DraggableBareNode
+                key={action}
+                kind="PhysicalMachineChaos"
+                act={action}
+                title={actionLabel(intl, action)}
+                startDecorator={null}
+                onNodeClick={onElementClick}
+              >
+                {action}
+              </DraggableBareNode>
+            ))}
+          </NodeGrid>
+        </Stack>
       ))}
-    </Space>
+    </Stack>
   )
 }

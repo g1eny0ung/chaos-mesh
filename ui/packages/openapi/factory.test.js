@@ -14,34 +14,38 @@
  * limitations under the License.
  *
  */
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import ts from 'typescript'
+import { describe, expect, test } from 'vitest'
 
 import { fieldData, typeTextToFieldType, typeTextToInitialValue } from './factory.js'
-import { specSchema } from './index.js'
+import { experimentSpecs, genForms, specSchema } from './index.js'
 
 describe('openapi => factory', () => {
   test('typeTextToFieldType', () => {
     expect(typeTextToFieldType('string')).toBe('text')
     expect(typeTextToFieldType('string[]')).toBe('label')
     expect(typeTextToFieldType('number[]')).toBe('numbers')
-    expect(typeTextToFieldType('{ [key: string]: string }')).toBe('text-text')
-    expect(typeTextToFieldType('string[][]')).toBe('text-label')
-    expect(typeTextToFieldType('{ [key: string]: string[] }')).toBe('text-label')
+    expect(typeTextToFieldType('{ [key: string]: string }')).toBe('label')
+    expect(typeTextToFieldType('string[][]')).toBe('label')
+    expect(typeTextToFieldType('{ [key: string]: string[] }')).toBe('label')
     expect(typeTextToFieldType('number')).toBe('number')
     expect(typeTextToFieldType('boolean')).toBe('select')
-    expect(() => typeTextToFieldType('unknown')).toThrowError()
+    expect(() => typeTextToFieldType('unknown')).toThrow()
   })
 
   test('typeTextToInitialValue', () => {
     expect(typeTextToInitialValue('string')).toBe('')
     expect(typeTextToInitialValue('string[]')).toEqual([])
     expect(typeTextToInitialValue('number[]')).toEqual([])
-    expect(typeTextToInitialValue('string[][]')).toEqual({})
-    expect(typeTextToInitialValue('{ [key: string]: string }')).toEqual({})
-    expect(typeTextToInitialValue('{ [key: string]: string[] }')).toEqual({})
+    expect(typeTextToInitialValue('string[][]')).toEqual([])
+    expect(typeTextToInitialValue('{ [key: string]: string }')).toEqual([])
+    expect(typeTextToInitialValue('{ [key: string]: string[] }')).toEqual([])
     expect(typeTextToInitialValue('number')).toBe('')
     expect(typeTextToInitialValue('boolean')).toBe('')
-    expect(() => typeTextToInitialValue('other')).toThrowError()
+    expect(() => typeTextToInitialValue('other')).toThrow()
   })
 })
 
@@ -56,6 +60,22 @@ describe('generated form fields', () => {
     const member = spec.members.find((node) => node.name.text === name)
     return fieldData(member, specSchema(kind), checker)
   }
+
+  test('keeps Azure and Block experiments available to schedules and both workflow node types', () => {
+    const specs = experimentSpecs(program.getSourceFile(source))
+    for (const [kind, key] of [
+      ['AzureChaos', 'azureChaos'],
+      ['BlockChaos', 'blockChaos'],
+    ]) {
+      expect(specs.find((spec) => spec.kind === kind)).toMatchObject({
+        workflowField: key,
+        scheduleField: key,
+        scheduledNodeField: key,
+      })
+    }
+    expect(field('BlockChaos', 'volumeName').required).toBe(true)
+    expect(field('BlockChaos', 'delay').when).toBe("action=='delay'")
+  })
 
   test('keeps server defaults separate from the initial value, even for zero', () => {
     expect(field('NetworkChaos', 'partitionBehavior')).toMatchObject({ value: '', serverDefault: 'drop' })
@@ -80,7 +100,7 @@ describe('generated form fields', () => {
     const partition = machine('network-partition', 'direction')
     expect(partition).toMatchObject({ ...direction, required: true })
     expect(partition.serverDefault).toBeUndefined()
-    expect(machine('disk-fill', 'fill-by-fallocate')).toMatchObject({ value: true, items: [true, false] })
+    expect(machine('disk-fill', 'fill-by-fallocate')).toMatchObject({ value: false, items: [true, false] })
     expect(machine('redis-stop', 'flushConfig').value).toBe('')
     expect(machine('network-loss', 'percent').value).toBe('1')
     expect(machine('disk-read-payload', 'payload-process-num')).toMatchObject({
@@ -89,6 +109,8 @@ describe('generated form fields', () => {
       maximum: 255,
       value: 1,
     })
+    expect(field('HTTPChaos', 'port')).toMatchObject({ value: 80, required: true, minimum: 1 })
+    expect(field('HTTPChaos', 'path').value).toBe('*')
     expect(field('IOChaos', 'percent')).toMatchObject({ minimum: 0, maximum: 100, value: 100, serverDefault: 100 })
     expect(field('KernelChaos', 'failKernRequest').children).toContainEqual(
       expect.objectContaining({ label: 'failtype', field: 'select', items: [0, 1, 2], value: 0 }),
@@ -257,4 +279,86 @@ describe('generated form fields', () => {
     const conflicting = { properties: { direction: { enum: ['to'] } } }
     expect(() => fieldData(fields[0], conflicting, checker)).toThrow('Invalid enum for direction')
   })
+})
+
+test('discovers experiment specs supported by the OpenAPI workflow template', () => {
+  const source = ts.createSourceFile(
+    'schemas.ts',
+    `
+      export interface V1alpha1BlockChaosSpec { delay?: string }
+      export interface V1alpha1FutureChaosSpec { action?: string }
+      export interface V1alpha1UnrelatedChaosSpec { path?: string }
+      export interface V1alpha1Template {
+        blockChaos?: V1alpha1BlockChaosSpec
+        futureChaos?: V1alpha1FutureChaosSpec
+        statusCheck?: V1alpha1StatusCheckSpec
+        deadline?: string
+      }
+    `,
+    ts.ScriptTarget.Latest,
+  )
+
+  expect(experimentSpecs(source).map(({ kind, spec }) => [kind, spec.name.text])).toEqual([
+    ['BlockChaos', 'V1alpha1BlockChaosSpec'],
+    ['FutureChaos', 'V1alpha1FutureChaosSpec'],
+  ])
+})
+
+test('generates actions and distinct wrapper fields directly from the OpenAPI types', () => {
+  const directory = mkdtempSync(join(tmpdir(), 'chaos-form-catalog-'))
+  try {
+    const source = join(directory, 'schemas.ts')
+    writeFileSync(
+      source,
+      `
+        interface V1LabelSelectorRequirement { key?: string }
+        export interface V1alpha1PodSelectorSpec {
+          futureList?: string[]
+          futureMap?: { [key: string]: string }
+          futureTargets?: { [key: string]: string[] }
+          /** +ui:form:ignore */
+          futureExpressions?: V1LabelSelectorRequirement[]
+        }
+        export interface V1alpha1PhysicalMachineSelectorSpec { namespaces?: string[] }
+        export const FutureAction = { First: 'first', Second: 'second' } as const
+        export type FutureAction = (typeof FutureAction)[keyof typeof FutureAction]
+        export interface V1alpha1FutureChaosSpec {
+          action?: FutureAction
+          value?: string
+          duration?: string
+        }
+        export interface V1alpha1Template { futureWorkflow?: V1alpha1FutureChaosSpec }
+        export interface V1alpha1ScheduleSpec { futureSchedule?: V1alpha1FutureChaosSpec }
+        export interface V1alpha1ChaosOnlyScheduleSpec { futureScheduledNode?: V1alpha1FutureChaosSpec }
+      `,
+    )
+    genForms(source, directory, () => ({
+      properties: { action: { type: 'string' }, value: { type: 'string', minLength: 2 } },
+    }))
+
+    const catalog = readFileSync(join(directory, 'experiments.ts'), 'utf8')
+    const generated = JSON.parse(catalog.split('const experiments = ')[1].split(' as const')[0])
+
+    const selectors = readFileSync(join(directory, 'selectors.ts'), 'utf8')
+    expect(JSON.parse(selectors.split('selectorFields = ')[1].split(' as const')[0])).toEqual({
+      k8s: { futureList: 'list', futureMap: 'map', futureTargets: 'targets', futureExpressions: 'expressions' },
+      physic: { namespaces: 'list' },
+    })
+    expect(generated.FutureChaos).toEqual({
+      workflowField: 'futureWorkflow',
+      scheduleField: 'futureSchedule',
+      scheduledNodeField: 'futureScheduledNode',
+      hasSelector: false,
+      hasDuration: true,
+      hasAction: true,
+      actions: ['first', 'second'],
+    })
+    const form = readFileSync(join(directory, 'FutureChaos.ts'), 'utf8')
+    expect(form).not.toContain('export const actions')
+    expect(JSON.parse(form.split('export const data = ')[1])).toMatchObject([
+      { field: 'text', label: 'value', minLength: 2 },
+    ])
+  } finally {
+    rmSync(directory, { recursive: true, force: true })
+  }
 })

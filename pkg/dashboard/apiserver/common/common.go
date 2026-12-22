@@ -189,6 +189,7 @@ func (s *Service) listPods(c *gin.Context) {
 			Name:      pod.Name,
 			IP:        pod.Status.PodIP,
 			Namespace: pod.Namespace,
+			NodeName:  pod.Spec.NodeName,
 			State:     string(pod.Status.Phase),
 		})
 	}

@@ -15,97 +15,42 @@
  *
  */
 import { Stale } from '@/api/queryUtils'
-import Paper from '@/mui-extends/Paper'
 import { useGetCommonConfig } from '@/openapi'
-import { Env, useExperimentActions, useExperimentStore } from '@/zustand/experiment'
-import CheckIcon from '@mui/icons-material/Check'
-import RadioButtonCheckedOutlinedIcon from '@mui/icons-material/RadioButtonCheckedOutlined'
-import RadioButtonUncheckedOutlinedIcon from '@mui/icons-material/RadioButtonUncheckedOutlined'
-import UndoIcon from '@mui/icons-material/Undo'
-import { Box, Card, Divider, Typography } from '@mui/material'
-import { styled } from '@mui/material/styles'
-import clsx from 'clsx'
+import { useExperimentActions, useExperimentStore } from '@/zustand/experiment'
+import { Box, Button, Divider, Typography } from '@mui/joy'
+import { CircleCheckIcon, PencilIcon } from 'lucide-react'
+import { memo } from 'react'
+import type { FieldValues } from 'react-hook-form'
+import { useIntl } from 'react-intl'
 
+import KubernetesActionEditor from '@/components/AutoForm/KubernetesActionFields'
+import { actionLabel } from '@/components/AutoForm/fieldMessages'
+import { kubernetesActions, kubernetesKinds } from '@/components/AutoForm/kubernetesActionForm'
+import PanelCard from '@/components/PanelCard'
 import i18n from '@/components/T'
 
 import { iconByKind, transByKind } from '@/lib/byKind'
 
-import _typesData, { Definition, Kind, dataPhysic, schema } from './data/types'
-import Kernel from './form/Kernel'
-import Stress from './form/Stress'
-import TargetGenerated from './form/TargetGenerated'
+import SelectionCard, { SelectionGrid } from './SelectionCard'
+import HostTarget from './form/HostTarget'
 
-const PREFIX = 'Step1'
-
-const classes = {
-  card: `${PREFIX}-card`,
-  cardActive: `${PREFIX}-cardActive`,
-  submit: `${PREFIX}-submit`,
-  submitIcon: `${PREFIX}-submitIcon`,
-  asButton: `${PREFIX}-asButton`,
-}
-
-const StyledPaper = styled(Paper)(({ theme }) => {
-  const cardActive = {
-    color: theme.palette.primary.main,
-    borderColor: theme.palette.primary.main,
-  }
-
-  return {
-    [`& .${classes.card}`]: {
-      cursor: 'pointer',
-      marginTop: theme.spacing(3),
-      marginRight: theme.spacing(3),
-      '&:hover': cardActive,
-    },
-    [`& .${classes.cardActive}`]: cardActive,
-    [`& .${classes.submit}`]: {
-      borderColor: theme.palette.success.main,
-    },
-    [`& .${classes.submitIcon}`]: {
-      color: theme.palette.success.main,
-    },
-    [`& .${classes.asButton}`]: {
-      cursor: 'pointer',
-    },
-  }
-})
-
-const submitDirectly = ['pod-failure']
-
-interface TypeCardProp {
-  name: Env
-  handleSwitchEnv: (env: Env) => () => void
-  env: Env
-}
-
-const TypeCard: ReactFCWithChildren<TypeCardProp> = ({ name, handleSwitchEnv, env }) => {
-  const title = name === 'k8s' ? 'k8s.title' : 'physics.single'
-  return (
-    <Card
-      className={clsx(classes.card, env === name ? classes.cardActive : '')}
-      variant="outlined"
-      onClick={handleSwitchEnv(name)}
-    >
-      <Box display="flex" justifyContent="center" alignItems="center" width={225} height={75}>
-        <Box display="flex" justifyContent="center" flex={1}>
-          {iconByKind(name)}
-        </Box>
-        <Box flex={1.5} textAlign="center">
-          <Typography variant="button">{i18n(title)}</Typography>
-        </Box>
-      </Box>
-    </Card>
-  )
-}
-
-const Step1 = () => {
+const Step1 = ({
+  inSchedule,
+  onDraft,
+  remoteCluster,
+}: {
+  inSchedule?: boolean
+  remoteCluster?: string
+  onDraft: (values: FieldValues) => void
+}) => {
+  const intl = useIntl()
   const {
     env,
     kindAction: [kind, action],
     step1,
+    externalRevision,
   } = useExperimentStore()
-  const { setEnv, setKindAction, setSpec, setStep1 } = useExperimentActions()
+  const { setEnv, setKindAction, confirmTarget, editTarget } = useExperimentActions()
 
   const { data: config } = useGetCommonConfig({
     query: {
@@ -114,153 +59,99 @@ const Step1 = () => {
     },
   })
 
-  const typesData = env === 'k8s' ? _typesData : dataPhysic
-  const definition = (typesData as Record<string, Definition>)[kind]
-  const category = definition?.categories?.find((item) => item.key === action)
-  let typesDataEntries = Object.entries(typesData) as [Kind, Definition][]
-  if (!config?.dns_server_create) {
-    typesDataEntries = typesDataEntries.filter((d) => d[0] !== 'DNSChaos')
-  }
-
-  const handleSelectTarget = (key: Kind) => () => {
-    setKindAction([key, ''])
-  }
-
-  const handleSelectAction = (newAction: string) => () => {
-    setKindAction([kind, newAction])
-
-    if (submitDirectly.includes(newAction)) {
-      handleSubmitStep1({ action: newAction })
-    }
-  }
-
-  const handleSubmitStep1 = (values: Record<string, any>) => {
-    const result = action && kind !== 'HTTPChaos' ? { ...values, action } : values
-
-    if (import.meta.env.DEV) {
-      console.info('Debug handleSubmitStep1:', result)
-    }
-
-    setSpec(result)
-    setStep1(true)
-  }
-
-  const handleUndo = () => setStep1(false)
-
-  const handleSwitchEnv = (env: Env) => () => {
-    setKindAction(['', ''])
-    setEnv(env)
-  }
+  const kinds = kubernetesKinds(config?.dns_server_create === true, inSchedule ? 'scheduleField' : undefined)
+  const actions = kubernetesActions(kind)
 
   return (
-    <StyledPaper className={step1 ? classes.submit : ''}>
-      <Box display="flex" justifyContent="space-between" mb={step1 ? 0 : 3}>
-        <Box display="flex" alignItems="center">
-          {step1 && (
-            <Box display="flex" mr={3}>
-              <CheckIcon className={classes.submitIcon} />
-            </Box>
-          )}
-          <Typography>{i18n('newE.titleStep1')}</Typography>
+    <PanelCard sx={{ p: step1 ? 1.5 : undefined }}>
+      <Box
+        sx={{
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          mb: step1 ? 0 : { xs: 0, sm: 2 },
+        }}
+      >
+        <Box
+          sx={{
+            display: 'flex',
+            alignItems: 'center',
+            gap: 1,
+          }}
+        >
+          {step1 && <CircleCheckIcon color="var(--joy-palette-success-500)" size={18} />}
+          <Typography level="title-md" component="div">
+            {i18n('newExperiment.sections.injectionTarget')}
+          </Typography>
         </Box>
-        {step1 && <UndoIcon className={classes.asButton} onClick={handleUndo} />}
-      </Box>
-      <Box hidden={step1}>
-        <Box display="flex">
-          <TypeCard name="k8s" handleSwitchEnv={handleSwitchEnv} env={env} />
-          <TypeCard name="physic" handleSwitchEnv={handleSwitchEnv} env={env} />
-        </Box>
-        <Divider sx={{ my: 6 }} />
-      </Box>
-      <Box hidden={step1}>
-        <Box display="flex" flexWrap="wrap">
-          {typesDataEntries.map(([key]) => (
-            <Card
-              key={key}
-              className={clsx(classes.card, kind === key ? classes.cardActive : '')}
-              variant="outlined"
-              onClick={handleSelectTarget(key)}
-            >
-              <Box display="flex" justifyContent="center" alignItems="center" width={280} height={75}>
-                <Box display="flex" justifyContent="center" flex={1}>
-                  {iconByKind(key)}
-                </Box>
-                <Box flex={1.5} textAlign="center">
-                  <Typography variant="button">{transByKind(key)}</Typography>
-                </Box>
-              </Box>
-            </Card>
-          ))}
-        </Box>
-        {definition && (
-          <Box overflow="hidden">
-            <Box mt={6} mb={3}>
-              <Divider />
-            </Box>
-            {definition.categories ? (
-              <Box display="flex" flexWrap="wrap">
-                {definition.categories.map((d) => (
-                  <Card
-                    key={d.key}
-                    className={clsx(classes.card, action === d.key ? classes.cardActive : '')}
-                    variant="outlined"
-                    onClick={handleSelectAction(d.key)}
-                  >
-                    <Box display="flex" justifyContent="center" alignItems="center" width={210} height={50}>
-                      <Box display="flex" justifyContent="center" alignItems="center" flex={0.5}>
-                        {action === d.key ? <RadioButtonCheckedOutlinedIcon /> : <RadioButtonUncheckedOutlinedIcon />}
-                      </Box>
-                      <Box flex={1.5} textAlign="center">
-                        <Typography variant="button">{d.name}</Typography>
-                      </Box>
-                    </Box>
-                  </Card>
-                ))}
-              </Box>
-            ) : kind === 'KernelChaos' ? (
-              <Box mt={6}>
-                <Kernel onSubmit={handleSubmitStep1} />
-              </Box>
-            ) : kind === 'TimeChaos' ? (
-              <Box mt={6}>
-                <TargetGenerated
-                  env={env}
-                  kind={kind}
-                  data={definition.spec!}
-                  validationSchema={env === 'k8s' ? schema.TimeChaos!.default : undefined}
-                  onSubmit={handleSubmitStep1}
-                />
-              </Box>
-            ) : kind === 'StressChaos' ? (
-              <Box mt={6}>
-                <Stress onSubmit={handleSubmitStep1} />
-              </Box>
-            ) : (kind as any) === 'ProcessChaos' ? (
-              <Box mt={6}>
-                <TargetGenerated env={env} kind={kind} data={definition.spec!} onSubmit={handleSubmitStep1} />
-              </Box>
-            ) : null}
-          </Box>
+        {step1 && (
+          <Button size="sm" variant="plain" color="neutral" startDecorator={<PencilIcon />} onClick={editTarget}>
+            {i18n('common.edit')}
+          </Button>
         )}
-        {category && !submitDirectly.includes(action) && (
-          <>
-            <Divider sx={{ my: 6 }} />
-            <TargetGenerated
-              // Force re-rendered after action changed
-              key={kind + action}
-              env={env}
-              kind={kind}
-              data={category.spec}
-              validationSchema={
-                env === 'k8s' ? (schema[kind as Kind] ? schema[kind as Kind]![action] : undefined) : undefined
-              }
-              onSubmit={handleSubmitStep1}
+      </Box>
+      <Box hidden={step1}>
+        <SelectionGrid>
+          {(['k8s', 'physic'] as const).map((option) => (
+            <SelectionCard
+              key={option}
+              label={i18n(option === 'k8s' ? 'k8s.title' : 'physic.title')}
+              icon={iconByKind(option)}
+              selected={env === option}
+              onSelect={() => setEnv(option)}
             />
-          </>
+          ))}
+        </SelectionGrid>
+        <Divider sx={{ mt: { xs: 1.5, sm: 2.5 }, mb: { xs: 0, sm: 2.5 } }} />
+      </Box>
+      <Box hidden={step1}>
+        {env === 'physic' ? (
+          <HostTarget key={externalRevision} action={action} onDraft={onDraft} onSubmit={confirmTarget} />
+        ) : (
+          kind !== 'PhysicalMachineChaos' && (
+            <>
+              <SelectionGrid name={inSchedule ? 'type' : 'kind'} label={i18n('newExperiment.target.faultType', intl)}>
+                {kinds.map((key) => (
+                  <SelectionCard
+                    key={key}
+                    label={key}
+                    title={transByKind(key, intl)}
+                    icon={iconByKind(key)}
+                    selected={kind === key}
+                    onSelect={() => setKindAction([key, ''], remoteCluster)}
+                  />
+                ))}
+              </SelectionGrid>
+              {actions.length > 0 && (
+                <SelectionGrid withDivider name="action" label={i18n('newExperiment.target.faultAction', intl)}>
+                  {actions.map((key) => (
+                    <SelectionCard
+                      key={key}
+                      label={key}
+                      title={actionLabel(intl, key)}
+                      selected={action === key}
+                      onSelect={() => setKindAction([kind, key], remoteCluster)}
+                    />
+                  ))}
+                </SelectionGrid>
+              )}
+              {kind && (action || actions.length === 0) && (
+                <Box sx={{ mt: 2 }}>
+                  <KubernetesActionEditor
+                    key={`${kind}-${action}-${externalRevision}`}
+                    kind={kind}
+                    action={action || undefined}
+                    onDraft={onDraft}
+                    onSubmit={confirmTarget}
+                  />
+                </Box>
+              )}
+            </>
+          )
         )}
       </Box>
-    </StyledPaper>
+    </PanelCard>
   )
 }
 
-export default Step1
+export default memo(Step1)

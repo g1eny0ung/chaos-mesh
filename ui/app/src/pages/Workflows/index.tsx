@@ -14,132 +14,148 @@
  * limitations under the License.
  *
  */
-import { retryRead } from '@/api/interceptors'
+import { useNamespace } from '@/api/namespace'
+import { isPermissionDenied, resourceQueryOptions } from '@/api/queryUtils'
 import { useReadAccess } from '@/api/readAccess'
-import Loading from '@/mui-extends/Loading'
-import PaperTop from '@/mui-extends/PaperTop'
-import Space from '@/mui-extends/Space'
 import { getWorkflowsUid, useDeleteWorkflowsUid, useGetWorkflows, usePostWorkflows } from '@/openapi'
 import type { CoreWorkflowMeta } from '@/openapi/index.schemas'
+import { showActionPermissionError } from '@/reactQueryClient'
 import { useComponentActions } from '@/zustand/component'
-import AddIcon from '@mui/icons-material/Add'
-import RemoveCircleOutlineIcon from '@mui/icons-material/RemoveCircleOutline'
-import ReplayIcon from '@mui/icons-material/Replay'
-import { Button, Grow, Typography } from '@mui/material'
-import type { ButtonProps } from '@mui/material'
-import type { GridColDef, GridRenderCellParams, GridRowParams } from '@mui/x-data-grid'
-import { GridActionsCellItem } from '@mui/x-data-grid'
-import _ from 'lodash'
-import { type SyntheticEvent } from 'react'
+import { useSettingStore } from '@/zustand/setting'
+import { useSystemStore } from '@/zustand/system'
+import { Box, Button, Checkbox, IconButton, Link, Typography } from '@mui/joy'
+import { ArchiveIcon, PlusIcon, RotateCcwIcon, WorkflowIcon } from 'lucide-react'
+import { useMemo, useState } from 'react'
 import { useIntl } from 'react-intl'
 import { useNavigate } from 'react-router'
 import { v4 as uuidv4 } from 'uuid'
 
 import DataTable from '@/components/DataTable'
+import ResourceListToolbar from '@/components/DataTable/ResourceListToolbar'
+import SelectionSummary from '@/components/DataTable/SelectionSummary'
+import SortButton from '@/components/DataTable/SortButton'
+import {
+  resourceListCard,
+  resourceListPlaceholder,
+  resourceListScroll,
+  selectionTableStyles,
+} from '@/components/DataTable/selectionLayout'
+import useResourceFilters from '@/components/DataTable/useResourceFilters'
+import ListTimestamp from '@/components/ListTimestamp'
+import LoadErrorAlert from '@/components/LoadErrorAlert'
+import LoadingOverlay from '@/components/LoadingOverlay'
+import { workflowRunMetadata } from '@/components/NewWorkflowNext/utils/metadata'
 import NotFound from '@/components/NotFound'
+import PageHeader from '@/components/PageHeader'
+import PanelCard from '@/components/PanelCard'
 import ReadError from '@/components/ReadError'
 import StatusLabel from '@/components/StatusLabel'
 import i18n, { T } from '@/components/T'
 
-import { comparator, format, toRelative } from '@/lib/luxon'
+const columns = [
+  { id: 'name', label: 'common.name' },
+  { id: 'namespace', label: 'k8s.namespace' },
+  { id: 'status', label: 'common.status' },
+  { id: 'created_at', label: 'workflows.startTime' },
+  { id: 'end_time', label: 'workflows.endTime' },
+] as const
 
-function transformWorkflows(data: CoreWorkflowMeta[]) {
-  return data
-    .map((d) => ({
-      ...d,
-      time: d.status === 'finished' ? 'Ended at: ' + format(d.end_time!) : 'Created at: ' + toRelative(d.created_at!),
-    }))
-    .sort((a, b) => comparator(b.created_at!, a.created_at!))
+type WorkflowSort = { field: (typeof columns)[number]['id']; order: 'asc' | 'desc' }
+
+function sortWorkflows(rows: CoreWorkflowMeta[], { field, order }: WorkflowSort) {
+  const time = field === 'created_at' || field === 'end_time'
+  return [...rows].sort((a, b) => {
+    const left = a[field]
+    const right = b[field]
+    const missingLeft = !left || (time && left.startsWith('0001-01-01'))
+    const missingRight = !right || (time && right.startsWith('0001-01-01'))
+    if (missingLeft || missingRight) return Number(missingLeft) - Number(missingRight)
+
+    const diff = time ? Date.parse(left) - Date.parse(right) : left.localeCompare(right)
+    return order === 'asc' ? diff : -diff
+  })
 }
 
-const Workflows = () => {
+export default function Workflows() {
   const navigate = useNavigate()
   const intl = useIntl()
+  const lang = useSystemStore((state) => state.lang)
+  const eventTimeFormat = useSettingStore((state) => state.eventTimeFormat)
+
+  const namespace = useNamespace()
+  const access = useReadAccess()
+  const canRead = access.workflow && !access.error
 
   const { setAlert, setConfirm } = useComponentActions()
 
-  const access = useReadAccess()
   const {
-    data: workflows,
-    error,
+    data: workflows = [],
     isLoading,
+    isError,
+    error,
+    isFetching,
     refetch,
-  } = useGetWorkflows(undefined, {
-    query: {
-      retry: retryRead,
-      enabled: access.workflow,
-      select: transformWorkflows,
-    },
+  } = useGetWorkflows({ namespace }, { query: { ...resourceQueryOptions.query, enabled: canRead } })
+  const {
+    filtered: filteredWorkflows,
+    toolbarProps,
+    selection,
+    showEmptyState,
+  } = useResourceFilters('workflows', workflows)
+  const [sort, setSort] = useState<WorkflowSort>({ field: 'created_at', order: 'desc' })
+  const sortedWorkflows = useMemo(() => sortWorkflows(filteredWorkflows, sort), [filteredWorkflows, sort])
+  const isEmpty = canRead && !isError && !isLoading && showEmptyState
+  const { selectedUids } = selection
+  const { mutateAsync: deleteWorkflows } = useDeleteWorkflowsUid({
+    mutation: { meta: { permissionErrorToast: false } },
   })
-  const { mutateAsync: deleteWorkflows } = useDeleteWorkflowsUid()
   const { mutateAsync: createWorkflows } = usePostWorkflows()
 
-  const NewWorkflow = (props: ButtonProps) => (
-    <Button
-      variant="contained"
-      size="small"
-      startIcon={<AddIcon />}
-      onClick={() => navigate('/workflows/new')}
-      {...props}
-    >
-      <T id="newW.title" />
-    </Button>
-  )
+  const archiveWorkflows = async (uids: string[]) => {
+    const results = await Promise.allSettled(uids.map((uid) => deleteWorkflows({ uid })))
+    selection.remove(uids.filter((_, index) => results[index].status === 'fulfilled'))
 
-  const handleAction = (action: string, uuid: uuid) => () => {
-    let actionFunc
-
-    switch (action) {
-      case 'archive':
-        actionFunc = deleteWorkflows
-
-        break
-      default:
-        break
+    const failures = results.filter((result) => result.status === 'rejected')
+    const denied = failures.filter(({ reason }) => isPermissionDenied(reason)).length
+    if (failures.length === 0) {
+      setAlert({ type: 'success', message: i18n('confirm.success.archive', intl) })
+    } else if (denied === 1 && uids.length === 1) {
+      setAlert({ type: 'error', message: i18n('workflows.archivePermissionDenied', intl) })
+    } else if (uids.length > 1) {
+      const id = denied > 0 ? 'workflows.archiveFailedWithPermissionDenied' : 'workflows.archiveFailed'
+      setAlert({ type: 'error', message: intl.formatMessage({ id }, { count: failures.length, denied }) })
     }
-
-    if (actionFunc) {
-      actionFunc({ uid: uuid })
-        .then(() => {
-          setAlert({
-            type: 'success',
-            message: <T id={`confirm.success.${action}`} />,
-          })
-
-          refetch()
-        })
-        .catch(console.error)
-    }
+    await refetch()
   }
 
-  const handleDelete =
-    ({ uid, name }: CoreWorkflowMeta) =>
-    (e: SyntheticEvent) => {
-      e.stopPropagation()
-
-      setConfirm({
-        title: `${i18n('archives.single', intl)} ${name}`,
-        description: <T id="workflows.deleteDesc" />,
-        handle: handleAction('archive', uid!),
-      })
-    }
-
-  const handleReRun = (uid: uuid) => async (e: SyntheticEvent) => {
-    e.stopPropagation()
-
-    const { name, kube_object } = await getWorkflowsUid(uid)
-
+  const handleArchive = (workflow?: CoreWorkflowMeta) =>
     setConfirm({
-      title: `Re-run ${name}`,
-      description: 'This will re-create a new workflow with the same configuration.',
+      title: workflow ? `${i18n('archives.single', intl)} ${workflow.name}` : i18n('workflows.deleteMulti', intl),
+      description: i18n('common.archiveDesc', intl),
+      handle: () => archiveWorkflows(workflow ? [workflow.uid!] : selectedUids),
+    })
+
+  const handleReRun = async (uid: uuid) => {
+    const workflow = await getWorkflowsUid(uid).catch((error: unknown) => {
+      showActionPermissionError(error)
+    })
+    if (!workflow) return
+
+    const { name, kube_object } = workflow
+    setConfirm({
+      title: intl.formatMessage({ id: 'workflows.rerunTitle' }, { name }),
+      description: i18n('workflows.rerunDesc', intl),
       handle: () => {
+        // The Workflow name is also a label value on its nodes.
+        const suffix = '-' + uuidv4()
+        const prefix = name!.slice(0, 63 - suffix.length).replace(/[.-]+$/, '')
         createWorkflows({
           data: {
             apiVersion: 'chaos-mesh.org/v1alpha1',
             kind: 'Workflow',
             metadata: {
-              ...kube_object!.metadata,
-              name: `${name}-${uuidv4()}`,
+              ...workflowRunMetadata(kube_object!.metadata, 'rerun'),
+              name: prefix + suffix,
             },
             spec: kube_object!.spec,
           } as any,
@@ -147,7 +163,7 @@ const Workflows = () => {
           .then(() => {
             setAlert({
               type: 'success',
-              message: <T id="confirm.success.create" />,
+              message: i18n('confirm.success.create', intl),
             })
 
             refetch()
@@ -157,66 +173,150 @@ const Workflows = () => {
     })
   }
 
-  const jumpToSingleWorkflow = ({ row }: GridRowParams) => navigate(`/workflows/${row.uid}`)
-
-  const columns: GridColDef[] = [
-    {
-      field: 'status',
-      headerName: 'Status',
-      width: 150,
-      renderCell: ({ value }: GridRenderCellParams) => <StatusLabel status={value} />,
-    },
-    {
-      field: 'name',
-      headerName: 'Name',
-      renderCell: ({ value }: GridRenderCellParams) => <Typography variant="body2">{_.truncate(value)}</Typography>,
-    },
-    { field: 'time', headerName: 'Time' },
-    {
-      field: 'actions',
-      type: 'actions',
-      headerName: 'Operations',
-      align: 'left',
-      width: 150,
-      getActions: ({ row }: GridRowParams) => [
-        <GridActionsCellItem icon={<RemoveCircleOutlineIcon />} label="Archive" onClick={handleDelete(row)} />,
-        ...(row.status === 'finished'
-          ? [<GridActionsCellItem icon={<ReplayIcon />} label="Re-run" onClick={handleReRun(row.uid)} />]
-          : []),
-      ],
-    },
-  ]
+  const renderTime = (timestamp?: string) => (
+    <Typography component="span" level="body-sm">
+      <ListTimestamp timestamp={timestamp} locale={lang} mode={eventTimeFormat} fallback="—" />
+    </Typography>
+  )
 
   return (
     <>
-      <Grow in={!isLoading} style={{ transformOrigin: '0 0 0' }}>
-        <div style={{ height: '100%' }}>
-          {access.error || error || (access.ready && !access.workflow) ? (
-            <Space>
-              <NewWorkflow />
-              <ReadError error={access.error || error} denied={access.ready && !access.workflow} />
-            </Space>
-          ) : !access.ready ? null : workflows && workflows.length > 0 ? (
-            <Space>
-              <PaperTop title="All Workflows" subtitle="Manage your workflows." h1 divider>
-                <NewWorkflow />
-              </PaperTop>
-              <DataTable columns={columns} rows={workflows} onRowClick={jumpToSingleWorkflow} />
-            </Space>
-          ) : (
-            <NotFound illustrated>
-              <Typography fontWeight="medium">
-                <T id="workflows.notFound" />
-              </Typography>
-              <NewWorkflow sx={{ mt: 3 }} />
-            </NotFound>
-          )}
-        </div>
-      </Grow>
+      <PageHeader
+        icon={<WorkflowIcon />}
+        title={i18n('workflows.title', intl)}
+        actions={
+          <Button size="sm" color="primary" startDecorator={<PlusIcon />} onClick={() => navigate('/workflows/new')}>
+            <T id="newWorkflow.title" />
+          </Button>
+        }
+      />
 
-      {isLoading && <Loading />}
+      <PanelCard sx={[resourceListCard, isEmpty && { flexGrow: 1 }]}>
+        {access.error || (access.ready && !canRead) ? (
+          <Box sx={{ m: 2 }}>
+            <ReadError error={access.error} denied={!access.error} />
+          </Box>
+        ) : !access.ready || isLoading ? (
+          <Box sx={resourceListPlaceholder}>
+            <LoadingOverlay contained />
+          </Box>
+        ) : isError ? (
+          <LoadErrorAlert
+            error={error}
+            message={i18n('workflows.loadFailed', intl)}
+            onRetry={() => void refetch()}
+            retrying={isFetching}
+            sx={{ m: 2 }}
+          />
+        ) : !isEmpty ? (
+          <div>
+            <ResourceListToolbar {...toolbarProps}>
+              <SelectionSummary {...selection.summaryProps} totalMessage="workflows.totalCount" />
+              {selectedUids.length > 0 && (
+                <Button
+                  size="sm"
+                  variant="plain"
+                  color="neutral"
+                  startDecorator={<ArchiveIcon />}
+                  onClick={() => handleArchive()}
+                >
+                  {i18n('archives.single', intl)}
+                </Button>
+              )}
+            </ResourceListToolbar>
+
+            <DataTable
+              label={i18n('workflows.title', intl)}
+              scrollSx={resourceListScroll}
+              size="sm"
+              sx={selectionTableStyles}
+            >
+              <thead>
+                <tr>
+                  <th />
+                  {columns.map(({ id, label }) => {
+                    const order = sort.field === id ? sort.order : undefined
+                    return (
+                      <th
+                        key={id}
+                        scope="col"
+                        style={id === 'status' ? { width: 150 } : undefined}
+                        aria-sort={order && (order === 'asc' ? 'ascending' : 'descending')}
+                      >
+                        <SortButton
+                          order={order}
+                          onClick={() => setSort({ field: id, order: order === 'asc' ? 'desc' : 'asc' })}
+                        >
+                          {i18n(label, intl)}
+                        </SortButton>
+                      </th>
+                    )
+                  })}
+                  <th style={{ width: '1%', paddingLeft: 20, verticalAlign: 'middle' }}>
+                    {i18n('common.operation', intl)}
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {sortedWorkflows.map((workflow) => (
+                  <tr key={workflow.uid ?? workflow.id}>
+                    <td>
+                      <Checkbox size="sm" {...selection.checkboxProps(workflow)} />
+                    </td>
+                    <td>
+                      <Link
+                        component="button"
+                        level="title-sm"
+                        underline="hover"
+                        onClick={() => navigate(`/workflows/${workflow.uid}`)}
+                      >
+                        {workflow.name}
+                      </Link>
+                      <Typography level="body-xs" color="neutral" noWrap title={workflow.uid}>
+                        {workflow.uid}
+                      </Typography>
+                    </td>
+                    <td>{workflow.namespace}</td>
+                    <td>
+                      <StatusLabel status={workflow.status} />
+                    </td>
+                    <td>{renderTime(workflow.created_at)}</td>
+                    <td>{renderTime(workflow.end_time)}</td>
+                    <td>
+                      <Box sx={{ display: 'flex', alignItems: 'center' }}>
+                        {(workflow.status === 'finished' || workflow.status === 'failed') && (
+                          <IconButton
+                            size="sm"
+                            variant="plain"
+                            color="neutral"
+                            title={i18n('workflows.rerun', intl)}
+                            onClick={() => handleReRun(workflow.uid!)}
+                          >
+                            <RotateCcwIcon size={16} />
+                          </IconButton>
+                        )}
+                        <IconButton
+                          size="sm"
+                          variant="plain"
+                          color="neutral"
+                          title={i18n('archives.single', intl)}
+                          onClick={() => handleArchive(workflow)}
+                        >
+                          <ArchiveIcon size={16} />
+                        </IconButton>
+                      </Box>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </DataTable>
+          </div>
+        ) : (
+          <NotFound illustrated>
+            <Typography>{i18n('workflows.notFound', intl)}</Typography>
+          </NotFound>
+        )}
+      </PanelCard>
     </>
   )
 }
-
-export default Workflows

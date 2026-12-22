@@ -546,6 +546,16 @@
                 "oidcSecurityMode": {
                     "type": "object",
                     "properties": {
+                        "authorizationParams": {
+                            "type": "object",
+                            "patternProperties": {
+                                "^(access_type|prompt)$": {
+                                    "type": "string",
+                                    "minLength": 1
+                                }
+                            },
+                            "additionalProperties": false
+                        },
                         "caBundlePEM": {
                             "type": "string"
                         },
@@ -563,6 +573,12 @@
                         },
                         "issuerUrl": {
                             "type": "string"
+                        },
+                        "scopes": {
+                            "type": "array",
+                            "items": {
+                                "type": "string"
+                            }
                         }
                     }
                 },

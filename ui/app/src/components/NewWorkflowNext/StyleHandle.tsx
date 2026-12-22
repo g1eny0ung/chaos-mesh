@@ -14,15 +14,18 @@
  * limitations under the License.
  *
  */
-import { styled } from '@mui/material'
-import { Handle } from 'react-flow-renderer'
+import { styled } from '@mui/joy/styles'
+import { Handle } from '@xyflow/react'
 
 const StyledHandle = styled(Handle)(({ theme }) => ({
-  width: '8px !important',
-  height: '8px !important',
-  background: `${theme.palette.background.default} !important`,
-  borderColor: `${theme.palette.outline.main} !important`,
+  width: '10px !important',
+  height: '10px !important',
+  background: `${theme.vars.palette.background.surface} !important`,
+  borderColor: `${theme.vars.palette.neutral.outlinedBorder} !important`,
   zIndex: 1,
+  '&.connectable::after': { content: '""', position: 'absolute', inset: -7, borderRadius: '50%' },
+  '&.connectable:hover': { background: `${theme.vars.palette.primary.solidBg} !important` },
+  '&:not(.connectable)': { visibility: 'hidden' },
 }))
 
 export default StyledHandle

@@ -14,19 +14,131 @@
  * limitations under the License.
  *
  */
-import MuiExtendsSelectField, { SelectFieldProps } from '@/mui-extends/SelectField'
-import { Field, getIn, useFormikContext } from 'formik'
+import { Chip, ChipDelete, FormControl, FormHelperText, FormLabel, Select, Stack } from '@mui/joy'
+import type { SelectProps } from '@mui/joy'
+import type { SelectOption } from '@mui/joy/Select'
+import { useController } from 'react-hook-form'
 
-function SelectField<T>(props: SelectFieldProps<T>) {
-  const { values, setFieldValue } = useFormikContext()
+import { SpecLabel } from './SpecLabel'
 
-  const onDelete = (val: string) => () =>
-    setFieldValue(
-      props.name!,
-      (getIn(values, props.name!) as string[]).filter((d) => d !== val),
-    )
+export type SelectFieldProps<T = string> = Omit<
+  SelectProps<any, boolean>,
+  'color' | 'defaultValue' | 'multiple' | 'name' | 'renderValue' | 'value'
+> & {
+  name: string
+  label?: React.ReactNode
+  helperText?: React.ReactNode
+  afterSelect?: React.ReactNode
+  error?: boolean
+  multiple?: boolean
+  clearToNull?: boolean
+  trim?: boolean
+  defaultValue?: T
+}
 
-  return <Field {...props} as={MuiExtendsSelectField} onRenderValueDelete={onDelete} />
+function SelectField<T>({
+  name,
+  label,
+  helperText,
+  afterSelect,
+  error = false,
+  multiple = false,
+  clearToNull,
+  trim,
+  defaultValue,
+  children,
+  size = 'sm',
+  sx,
+  ...rest
+}: SelectFieldProps<T>) {
+  const { field, fieldState } = useController({ name })
+  const message = fieldState.error?.message
+  const invalid = error || !!message
+  const selected = trim && typeof field.value === 'string' ? field.value.trim() : field.value
+  const currentValue = selected ?? (multiple ? [] : (defaultValue ?? null))
+  const removeValue = (value: unknown) => field.onChange((currentValue as unknown[]).filter((item) => item !== value))
+
+  const select = (
+    <Select
+      slotProps={{
+        button: { ref: field.ref, 'aria-invalid': invalid || undefined },
+        listbox: {
+          onKeyDown: (event) => {
+            if (event.key === 'Escape') event.stopPropagation()
+          },
+        },
+      }}
+      {...rest}
+      onChange={(event, value) => {
+        field.onChange(clearToNull && value === '' ? null : value)
+        rest.onChange?.(event, value)
+      }}
+      name={name}
+      value={currentValue as any}
+      multiple={multiple}
+      size={size}
+      sx={sx}
+      onBlur={field.onBlur}
+      renderValue={
+        multiple
+          ? (selected) => (
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }}>
+                {(selected as SelectOption<any>[]).map((option) => (
+                  <Chip
+                    key={String(option.value)}
+                    color="primary"
+                    size="sm"
+                    endDecorator={
+                      <ChipDelete
+                        onMouseDown={(event) => event.stopPropagation()}
+                        onDelete={(event) => {
+                          event.stopPropagation()
+                          removeValue(option.value)
+                        }}
+                      />
+                    }
+                  >
+                    {option.label}
+                  </Chip>
+                ))}
+              </div>
+            )
+          : undefined
+      }
+    >
+      {children}
+    </Select>
+  )
+
+  return (
+    <FormControl disabled={rest.disabled} error={invalid}>
+      {label && (
+        <FormLabel>
+          <SpecLabel name={name}>{label}</SpecLabel>
+        </FormLabel>
+      )}
+      {afterSelect ? (
+        <Stack
+          direction="row"
+          useFlexGap
+          sx={{
+            gap: 1,
+            alignItems: 'center',
+            flexWrap: 'wrap',
+            '& > .MuiSelect-root': { flex: '1 1 12rem', minWidth: 0 },
+          }}
+        >
+          {select}
+          {afterSelect}
+        </Stack>
+      ) : (
+        select
+      )}
+      {(message || helperText) && (
+        <FormHelperText role={message ? 'alert' : undefined}>{message || helperText}</FormHelperText>
+      )}
+    </FormControl>
+  )
 }
 
 export default SelectField

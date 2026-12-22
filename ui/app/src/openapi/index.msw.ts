@@ -6,7 +6,7 @@
  * OpenAPI spec version: 2.5
  */
 import { HttpResponse, delay, http } from 'msw'
-import type { RequestHandlerOptions } from 'msw'
+import type { HttpResponseResolver, PathParams, RequestHandlerOptions } from 'msw'
 
 import {
   getDeleteArchivesResponseMock,
@@ -77,6 +77,7 @@ import type {
   GetCommonRbacConfig200,
   PkgDashboardApiserverCommonQueryNamespaces,
   PostExperiments200,
+  PostExperimentsBody,
   StatusAllChaosStatus,
   TypesArchive,
   TypesArchiveDetail,
@@ -85,14 +86,18 @@ import type {
   TypesPhysicalMachine,
   TypesPod,
   TypesSchedule,
+  TypesScheduleArchive,
   TypesScheduleDetail,
   TypesStatusCheckTemplate,
   TypesStatusCheckTemplateBase,
   TypesStatusCheckTemplateDetail,
   UtilsMapStringSliceResponse,
   UtilsResponse,
+  V1alpha1PhysicalMachineSelectorSpec,
+  V1alpha1PodSelectorSpec,
   V1alpha1Schedule,
   V1alpha1Template,
+  V1alpha1Workflow,
 } from './index.schemas'
 
 export {
@@ -157,13 +162,12 @@ export {
 
 export const getDeleteArchivesMockHandler = (
   overrideResponse?:
-    | UtilsResponse
-    | ((info: Parameters<Parameters<typeof http.delete>[1]>[0]) => Promise<UtilsResponse> | UtilsResponse),
+    UtilsResponse | ((info: Parameters<HttpResponseResolver>[0]) => Promise<UtilsResponse> | UtilsResponse),
   options?: RequestHandlerOptions,
 ) => {
   return http.delete(
     '*/archives',
-    async (info: Parameters<Parameters<typeof http.delete>[1]>[0]) => {
+    async (info: Parameters<HttpResponseResolver>[0]) => {
       await delay(0)
 
       return HttpResponse.json(
@@ -181,13 +185,12 @@ export const getDeleteArchivesMockHandler = (
 
 export const getGetArchivesMockHandler = (
   overrideResponse?:
-    | TypesArchive[]
-    | ((info: Parameters<Parameters<typeof http.get>[1]>[0]) => Promise<TypesArchive[]> | TypesArchive[]),
+    TypesArchive[] | ((info: Parameters<HttpResponseResolver>[0]) => Promise<TypesArchive[]> | TypesArchive[]),
   options?: RequestHandlerOptions,
 ) => {
   return http.get(
     '*/archives',
-    async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+    async (info: Parameters<HttpResponseResolver>[0]) => {
       await delay(0)
 
       return HttpResponse.json(
@@ -206,12 +209,12 @@ export const getGetArchivesMockHandler = (
 export const getDeleteArchivesUidMockHandler = (
   overrideResponse?:
     | UtilsResponse
-    | ((info: Parameters<Parameters<typeof http.delete>[1]>[0]) => Promise<UtilsResponse> | UtilsResponse),
+    | ((info: Parameters<HttpResponseResolver<{ uid: string }>>[0]) => Promise<UtilsResponse> | UtilsResponse),
   options?: RequestHandlerOptions,
 ) => {
-  return http.delete(
+  return http.delete<{ uid: string }>(
     '*/archives/:uid',
-    async (info: Parameters<Parameters<typeof http.delete>[1]>[0]) => {
+    async (info: Parameters<HttpResponseResolver<{ uid: string }>>[0]) => {
       await delay(0)
 
       return HttpResponse.json(
@@ -230,12 +233,14 @@ export const getDeleteArchivesUidMockHandler = (
 export const getGetArchivesUidMockHandler = (
   overrideResponse?:
     | TypesArchiveDetail
-    | ((info: Parameters<Parameters<typeof http.get>[1]>[0]) => Promise<TypesArchiveDetail> | TypesArchiveDetail),
+    | ((
+        info: Parameters<HttpResponseResolver<{ uid: string }>>[0],
+      ) => Promise<TypesArchiveDetail> | TypesArchiveDetail),
   options?: RequestHandlerOptions,
 ) => {
-  return http.get(
+  return http.get<{ uid: string }>(
     '*/archives/:uid',
-    async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+    async (info: Parameters<HttpResponseResolver<{ uid: string }>>[0]) => {
       await delay(0)
 
       return HttpResponse.json(
@@ -253,13 +258,12 @@ export const getGetArchivesUidMockHandler = (
 
 export const getDeleteArchivesSchedulesMockHandler = (
   overrideResponse?:
-    | UtilsResponse
-    | ((info: Parameters<Parameters<typeof http.delete>[1]>[0]) => Promise<UtilsResponse> | UtilsResponse),
+    UtilsResponse | ((info: Parameters<HttpResponseResolver>[0]) => Promise<UtilsResponse> | UtilsResponse),
   options?: RequestHandlerOptions,
 ) => {
   return http.delete(
     '*/archives/schedules',
-    async (info: Parameters<Parameters<typeof http.delete>[1]>[0]) => {
+    async (info: Parameters<HttpResponseResolver>[0]) => {
       await delay(0)
 
       return HttpResponse.json(
@@ -277,13 +281,13 @@ export const getDeleteArchivesSchedulesMockHandler = (
 
 export const getGetArchivesSchedulesMockHandler = (
   overrideResponse?:
-    | TypesArchive[]
-    | ((info: Parameters<Parameters<typeof http.get>[1]>[0]) => Promise<TypesArchive[]> | TypesArchive[]),
+    | TypesScheduleArchive[]
+    | ((info: Parameters<HttpResponseResolver>[0]) => Promise<TypesScheduleArchive[]> | TypesScheduleArchive[]),
   options?: RequestHandlerOptions,
 ) => {
   return http.get(
     '*/archives/schedules',
-    async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+    async (info: Parameters<HttpResponseResolver>[0]) => {
       await delay(0)
 
       return HttpResponse.json(
@@ -302,12 +306,12 @@ export const getGetArchivesSchedulesMockHandler = (
 export const getDeleteArchivesSchedulesUidMockHandler = (
   overrideResponse?:
     | UtilsResponse
-    | ((info: Parameters<Parameters<typeof http.delete>[1]>[0]) => Promise<UtilsResponse> | UtilsResponse),
+    | ((info: Parameters<HttpResponseResolver<{ uid: string }>>[0]) => Promise<UtilsResponse> | UtilsResponse),
   options?: RequestHandlerOptions,
 ) => {
-  return http.delete(
+  return http.delete<{ uid: string }>(
     '*/archives/schedules/:uid',
-    async (info: Parameters<Parameters<typeof http.delete>[1]>[0]) => {
+    async (info: Parameters<HttpResponseResolver<{ uid: string }>>[0]) => {
       await delay(0)
 
       return HttpResponse.json(
@@ -326,12 +330,14 @@ export const getDeleteArchivesSchedulesUidMockHandler = (
 export const getGetArchivesSchedulesUidMockHandler = (
   overrideResponse?:
     | TypesArchiveDetail
-    | ((info: Parameters<Parameters<typeof http.get>[1]>[0]) => Promise<TypesArchiveDetail> | TypesArchiveDetail),
+    | ((
+        info: Parameters<HttpResponseResolver<{ uid: string }>>[0],
+      ) => Promise<TypesArchiveDetail> | TypesArchiveDetail),
   options?: RequestHandlerOptions,
 ) => {
-  return http.get(
+  return http.get<{ uid: string }>(
     '*/archives/schedules/:uid',
-    async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+    async (info: Parameters<HttpResponseResolver<{ uid: string }>>[0]) => {
       await delay(0)
 
       return HttpResponse.json(
@@ -349,13 +355,12 @@ export const getGetArchivesSchedulesUidMockHandler = (
 
 export const getDeleteArchivesWorkflowsMockHandler = (
   overrideResponse?:
-    | UtilsResponse
-    | ((info: Parameters<Parameters<typeof http.delete>[1]>[0]) => Promise<UtilsResponse> | UtilsResponse),
+    UtilsResponse | ((info: Parameters<HttpResponseResolver>[0]) => Promise<UtilsResponse> | UtilsResponse),
   options?: RequestHandlerOptions,
 ) => {
   return http.delete(
     '*/archives/workflows',
-    async (info: Parameters<Parameters<typeof http.delete>[1]>[0]) => {
+    async (info: Parameters<HttpResponseResolver>[0]) => {
       await delay(0)
 
       return HttpResponse.json(
@@ -373,13 +378,12 @@ export const getDeleteArchivesWorkflowsMockHandler = (
 
 export const getGetArchivesWorkflowsMockHandler = (
   overrideResponse?:
-    | TypesArchive[]
-    | ((info: Parameters<Parameters<typeof http.get>[1]>[0]) => Promise<TypesArchive[]> | TypesArchive[]),
+    TypesArchive[] | ((info: Parameters<HttpResponseResolver>[0]) => Promise<TypesArchive[]> | TypesArchive[]),
   options?: RequestHandlerOptions,
 ) => {
   return http.get(
     '*/archives/workflows',
-    async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+    async (info: Parameters<HttpResponseResolver>[0]) => {
       await delay(0)
 
       return HttpResponse.json(
@@ -398,12 +402,12 @@ export const getGetArchivesWorkflowsMockHandler = (
 export const getDeleteArchivesWorkflowsUidMockHandler = (
   overrideResponse?:
     | UtilsResponse
-    | ((info: Parameters<Parameters<typeof http.delete>[1]>[0]) => Promise<UtilsResponse> | UtilsResponse),
+    | ((info: Parameters<HttpResponseResolver<{ uid: string }>>[0]) => Promise<UtilsResponse> | UtilsResponse),
   options?: RequestHandlerOptions,
 ) => {
-  return http.delete(
+  return http.delete<{ uid: string }>(
     '*/archives/workflows/:uid',
-    async (info: Parameters<Parameters<typeof http.delete>[1]>[0]) => {
+    async (info: Parameters<HttpResponseResolver<{ uid: string }>>[0]) => {
       await delay(0)
 
       return HttpResponse.json(
@@ -422,12 +426,14 @@ export const getDeleteArchivesWorkflowsUidMockHandler = (
 export const getGetArchivesWorkflowsUidMockHandler = (
   overrideResponse?:
     | TypesArchiveDetail
-    | ((info: Parameters<Parameters<typeof http.get>[1]>[0]) => Promise<TypesArchiveDetail> | TypesArchiveDetail),
+    | ((
+        info: Parameters<HttpResponseResolver<{ uid: string }>>[0],
+      ) => Promise<TypesArchiveDetail> | TypesArchiveDetail),
   options?: RequestHandlerOptions,
 ) => {
-  return http.get(
+  return http.get<{ uid: string }>(
     '*/archives/workflows/:uid',
-    async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+    async (info: Parameters<HttpResponseResolver<{ uid: string }>>[0]) => {
       await delay(0)
 
       return HttpResponse.json(
@@ -447,13 +453,13 @@ export const getGetCommonAnnotationsMockHandler = (
   overrideResponse?:
     | UtilsMapStringSliceResponse
     | ((
-        info: Parameters<Parameters<typeof http.get>[1]>[0],
+        info: Parameters<HttpResponseResolver>[0],
       ) => Promise<UtilsMapStringSliceResponse> | UtilsMapStringSliceResponse),
   options?: RequestHandlerOptions,
 ) => {
   return http.get(
     '*/common/annotations',
-    async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+    async (info: Parameters<HttpResponseResolver>[0]) => {
       await delay(0)
 
       return HttpResponse.json(
@@ -470,12 +476,12 @@ export const getGetCommonAnnotationsMockHandler = (
 }
 
 export const getGetCommonChaosAvailableNamespacesMockHandler = (
-  overrideResponse?: string[] | ((info: Parameters<Parameters<typeof http.get>[1]>[0]) => Promise<string[]> | string[]),
+  overrideResponse?: string[] | ((info: Parameters<HttpResponseResolver>[0]) => Promise<string[]> | string[]),
   options?: RequestHandlerOptions,
 ) => {
   return http.get(
     '*/common/chaos-available-namespaces',
-    async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+    async (info: Parameters<HttpResponseResolver>[0]) => {
       await delay(0)
 
       return HttpResponse.json(
@@ -494,14 +500,12 @@ export const getGetCommonChaosAvailableNamespacesMockHandler = (
 export const getGetCommonConfigMockHandler = (
   overrideResponse?:
     | ConfigChaosDashboardConfig
-    | ((
-        info: Parameters<Parameters<typeof http.get>[1]>[0],
-      ) => Promise<ConfigChaosDashboardConfig> | ConfigChaosDashboardConfig),
+    | ((info: Parameters<HttpResponseResolver>[0]) => Promise<ConfigChaosDashboardConfig> | ConfigChaosDashboardConfig),
   options?: RequestHandlerOptions,
 ) => {
   return http.get(
     '*/common/config',
-    async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+    async (info: Parameters<HttpResponseResolver>[0]) => {
       await delay(0)
 
       return HttpResponse.json(
@@ -518,12 +522,12 @@ export const getGetCommonConfigMockHandler = (
 }
 
 export const getGetCommonKindsMockHandler = (
-  overrideResponse?: string[] | ((info: Parameters<Parameters<typeof http.get>[1]>[0]) => Promise<string[]> | string[]),
+  overrideResponse?: string[] | ((info: Parameters<HttpResponseResolver>[0]) => Promise<string[]> | string[]),
   options?: RequestHandlerOptions,
 ) => {
   return http.get(
     '*/common/kinds',
-    async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+    async (info: Parameters<HttpResponseResolver>[0]) => {
       await delay(0)
 
       return HttpResponse.json(
@@ -543,13 +547,13 @@ export const getGetCommonLabelsMockHandler = (
   overrideResponse?:
     | UtilsMapStringSliceResponse
     | ((
-        info: Parameters<Parameters<typeof http.get>[1]>[0],
+        info: Parameters<HttpResponseResolver>[0],
       ) => Promise<UtilsMapStringSliceResponse> | UtilsMapStringSliceResponse),
   options?: RequestHandlerOptions,
 ) => {
   return http.get(
     '*/common/labels',
-    async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+    async (info: Parameters<HttpResponseResolver>[0]) => {
       await delay(0)
 
       return HttpResponse.json(
@@ -566,12 +570,12 @@ export const getGetCommonLabelsMockHandler = (
 }
 
 export const getGetCommonNamespacesMockHandler = (
-  overrideResponse?: string[] | ((info: Parameters<Parameters<typeof http.get>[1]>[0]) => Promise<string[]> | string[]),
+  overrideResponse?: string[] | ((info: Parameters<HttpResponseResolver>[0]) => Promise<string[]> | string[]),
   options?: RequestHandlerOptions,
 ) => {
   return http.get(
     '*/common/namespaces',
-    async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+    async (info: Parameters<HttpResponseResolver>[0]) => {
       await delay(0)
 
       return HttpResponse.json(
@@ -591,13 +595,13 @@ export const getGetCommonPhysicalmachineAnnotationsMockHandler = (
   overrideResponse?:
     | UtilsMapStringSliceResponse
     | ((
-        info: Parameters<Parameters<typeof http.get>[1]>[0],
+        info: Parameters<HttpResponseResolver>[0],
       ) => Promise<UtilsMapStringSliceResponse> | UtilsMapStringSliceResponse),
   options?: RequestHandlerOptions,
 ) => {
   return http.get(
     '*/common/physicalmachine-annotations',
-    async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+    async (info: Parameters<HttpResponseResolver>[0]) => {
       await delay(0)
 
       return HttpResponse.json(
@@ -617,13 +621,13 @@ export const getGetCommonPhysicalmachineLabelsMockHandler = (
   overrideResponse?:
     | UtilsMapStringSliceResponse
     | ((
-        info: Parameters<Parameters<typeof http.get>[1]>[0],
+        info: Parameters<HttpResponseResolver>[0],
       ) => Promise<UtilsMapStringSliceResponse> | UtilsMapStringSliceResponse),
   options?: RequestHandlerOptions,
 ) => {
   return http.get(
     '*/common/physicalmachine-labels',
-    async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+    async (info: Parameters<HttpResponseResolver>[0]) => {
       await delay(0)
 
       return HttpResponse.json(
@@ -643,13 +647,13 @@ export const getPostCommonPhysicalmachinesMockHandler = (
   overrideResponse?:
     | TypesPhysicalMachine[]
     | ((
-        info: Parameters<Parameters<typeof http.post>[1]>[0],
+        info: Parameters<HttpResponseResolver<PathParams, V1alpha1PhysicalMachineSelectorSpec>>[0],
       ) => Promise<TypesPhysicalMachine[]> | TypesPhysicalMachine[]),
   options?: RequestHandlerOptions,
 ) => {
-  return http.post(
+  return http.post<PathParams, V1alpha1PhysicalMachineSelectorSpec>(
     '*/common/physicalmachines',
-    async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
+    async (info: Parameters<HttpResponseResolver<PathParams, V1alpha1PhysicalMachineSelectorSpec>>[0]) => {
       await delay(0)
 
       return HttpResponse.json(
@@ -668,12 +672,14 @@ export const getPostCommonPhysicalmachinesMockHandler = (
 export const getPostCommonPodsMockHandler = (
   overrideResponse?:
     | TypesPod[]
-    | ((info: Parameters<Parameters<typeof http.post>[1]>[0]) => Promise<TypesPod[]> | TypesPod[]),
+    | ((
+        info: Parameters<HttpResponseResolver<PathParams, V1alpha1PodSelectorSpec>>[0],
+      ) => Promise<TypesPod[]> | TypesPod[]),
   options?: RequestHandlerOptions,
 ) => {
-  return http.post(
+  return http.post<PathParams, V1alpha1PodSelectorSpec>(
     '*/common/pods',
-    async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
+    async (info: Parameters<HttpResponseResolver<PathParams, V1alpha1PodSelectorSpec>>[0]) => {
       await delay(0)
 
       return HttpResponse.json(
@@ -690,12 +696,12 @@ export const getPostCommonPodsMockHandler = (
 }
 
 export const getGetCommonQueryKindsMockHandler = (
-  overrideResponse?: string[] | ((info: Parameters<Parameters<typeof http.get>[1]>[0]) => Promise<string[]> | string[]),
+  overrideResponse?: string[] | ((info: Parameters<HttpResponseResolver>[0]) => Promise<string[]> | string[]),
   options?: RequestHandlerOptions,
 ) => {
   return http.get(
     '*/common/query-kinds',
-    async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+    async (info: Parameters<HttpResponseResolver>[0]) => {
       await delay(0)
 
       return HttpResponse.json(
@@ -715,13 +721,13 @@ export const getGetCommonQueryNamespacesMockHandler = (
   overrideResponse?:
     | PkgDashboardApiserverCommonQueryNamespaces
     | ((
-        info: Parameters<Parameters<typeof http.get>[1]>[0],
+        info: Parameters<HttpResponseResolver>[0],
       ) => Promise<PkgDashboardApiserverCommonQueryNamespaces> | PkgDashboardApiserverCommonQueryNamespaces),
   options?: RequestHandlerOptions,
 ) => {
   return http.get(
     '*/common/query-namespaces',
-    async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+    async (info: Parameters<HttpResponseResolver>[0]) => {
       await delay(0)
 
       return HttpResponse.json(
@@ -740,14 +746,12 @@ export const getGetCommonQueryNamespacesMockHandler = (
 export const getGetCommonRbacConfigMockHandler = (
   overrideResponse?:
     | GetCommonRbacConfig200
-    | ((
-        info: Parameters<Parameters<typeof http.get>[1]>[0],
-      ) => Promise<GetCommonRbacConfig200> | GetCommonRbacConfig200),
+    | ((info: Parameters<HttpResponseResolver>[0]) => Promise<GetCommonRbacConfig200> | GetCommonRbacConfig200),
   options?: RequestHandlerOptions,
 ) => {
   return http.get(
     '*/common/rbac-config',
-    async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+    async (info: Parameters<HttpResponseResolver>[0]) => {
       await delay(0)
 
       return HttpResponse.json(
@@ -764,12 +768,12 @@ export const getGetCommonRbacConfigMockHandler = (
 }
 
 export const getPostCommonValidateTokenMockHandler = (
-  overrideResponse?: void | ((info: Parameters<Parameters<typeof http.post>[1]>[0]) => Promise<void> | void),
+  overrideResponse?: void | ((info: Parameters<HttpResponseResolver>[0]) => Promise<void> | void),
   options?: RequestHandlerOptions,
 ) => {
   return http.post(
     '*/common/validate-token',
-    async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
+    async (info: Parameters<HttpResponseResolver>[0]) => {
       await delay(0)
       if (typeof overrideResponse === 'function') {
         await overrideResponse(info)
@@ -782,14 +786,12 @@ export const getPostCommonValidateTokenMockHandler = (
 }
 
 export const getGetEventsMockHandler = (
-  overrideResponse?:
-    | CoreEvent[]
-    | ((info: Parameters<Parameters<typeof http.get>[1]>[0]) => Promise<CoreEvent[]> | CoreEvent[]),
+  overrideResponse?: CoreEvent[] | ((info: Parameters<HttpResponseResolver>[0]) => Promise<CoreEvent[]> | CoreEvent[]),
   options?: RequestHandlerOptions,
 ) => {
   return http.get(
     '*/events',
-    async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+    async (info: Parameters<HttpResponseResolver>[0]) => {
       await delay(0)
 
       return HttpResponse.json(
@@ -807,13 +809,12 @@ export const getGetEventsMockHandler = (
 
 export const getGetEventsIdMockHandler = (
   overrideResponse?:
-    | CoreEvent
-    | ((info: Parameters<Parameters<typeof http.get>[1]>[0]) => Promise<CoreEvent> | CoreEvent),
+    CoreEvent | ((info: Parameters<HttpResponseResolver<{ id: string }>>[0]) => Promise<CoreEvent> | CoreEvent),
   options?: RequestHandlerOptions,
 ) => {
-  return http.get(
+  return http.get<{ id: string }>(
     '*/events/:id',
-    async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+    async (info: Parameters<HttpResponseResolver<{ id: string }>>[0]) => {
       await delay(0)
 
       return HttpResponse.json(
@@ -831,13 +832,12 @@ export const getGetEventsIdMockHandler = (
 
 export const getGetEventsPageMockHandler = (
   overrideResponse?:
-    | EventPageResponse
-    | ((info: Parameters<Parameters<typeof http.get>[1]>[0]) => Promise<EventPageResponse> | EventPageResponse),
+    EventPageResponse | ((info: Parameters<HttpResponseResolver>[0]) => Promise<EventPageResponse> | EventPageResponse),
   options?: RequestHandlerOptions,
 ) => {
   return http.get(
     '*/events/page',
-    async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+    async (info: Parameters<HttpResponseResolver>[0]) => {
       await delay(0)
 
       return HttpResponse.json(
@@ -855,13 +855,12 @@ export const getGetEventsPageMockHandler = (
 
 export const getGetEventsWorkflowUidMockHandler = (
   overrideResponse?:
-    | CoreEvent[]
-    | ((info: Parameters<Parameters<typeof http.get>[1]>[0]) => Promise<CoreEvent[]> | CoreEvent[]),
+    CoreEvent[] | ((info: Parameters<HttpResponseResolver<{ uid: string }>>[0]) => Promise<CoreEvent[]> | CoreEvent[]),
   options?: RequestHandlerOptions,
 ) => {
-  return http.get(
+  return http.get<{ uid: string }>(
     '*/events/workflow/:uid',
-    async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+    async (info: Parameters<HttpResponseResolver<{ uid: string }>>[0]) => {
       await delay(0)
 
       return HttpResponse.json(
@@ -879,13 +878,12 @@ export const getGetEventsWorkflowUidMockHandler = (
 
 export const getDeleteExperimentsMockHandler = (
   overrideResponse?:
-    | UtilsResponse
-    | ((info: Parameters<Parameters<typeof http.delete>[1]>[0]) => Promise<UtilsResponse> | UtilsResponse),
+    UtilsResponse | ((info: Parameters<HttpResponseResolver>[0]) => Promise<UtilsResponse> | UtilsResponse),
   options?: RequestHandlerOptions,
 ) => {
   return http.delete(
     '*/experiments',
-    async (info: Parameters<Parameters<typeof http.delete>[1]>[0]) => {
+    async (info: Parameters<HttpResponseResolver>[0]) => {
       await delay(0)
 
       return HttpResponse.json(
@@ -903,13 +901,12 @@ export const getDeleteExperimentsMockHandler = (
 
 export const getGetExperimentsMockHandler = (
   overrideResponse?:
-    | TypesExperiment[]
-    | ((info: Parameters<Parameters<typeof http.get>[1]>[0]) => Promise<TypesExperiment[]> | TypesExperiment[]),
+    TypesExperiment[] | ((info: Parameters<HttpResponseResolver>[0]) => Promise<TypesExperiment[]> | TypesExperiment[]),
   options?: RequestHandlerOptions,
 ) => {
   return http.get(
     '*/experiments',
-    async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+    async (info: Parameters<HttpResponseResolver>[0]) => {
       await delay(0)
 
       return HttpResponse.json(
@@ -928,12 +925,14 @@ export const getGetExperimentsMockHandler = (
 export const getPostExperimentsMockHandler = (
   overrideResponse?:
     | PostExperiments200
-    | ((info: Parameters<Parameters<typeof http.post>[1]>[0]) => Promise<PostExperiments200> | PostExperiments200),
+    | ((
+        info: Parameters<HttpResponseResolver<PathParams, PostExperimentsBody>>[0],
+      ) => Promise<PostExperiments200> | PostExperiments200),
   options?: RequestHandlerOptions,
 ) => {
-  return http.post(
+  return http.post<PathParams, PostExperimentsBody>(
     '*/experiments',
-    async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
+    async (info: Parameters<HttpResponseResolver<PathParams, PostExperimentsBody>>[0]) => {
       await delay(0)
 
       return HttpResponse.json(
@@ -952,12 +951,12 @@ export const getPostExperimentsMockHandler = (
 export const getDeleteExperimentsUidMockHandler = (
   overrideResponse?:
     | UtilsResponse
-    | ((info: Parameters<Parameters<typeof http.delete>[1]>[0]) => Promise<UtilsResponse> | UtilsResponse),
+    | ((info: Parameters<HttpResponseResolver<{ uid: string }>>[0]) => Promise<UtilsResponse> | UtilsResponse),
   options?: RequestHandlerOptions,
 ) => {
-  return http.delete(
+  return http.delete<{ uid: string }>(
     '*/experiments/:uid',
-    async (info: Parameters<Parameters<typeof http.delete>[1]>[0]) => {
+    async (info: Parameters<HttpResponseResolver<{ uid: string }>>[0]) => {
       await delay(0)
 
       return HttpResponse.json(
@@ -976,12 +975,14 @@ export const getDeleteExperimentsUidMockHandler = (
 export const getGetExperimentsUidMockHandler = (
   overrideResponse?:
     | TypesExperimentDetail
-    | ((info: Parameters<Parameters<typeof http.get>[1]>[0]) => Promise<TypesExperimentDetail> | TypesExperimentDetail),
+    | ((
+        info: Parameters<HttpResponseResolver<{ uid: string }>>[0],
+      ) => Promise<TypesExperimentDetail> | TypesExperimentDetail),
   options?: RequestHandlerOptions,
 ) => {
-  return http.get(
+  return http.get<{ uid: string }>(
     '*/experiments/:uid',
-    async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+    async (info: Parameters<HttpResponseResolver<{ uid: string }>>[0]) => {
       await delay(0)
 
       return HttpResponse.json(
@@ -1000,12 +1001,12 @@ export const getGetExperimentsUidMockHandler = (
 export const getPutExperimentsPauseUidMockHandler = (
   overrideResponse?:
     | UtilsResponse
-    | ((info: Parameters<Parameters<typeof http.put>[1]>[0]) => Promise<UtilsResponse> | UtilsResponse),
+    | ((info: Parameters<HttpResponseResolver<{ uid: string }>>[0]) => Promise<UtilsResponse> | UtilsResponse),
   options?: RequestHandlerOptions,
 ) => {
-  return http.put(
+  return http.put<{ uid: string }>(
     '*/experiments/pause/:uid',
-    async (info: Parameters<Parameters<typeof http.put>[1]>[0]) => {
+    async (info: Parameters<HttpResponseResolver<{ uid: string }>>[0]) => {
       await delay(0)
 
       return HttpResponse.json(
@@ -1024,12 +1025,12 @@ export const getPutExperimentsPauseUidMockHandler = (
 export const getPutExperimentsStartUidMockHandler = (
   overrideResponse?:
     | UtilsResponse
-    | ((info: Parameters<Parameters<typeof http.put>[1]>[0]) => Promise<UtilsResponse> | UtilsResponse),
+    | ((info: Parameters<HttpResponseResolver<{ uid: string }>>[0]) => Promise<UtilsResponse> | UtilsResponse),
   options?: RequestHandlerOptions,
 ) => {
-  return http.put(
+  return http.put<{ uid: string }>(
     '*/experiments/start/:uid',
-    async (info: Parameters<Parameters<typeof http.put>[1]>[0]) => {
+    async (info: Parameters<HttpResponseResolver<{ uid: string }>>[0]) => {
       await delay(0)
 
       return HttpResponse.json(
@@ -1048,12 +1049,12 @@ export const getPutExperimentsStartUidMockHandler = (
 export const getGetExperimentsStateMockHandler = (
   overrideResponse?:
     | StatusAllChaosStatus
-    | ((info: Parameters<Parameters<typeof http.get>[1]>[0]) => Promise<StatusAllChaosStatus> | StatusAllChaosStatus),
+    | ((info: Parameters<HttpResponseResolver>[0]) => Promise<StatusAllChaosStatus> | StatusAllChaosStatus),
   options?: RequestHandlerOptions,
 ) => {
   return http.get(
     '*/experiments/state',
-    async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+    async (info: Parameters<HttpResponseResolver>[0]) => {
       await delay(0)
 
       return HttpResponse.json(
@@ -1071,13 +1072,12 @@ export const getGetExperimentsStateMockHandler = (
 
 export const getDeleteSchedulesMockHandler = (
   overrideResponse?:
-    | UtilsResponse
-    | ((info: Parameters<Parameters<typeof http.delete>[1]>[0]) => Promise<UtilsResponse> | UtilsResponse),
+    UtilsResponse | ((info: Parameters<HttpResponseResolver>[0]) => Promise<UtilsResponse> | UtilsResponse),
   options?: RequestHandlerOptions,
 ) => {
   return http.delete(
     '*/schedules',
-    async (info: Parameters<Parameters<typeof http.delete>[1]>[0]) => {
+    async (info: Parameters<HttpResponseResolver>[0]) => {
       await delay(0)
 
       return HttpResponse.json(
@@ -1095,13 +1095,12 @@ export const getDeleteSchedulesMockHandler = (
 
 export const getGetSchedulesMockHandler = (
   overrideResponse?:
-    | TypesSchedule[]
-    | ((info: Parameters<Parameters<typeof http.get>[1]>[0]) => Promise<TypesSchedule[]> | TypesSchedule[]),
+    TypesSchedule[] | ((info: Parameters<HttpResponseResolver>[0]) => Promise<TypesSchedule[]> | TypesSchedule[]),
   options?: RequestHandlerOptions,
 ) => {
   return http.get(
     '*/schedules',
-    async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+    async (info: Parameters<HttpResponseResolver>[0]) => {
       await delay(0)
 
       return HttpResponse.json(
@@ -1120,12 +1119,14 @@ export const getGetSchedulesMockHandler = (
 export const getPostSchedulesMockHandler = (
   overrideResponse?:
     | V1alpha1Schedule
-    | ((info: Parameters<Parameters<typeof http.post>[1]>[0]) => Promise<V1alpha1Schedule> | V1alpha1Schedule),
+    | ((
+        info: Parameters<HttpResponseResolver<PathParams, V1alpha1Schedule>>[0],
+      ) => Promise<V1alpha1Schedule> | V1alpha1Schedule),
   options?: RequestHandlerOptions,
 ) => {
-  return http.post(
+  return http.post<PathParams, V1alpha1Schedule>(
     '*/schedules',
-    async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
+    async (info: Parameters<HttpResponseResolver<PathParams, V1alpha1Schedule>>[0]) => {
       await delay(0)
 
       return HttpResponse.json(
@@ -1144,12 +1145,12 @@ export const getPostSchedulesMockHandler = (
 export const getDeleteSchedulesUidMockHandler = (
   overrideResponse?:
     | UtilsResponse
-    | ((info: Parameters<Parameters<typeof http.delete>[1]>[0]) => Promise<UtilsResponse> | UtilsResponse),
+    | ((info: Parameters<HttpResponseResolver<{ uid: string }>>[0]) => Promise<UtilsResponse> | UtilsResponse),
   options?: RequestHandlerOptions,
 ) => {
-  return http.delete(
+  return http.delete<{ uid: string }>(
     '*/schedules/:uid',
-    async (info: Parameters<Parameters<typeof http.delete>[1]>[0]) => {
+    async (info: Parameters<HttpResponseResolver<{ uid: string }>>[0]) => {
       await delay(0)
 
       return HttpResponse.json(
@@ -1168,12 +1169,14 @@ export const getDeleteSchedulesUidMockHandler = (
 export const getGetSchedulesUidMockHandler = (
   overrideResponse?:
     | TypesScheduleDetail
-    | ((info: Parameters<Parameters<typeof http.get>[1]>[0]) => Promise<TypesScheduleDetail> | TypesScheduleDetail),
+    | ((
+        info: Parameters<HttpResponseResolver<{ uid: string }>>[0],
+      ) => Promise<TypesScheduleDetail> | TypesScheduleDetail),
   options?: RequestHandlerOptions,
 ) => {
-  return http.get(
+  return http.get<{ uid: string }>(
     '*/schedules/:uid',
-    async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+    async (info: Parameters<HttpResponseResolver<{ uid: string }>>[0]) => {
       await delay(0)
 
       return HttpResponse.json(
@@ -1192,12 +1195,12 @@ export const getGetSchedulesUidMockHandler = (
 export const getPutSchedulesPauseUidMockHandler = (
   overrideResponse?:
     | UtilsResponse
-    | ((info: Parameters<Parameters<typeof http.put>[1]>[0]) => Promise<UtilsResponse> | UtilsResponse),
+    | ((info: Parameters<HttpResponseResolver<{ uid: string }>>[0]) => Promise<UtilsResponse> | UtilsResponse),
   options?: RequestHandlerOptions,
 ) => {
-  return http.put(
+  return http.put<{ uid: string }>(
     '*/schedules/pause/:uid',
-    async (info: Parameters<Parameters<typeof http.put>[1]>[0]) => {
+    async (info: Parameters<HttpResponseResolver<{ uid: string }>>[0]) => {
       await delay(0)
 
       return HttpResponse.json(
@@ -1216,12 +1219,12 @@ export const getPutSchedulesPauseUidMockHandler = (
 export const getPutSchedulesStartUidMockHandler = (
   overrideResponse?:
     | UtilsResponse
-    | ((info: Parameters<Parameters<typeof http.put>[1]>[0]) => Promise<UtilsResponse> | UtilsResponse),
+    | ((info: Parameters<HttpResponseResolver<{ uid: string }>>[0]) => Promise<UtilsResponse> | UtilsResponse),
   options?: RequestHandlerOptions,
 ) => {
-  return http.put(
+  return http.put<{ uid: string }>(
     '*/schedules/start/:uid',
-    async (info: Parameters<Parameters<typeof http.put>[1]>[0]) => {
+    async (info: Parameters<HttpResponseResolver<{ uid: string }>>[0]) => {
       await delay(0)
 
       return HttpResponse.json(
@@ -1241,13 +1244,13 @@ export const getGetTemplatesStatuschecksMockHandler = (
   overrideResponse?:
     | TypesStatusCheckTemplateBase[]
     | ((
-        info: Parameters<Parameters<typeof http.get>[1]>[0],
+        info: Parameters<HttpResponseResolver>[0],
       ) => Promise<TypesStatusCheckTemplateBase[]> | TypesStatusCheckTemplateBase[]),
   options?: RequestHandlerOptions,
 ) => {
   return http.get(
     '*/templates/statuschecks',
-    async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+    async (info: Parameters<HttpResponseResolver>[0]) => {
       await delay(0)
 
       return HttpResponse.json(
@@ -1267,13 +1270,13 @@ export const getPostTemplatesStatuschecksMockHandler = (
   overrideResponse?:
     | TypesStatusCheckTemplate
     | ((
-        info: Parameters<Parameters<typeof http.post>[1]>[0],
+        info: Parameters<HttpResponseResolver<PathParams, TypesStatusCheckTemplate>>[0],
       ) => Promise<TypesStatusCheckTemplate> | TypesStatusCheckTemplate),
   options?: RequestHandlerOptions,
 ) => {
-  return http.post(
+  return http.post<PathParams, TypesStatusCheckTemplate>(
     '*/templates/statuschecks',
-    async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
+    async (info: Parameters<HttpResponseResolver<PathParams, TypesStatusCheckTemplate>>[0]) => {
       await delay(0)
 
       return HttpResponse.json(
@@ -1291,13 +1294,12 @@ export const getPostTemplatesStatuschecksMockHandler = (
 
 export const getDeleteTemplatesStatuschecksStatuscheckMockHandler = (
   overrideResponse?:
-    | UtilsResponse
-    | ((info: Parameters<Parameters<typeof http.delete>[1]>[0]) => Promise<UtilsResponse> | UtilsResponse),
+    UtilsResponse | ((info: Parameters<HttpResponseResolver>[0]) => Promise<UtilsResponse> | UtilsResponse),
   options?: RequestHandlerOptions,
 ) => {
   return http.delete(
     '*/templates/statuschecks/statuscheck',
-    async (info: Parameters<Parameters<typeof http.delete>[1]>[0]) => {
+    async (info: Parameters<HttpResponseResolver>[0]) => {
       await delay(0)
 
       return HttpResponse.json(
@@ -1317,13 +1319,13 @@ export const getGetTemplatesStatuschecksStatuscheckMockHandler = (
   overrideResponse?:
     | TypesStatusCheckTemplateDetail
     | ((
-        info: Parameters<Parameters<typeof http.get>[1]>[0],
+        info: Parameters<HttpResponseResolver>[0],
       ) => Promise<TypesStatusCheckTemplateDetail> | TypesStatusCheckTemplateDetail),
   options?: RequestHandlerOptions,
 ) => {
   return http.get(
     '*/templates/statuschecks/statuscheck',
-    async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+    async (info: Parameters<HttpResponseResolver>[0]) => {
       await delay(0)
 
       return HttpResponse.json(
@@ -1343,13 +1345,13 @@ export const getPutTemplatesStatuschecksStatuscheckMockHandler = (
   overrideResponse?:
     | TypesStatusCheckTemplate
     | ((
-        info: Parameters<Parameters<typeof http.put>[1]>[0],
+        info: Parameters<HttpResponseResolver<PathParams, TypesStatusCheckTemplate>>[0],
       ) => Promise<TypesStatusCheckTemplate> | TypesStatusCheckTemplate),
   options?: RequestHandlerOptions,
 ) => {
-  return http.put(
+  return http.put<PathParams, TypesStatusCheckTemplate>(
     '*/templates/statuschecks/statuscheck',
-    async (info: Parameters<Parameters<typeof http.put>[1]>[0]) => {
+    async (info: Parameters<HttpResponseResolver<PathParams, TypesStatusCheckTemplate>>[0]) => {
       await delay(0)
 
       return HttpResponse.json(
@@ -1368,12 +1370,12 @@ export const getPutTemplatesStatuschecksStatuscheckMockHandler = (
 export const getGetWorkflowsMockHandler = (
   overrideResponse?:
     | CoreWorkflowMeta[]
-    | ((info: Parameters<Parameters<typeof http.get>[1]>[0]) => Promise<CoreWorkflowMeta[]> | CoreWorkflowMeta[]),
+    | ((info: Parameters<HttpResponseResolver>[0]) => Promise<CoreWorkflowMeta[]> | CoreWorkflowMeta[]),
   options?: RequestHandlerOptions,
 ) => {
   return http.get(
     '*/workflows',
-    async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+    async (info: Parameters<HttpResponseResolver>[0]) => {
       await delay(0)
 
       return HttpResponse.json(
@@ -1392,12 +1394,14 @@ export const getGetWorkflowsMockHandler = (
 export const getPostWorkflowsMockHandler = (
   overrideResponse?:
     | CoreWorkflowDetail
-    | ((info: Parameters<Parameters<typeof http.post>[1]>[0]) => Promise<CoreWorkflowDetail> | CoreWorkflowDetail),
+    | ((
+        info: Parameters<HttpResponseResolver<PathParams, V1alpha1Workflow>>[0],
+      ) => Promise<CoreWorkflowDetail> | CoreWorkflowDetail),
   options?: RequestHandlerOptions,
 ) => {
-  return http.post(
+  return http.post<PathParams, V1alpha1Workflow>(
     '*/workflows',
-    async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
+    async (info: Parameters<HttpResponseResolver<PathParams, V1alpha1Workflow>>[0]) => {
       await delay(0)
 
       return HttpResponse.json(
@@ -1416,12 +1420,12 @@ export const getPostWorkflowsMockHandler = (
 export const getDeleteWorkflowsUidMockHandler = (
   overrideResponse?:
     | UtilsResponse
-    | ((info: Parameters<Parameters<typeof http.delete>[1]>[0]) => Promise<UtilsResponse> | UtilsResponse),
+    | ((info: Parameters<HttpResponseResolver<{ uid: string }>>[0]) => Promise<UtilsResponse> | UtilsResponse),
   options?: RequestHandlerOptions,
 ) => {
-  return http.delete(
+  return http.delete<{ uid: string }>(
     '*/workflows/:uid',
-    async (info: Parameters<Parameters<typeof http.delete>[1]>[0]) => {
+    async (info: Parameters<HttpResponseResolver<{ uid: string }>>[0]) => {
       await delay(0)
 
       return HttpResponse.json(
@@ -1440,12 +1444,14 @@ export const getDeleteWorkflowsUidMockHandler = (
 export const getGetWorkflowsUidMockHandler = (
   overrideResponse?:
     | CoreWorkflowDetail
-    | ((info: Parameters<Parameters<typeof http.get>[1]>[0]) => Promise<CoreWorkflowDetail> | CoreWorkflowDetail),
+    | ((
+        info: Parameters<HttpResponseResolver<{ uid: string }>>[0],
+      ) => Promise<CoreWorkflowDetail> | CoreWorkflowDetail),
   options?: RequestHandlerOptions,
 ) => {
-  return http.get(
+  return http.get<{ uid: string }>(
     '*/workflows/:uid',
-    async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+    async (info: Parameters<HttpResponseResolver<{ uid: string }>>[0]) => {
       await delay(0)
 
       return HttpResponse.json(
@@ -1464,12 +1470,14 @@ export const getGetWorkflowsUidMockHandler = (
 export const getPutWorkflowsUidMockHandler = (
   overrideResponse?:
     | CoreWorkflowDetail
-    | ((info: Parameters<Parameters<typeof http.put>[1]>[0]) => Promise<CoreWorkflowDetail> | CoreWorkflowDetail),
+    | ((
+        info: Parameters<HttpResponseResolver<{ uid: string }, V1alpha1Workflow>>[0],
+      ) => Promise<CoreWorkflowDetail> | CoreWorkflowDetail),
   options?: RequestHandlerOptions,
 ) => {
-  return http.put(
+  return http.put<{ uid: string }, V1alpha1Workflow>(
     '*/workflows/:uid',
-    async (info: Parameters<Parameters<typeof http.put>[1]>[0]) => {
+    async (info: Parameters<HttpResponseResolver<{ uid: string }, V1alpha1Workflow>>[0]) => {
       await delay(0)
 
       return HttpResponse.json(
@@ -1488,12 +1496,14 @@ export const getPutWorkflowsUidMockHandler = (
 export const getPostWorkflowsParseTaskHttpMockHandler = (
   overrideResponse?:
     | CurlRequestForm
-    | ((info: Parameters<Parameters<typeof http.post>[1]>[0]) => Promise<CurlRequestForm> | CurlRequestForm),
+    | ((
+        info: Parameters<HttpResponseResolver<PathParams, V1alpha1Template>>[0],
+      ) => Promise<CurlRequestForm> | CurlRequestForm),
   options?: RequestHandlerOptions,
 ) => {
-  return http.post(
+  return http.post<PathParams, V1alpha1Template>(
     '*/workflows/parse-task/http',
-    async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
+    async (info: Parameters<HttpResponseResolver<PathParams, V1alpha1Template>>[0]) => {
       await delay(0)
 
       return HttpResponse.json(
@@ -1512,12 +1522,14 @@ export const getPostWorkflowsParseTaskHttpMockHandler = (
 export const getPostWorkflowsRenderTaskHttpMockHandler = (
   overrideResponse?:
     | V1alpha1Template
-    | ((info: Parameters<Parameters<typeof http.post>[1]>[0]) => Promise<V1alpha1Template> | V1alpha1Template),
+    | ((
+        info: Parameters<HttpResponseResolver<PathParams, CurlRequestForm>>[0],
+      ) => Promise<V1alpha1Template> | V1alpha1Template),
   options?: RequestHandlerOptions,
 ) => {
-  return http.post(
+  return http.post<PathParams, CurlRequestForm>(
     '*/workflows/render-task/http',
-    async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
+    async (info: Parameters<HttpResponseResolver<PathParams, CurlRequestForm>>[0]) => {
       await delay(0)
 
       return HttpResponse.json(
@@ -1534,12 +1546,13 @@ export const getPostWorkflowsRenderTaskHttpMockHandler = (
 }
 
 export const getPostWorkflowsValidateTaskHttpMockHandler = (
-  overrideResponse?: boolean | ((info: Parameters<Parameters<typeof http.post>[1]>[0]) => Promise<boolean> | boolean),
+  overrideResponse?:
+    boolean | ((info: Parameters<HttpResponseResolver<PathParams, V1alpha1Template>>[0]) => Promise<boolean> | boolean),
   options?: RequestHandlerOptions,
 ) => {
-  return http.post(
+  return http.post<PathParams, V1alpha1Template>(
     '*/workflows/validate-task/http',
-    async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
+    async (info: Parameters<HttpResponseResolver<PathParams, V1alpha1Template>>[0]) => {
       await delay(0)
 
       return HttpResponse.json(

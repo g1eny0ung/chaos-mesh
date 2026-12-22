@@ -14,99 +14,112 @@
  * limitations under the License.
  *
  */
-import { useEventList } from '@/api/events'
-import { retryRead } from '@/api/interceptors'
-import Loading from '@/mui-extends/Loading'
-import Paper from '@/mui-extends/Paper'
-import PaperTop from '@/mui-extends/PaperTop'
-import Space from '@/mui-extends/Space'
-import { useGetArchivesSchedulesUid, useGetArchivesUid, useGetArchivesWorkflowsUid } from '@/openapi'
-import { Box, Grid, Grow } from '@mui/material'
-import yaml from 'js-yaml'
-import { lazy } from 'react'
-import { useParams } from 'react-router'
+import { useResourceEvents } from '@/api/events'
+import { isNotFound, resourceQueryOptions } from '@/api/queryUtils'
+import {
+  getGetArchivesSchedulesUidQueryOptions,
+  getGetArchivesUidQueryOptions,
+  getGetArchivesWorkflowsUidQueryOptions,
+} from '@/openapi'
+import { Box, Link, Typography } from '@mui/joy'
+import { useQuery } from '@tanstack/react-query'
+import { ArrowLeftIcon } from 'lucide-react'
+import { useIntl } from 'react-intl'
+import { Link as RouterLink, useParams, useSearchParams } from 'react-router'
 
-import EventsTimeline from '@/components/EventsTimeline'
-import ObjectConfiguration from '@/components/ObjectConfiguration'
+import HeadTitle from '@/components/HeadTitle'
+import LoadErrorAlert from '@/components/LoadErrorAlert'
+import LoadingOverlay from '@/components/LoadingOverlay'
+import NotFound from '@/components/NotFound'
+import ResourceOverview from '@/components/ObjectConfiguration/ResourceOverview'
 import ReadError from '@/components/ReadError'
+import ResourceDetailContent, { ResourceDetailPage } from '@/components/ResourceDetailContent'
+import ResourceDetailHeader from '@/components/ResourceDetailContent/Header'
 import i18n from '@/components/T'
 
-import { useQuery } from '@/lib/hooks'
+import { getArchiveKind } from './kind'
 
-const YAMLEditor = lazy(() => import('@/components/YAMLEditor'))
-
-const Single = () => {
+export default function Single() {
   const { uuid } = useParams()
-  const query = useQuery()
-  const kind = query.get('kind') || 'experiment'
-  const useGetArchives =
-    kind === 'workflow'
-      ? useGetArchivesWorkflowsUid
-      : kind === 'schedule'
-        ? useGetArchivesSchedulesUid
-        : useGetArchivesUid
+  const intl = useIntl()
+  const [params] = useSearchParams()
+  const kind = getArchiveKind(params.get('kind'))
 
-  const { data: archive, isLoading: loading, error } = useGetArchives(uuid!, { query: { retry: retryRead } })
-  const { data: events, error: eventError } = useEventList(
-    {
-      object_id: uuid,
-      namespace: archive?.namespace,
-      limit: 999,
-    },
-    !!archive?.namespace,
-  )
-
-  if (error) return <ReadError error={error} />
-  const YAML = () => (
-    <Paper sx={{ height: 600, p: 0 }}>
-      {archive && (
-        <Space display="flex" flexDirection="column" height="100%">
-          <PaperTop title={i18n('common.definition')} boxProps={{ p: 4.5, pb: 0 }} />
-          <Box flex={1}>
-            <YAMLEditor
-              name={archive.name}
-              data={yaml.dump(archive.kube_object)}
-              download
-              aceProps={{ readOnly: true }}
-            />
-          </Box>
-        </Space>
-      )}
-    </Paper>
+  const queryOptions = {
+    experiment: getGetArchivesUidQueryOptions,
+    schedule: getGetArchivesSchedulesUidQueryOptions,
+    workflow: getGetArchivesWorkflowsUidQueryOptions,
+  }[kind]
+  const {
+    data: result,
+    isLoading: loadingArchive,
+    isError,
+    error,
+    isFetching,
+    refetch,
+  } = useQuery(queryOptions(uuid!, resourceQueryOptions))
+  const archive = isError ? undefined : result
+  const events = useResourceEvents(archive)
+  const title = i18n('archives.single', intl)
+  const backLink = (
+    <Link
+      component={RouterLink}
+      to={`/archives?kind=${kind}`}
+      level="body-sm"
+      color="neutral"
+      startDecorator={<ArrowLeftIcon size={16} />}
+    >
+      {i18n('archives.title', intl)}
+    </Link>
   )
 
   return (
     <>
-      <Grow in={!loading} style={{ transformOrigin: '0 0 0' }}>
-        <div>
-          {archive && <title>{`Archive ${archive.name}`}</title>}
+      <HeadTitle title={archive?.name ? `${title} ${archive.name}` : title} />
+      <ResourceDetailPage>
+        {archive ? (
+          <ResourceDetailHeader
+            kind={kind === 'experiment' ? (archive.kind ?? '') : kind === 'schedule' ? 'Schedule' : 'Workflow'}
+            title={archive.name ?? title}
+            status="archived"
+          >
+            {backLink}
+          </ResourceDetailHeader>
+        ) : (
+          <Box component="header">{backLink}</Box>
+        )}
 
-          <Space spacing={6}>
-            {archive && kind !== 'workflow' && (
-              <Paper>
-                <ObjectConfiguration config={archive} inSchedule={kind === 'schedule'} inArchive={true} />
-              </Paper>
-            )}
-
-            <Grid container>
-              <Grid item xs={12} lg={6} sx={{ pr: 3 }}>
-                {eventError ? (
-                  <ReadError error={eventError} />
-                ) : (
-                  events && <EventsTimeline events={events} paperProps={{ sx: { height: 600 } }} />
-                )}
-              </Grid>
-              <Grid item xs={12} lg={6} sx={{ pl: 3 }}>
-                <YAML />
-              </Grid>
-            </Grid>
-          </Space>
-        </div>
-      </Grow>
-
-      {loading && <Loading />}
+        {loadingArchive ? (
+          <Box sx={{ position: 'relative', minHeight: 360 }}>
+            <LoadingOverlay contained />
+          </Box>
+        ) : archive ? (
+          <ResourceDetailContent
+            key={uuid}
+            equalColumns={kind !== 'workflow'}
+            information={<ResourceOverview type={kind} resource={archive} />}
+            eventsQuery={events}
+            definition={archive.kube_object}
+            name={archive.name}
+            archived
+          />
+        ) : isNotFound(error) ? (
+          <ReadError error={error} />
+        ) : isError ? (
+          <LoadErrorAlert
+            error={error}
+            message={i18n('archives.loadFailed', intl)}
+            onRetry={() => void refetch()}
+            retrying={isFetching}
+          />
+        ) : (
+          <NotFound sx={{ minHeight: 360, textAlign: 'center' }}>
+            <Typography level="body-sm" color="neutral">
+              {i18n('archives.notFound', intl)}
+            </Typography>
+          </NotFound>
+        )}
+      </ResourceDetailPage>
     </>
   )
 }
-
-export default Single

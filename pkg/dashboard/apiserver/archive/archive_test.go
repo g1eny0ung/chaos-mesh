@@ -45,7 +45,7 @@ type MockExperimentStore struct {
 
 // MockScheduleStore is a mock type for ScheduleStore
 type MockScheduleStore struct {
-	mock.Mock
+	core.ScheduleStore
 }
 
 func TestEvent(t *testing.T) {
@@ -233,25 +233,23 @@ func (m *MockExperimentStore) DeleteByUIDs(context.Context, []string) error {
 	panic("implement me")
 }
 
-func (m *MockScheduleStore) ListMeta(_ context.Context, _, name string, _ bool) ([]*core.ScheduleMeta, error) {
-	var res []*core.ScheduleMeta
-	var err error
-	if name == "testScheduleName" {
-		schMeta := &core.ScheduleMeta{
-			UID:        "testUID",
-			Kind:       "testKind",
-			Name:       "testScheduleName",
-			Namespace:  "testNamespace",
-			Action:     "testAction",
-			StartTime:  time.Time{},
-			FinishTime: &time.Time{},
-			Archived:   true,
-		}
-		res = append(res, schMeta)
-	} else {
-		err = errors.New("test err")
+func (m *MockScheduleStore) ListArchived(_ context.Context, _, name string) ([]*core.Schedule, error) {
+	if name != "testScheduleName" {
+		return nil, errors.New("test err")
 	}
-	return res, err
+	meta := core.ScheduleMeta{
+		UID:       "testUID",
+		Kind:      "Schedule",
+		Name:      "testScheduleName",
+		Namespace: "testNamespace",
+		Archived:  true,
+	}
+	older := meta
+	older.UID = "olderUID"
+	return []*core.Schedule{
+		{ScheduleMeta: meta, Schedule: `{"spec":{"type":"PodChaos"}}`},
+		{ScheduleMeta: older, Schedule: `{"spec":{}}`},
+	}, nil
 }
 
 func (m *MockScheduleStore) FindByUID(_ context.Context, UID string) (*core.Schedule, error) {
@@ -278,34 +276,6 @@ func (m *MockScheduleStore) FindByUID(_ context.Context, UID string) (*core.Sche
 		err = errors.New("test err")
 	}
 	return res, err
-}
-
-func (m *MockScheduleStore) FindMetaByUID(context.Context, string) (*core.ScheduleMeta, error) {
-	panic("implement me")
-}
-
-func (m *MockScheduleStore) Save(context.Context, *core.Schedule) error {
-	panic("implement me")
-}
-
-func (m *MockScheduleStore) Archive(_ context.Context, _, _ string) error {
-	panic("implement me")
-}
-
-func (m *MockScheduleStore) Delete(context.Context, *core.Schedule) error {
-	panic("implement me")
-}
-
-func (m *MockScheduleStore) DeleteByFinishTime(context.Context, time.Duration) error {
-	panic("implement me")
-}
-
-func (m *MockScheduleStore) DeleteByUIDs(context.Context, []string) error {
-	panic("implement me")
-}
-
-func (m *MockScheduleStore) DeleteIncompleteSchedules(context.Context) error {
-	panic("implement me")
 }
 
 var _ = Describe("event", func() {
@@ -568,23 +538,28 @@ var _ = Describe("event", func() {
 	})
 
 	Context("ListSchedule", func() {
-		It("success", func() {
-			response := []types.Archive{
-				{
-					UID:       "testUID",
-					Kind:      "testKind",
-					Namespace: "testNamespace",
-					Name:      "testScheduleName",
-					Created:   time.Time{}.Format(time.RFC3339),
-				},
-			}
+		It("returns the scheduled type when the archive snapshot contains it", func() {
 			rr := httptest.NewRecorder()
 			request, _ := http.NewRequest(http.MethodGet, "/api/archives/schedules?name=testScheduleName", nil)
 			router.ServeHTTP(rr, request)
 			Expect(rr.Code).Should(Equal(http.StatusOK))
-			responseBody, err := json.Marshal(response)
-			Expect(err).ShouldNot(HaveOccurred())
-			Expect(rr.Body.Bytes()).Should(Equal(responseBody))
+			Expect(rr.Body.String()).To(MatchJSON(`[
+				{
+					"uid": "testUID",
+					"kind": "Schedule",
+					"namespace": "testNamespace",
+					"name": "testScheduleName",
+					"created_at": "0001-01-01T00:00:00Z",
+					"schedule_type": "PodChaos"
+				},
+				{
+					"uid": "olderUID",
+					"kind": "Schedule",
+					"namespace": "testNamespace",
+					"name": "testScheduleName",
+					"created_at": "0001-01-01T00:00:00Z"
+				}
+			]`))
 		})
 
 		It("test err", func() {

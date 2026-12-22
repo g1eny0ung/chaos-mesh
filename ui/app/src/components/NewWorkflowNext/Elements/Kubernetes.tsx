@@ -14,46 +14,68 @@
  * limitations under the License.
  *
  */
-import _actions from '@/formik/actions'
-import Space from '@/mui-extends/Space'
-import { Typography } from '@mui/material'
-import _ from 'lodash'
+import { Stale } from '@/api/queryUtils'
+import { useGetCommonConfig } from '@/openapi'
+import { Stack, Typography } from '@mui/joy'
+import { useIntl } from 'react-intl'
 
+import { actionLabel } from '@/components/AutoForm/fieldMessages'
+import { kubernetesActions, kubernetesKinds } from '@/components/AutoForm/kubernetesActionForm'
+import { T } from '@/components/T'
+
+import { iconByKind, transByKind } from '@/lib/byKind'
+
+import { matchesAction } from '../data'
 import DraggableBareNode from './DraggableBareNode'
-import { ElementTypes, ElementsProps } from './types'
+import NodeGrid from './NodeGrid'
+import type { SearchableElementsProps } from './types'
 
-const actions: Record<string, string[]> = _.omit(_actions, 'PhysicalMachineChaos')
+export default function Kubernetes({ onElementClick, query }: SearchableElementsProps) {
+  const intl = useIntl()
+  const { data: config } = useGetCommonConfig({ query: { enabled: false, staleTime: Stale.DAY } })
+  const groups = kubernetesKinds(config?.dns_server_create === true, 'workflowField').flatMap((kind) => {
+    const matchesKind = kind.toLowerCase().includes(query) || transByKind(kind, intl).toLowerCase().includes(query)
+    const actions = kubernetesActions(kind).filter((key) => matchesKind || matchesAction(intl, key, query))
+    return matchesKind || actions.length ? [{ kind, actions }] : []
+  })
 
-export default function Kubernetes({ onElementClick }: ElementsProps) {
+  if (!groups.length) {
+    return (
+      <Typography level="body-sm">
+        <T id="newWorkflow.noMatches" />
+      </Typography>
+    )
+  }
+
   return (
-    <Space>
-      {Object.entries(actions).map(([kind, list]) => (
-        <Space key={kind}>
-          <Typography variant="body2" fontWeight="medium">
-            {kind}
+    <Stack spacing={1.5}>
+      {groups.map(({ kind, actions }) => (
+        <Stack key={kind} spacing={1}>
+          <Typography component="h4" level="title-sm" fontWeight="lg" startDecorator={iconByKind(kind)}>
+            {actions.length ? kind : transByKind(kind, intl)}
           </Typography>
-          {list.length > 0 ? (
-            list
-              .filter((action) => action !== 'netem') // TODO: support NetworkChaos/netem
-              .map((action) => (
-                // TODO: refactor ExperimentKind
+          <NodeGrid>
+            {actions.length > 0 ? (
+              actions.map((action) => (
                 <DraggableBareNode
                   key={action}
-                  elementType={ElementTypes.Kubernetes}
                   kind={kind}
                   act={action}
+                  title={actionLabel(intl, action)}
+                  startDecorator={null}
                   onNodeClick={onElementClick}
                 >
                   {action}
                 </DraggableBareNode>
               ))
-          ) : (
-            <DraggableBareNode elementType={ElementTypes.Kubernetes} kind={kind} onNodeClick={onElementClick}>
-              {kind}
-            </DraggableBareNode>
-          )}
-        </Space>
+            ) : (
+              <DraggableBareNode kind={kind} startDecorator={null} onNodeClick={onElementClick}>
+                {kind}
+              </DraggableBareNode>
+            )}
+          </NodeGrid>
+        </Stack>
       ))}
-    </Space>
+    </Stack>
   )
 }

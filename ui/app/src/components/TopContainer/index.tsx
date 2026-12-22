@@ -14,160 +14,182 @@
  * limitations under the License.
  *
  */
+import { type OAuthProvider, clearLegacyOAuthCookies, getSessionProvider } from '@/api/auth'
 import { applyAPIAuthentication, applyErrorHandling } from '@/api/interceptors'
 import { Stale } from '@/api/queryUtils'
-import ConfirmDialog from '@/mui-extends/ConfirmDialog'
-import Loading from '@/mui-extends/Loading'
 import { useGetCommonChaosAvailableNamespaces, useGetCommonConfig, useGetCommonQueryNamespaces } from '@/openapi'
-import { useAuthActions, useAuthStore } from '@/zustand/auth'
+import { getSavedToken, useAuthActions, useAuthStore, useSignedIn } from '@/zustand/auth'
 import { useComponentActions, useComponentStore } from '@/zustand/component'
-import {
-  Alert,
-  Box,
-  BoxProps,
-  Button,
-  Container,
-  CssBaseline,
-  Divider,
-  Portal,
-  Snackbar,
-  useMediaQuery,
-  useTheme,
-} from '@mui/material'
-import { styled } from '@mui/material/styles'
-import Cookies from 'js-cookie'
-import { lazy, useEffect, useMemo, useState } from 'react'
-import { Link, Outlet, useMatch } from 'react-router'
+import { useSystemStore } from '@/zustand/system'
+import Alert from '@mui/joy/Alert'
+import Box from '@mui/joy/Box'
+import Button from '@mui/joy/Button'
+import CssBaseline from '@mui/joy/CssBaseline'
+import { CssVarsProvider, extendTheme, useColorScheme } from '@mui/joy/styles'
+import { THEME_ID as MATERIAL_THEME_ID, ThemeProvider, createTheme } from '@mui/material/styles'
+import { useQuery } from '@tanstack/react-query'
+import { CheckIcon, ChevronDownIcon, ChevronsUpDownIcon, MinusIcon, XIcon } from 'lucide-react'
+import { type ComponentProps, useEffect, useMemo } from 'react'
+import { Link, Navigate, Outlet, createPath, useLocation, useMatch } from 'react-router'
 
+import AppSnackbar from '@/components/AppSnackbar'
+import ConfirmDialog from '@/components/ConfirmDialog'
+import { RouteHeadTitle } from '@/components/HeadTitle'
+import Sidebar from '@/components/Layout/Sidebar'
+import { sidebarRailMediaQuery } from '@/components/Layout/breakpoints'
+import LoadingOverlay from '@/components/LoadingOverlay'
 import { T } from '@/components/T'
-import { TokenFormValues } from '@/components/Token'
 
-import insertCommonStyle from '@/lib/d3/insertCommonStyle'
 import LS from '@/lib/localStorage'
 
-import Navbar from './Navbar'
-import { closedWidth, openedWidth } from './Sidebar'
-import Sidebar from './Sidebar'
-
-const Auth = lazy(() => import('./Auth'))
+import styles from './signInBackground.module.css'
 
 const createTitles: Record<string, string> = {
-  '/experiments': 'newE.title',
-  '/schedules': 'newS.title',
-  '/workflows': 'newW.title',
+  '/experiments': 'newExperiment.create',
+  '/schedules': 'newSchedule.title',
+  '/workflows': 'newWorkflow.title',
 }
 
-const Root = styled(Box, {
-  shouldForwardProp: (prop) => prop !== 'open',
-})<BoxProps & { open: boolean }>(({ theme, open }) => ({
-  position: 'relative',
-  width: `calc(100% - ${open ? openedWidth : closedWidth}px)`,
-  height: '100vh',
-  marginLeft: open ? openedWidth : closedWidth,
-  transition: theme.transitions.create(['width', 'margin'], {
-    easing: theme.transitions.easing.sharp,
-    duration: theme.transitions.duration[open ? 'enteringScreen' : 'leavingScreen'],
-  }),
-  [theme.breakpoints.down('sm')]: {
-    minWidth: theme.breakpoints.values.md,
+const inlineIcon = { '--Icon-fontSize': 'calc(1em + 2px)' }
+const withInlineIcons = { styleOverrides: { startDecorator: inlineIcon, endDecorator: inlineIcon } }
+
+const iconButton = {
+  styleOverrides: { root: { '--Icon-fontSize': 'calc(var(--IconButton-size, 2.25rem) / 2 + 2px)' } },
+}
+
+// Joy's ModalClose always supplies its own icon as children.
+function ModalCloseButton(props: ComponentProps<'button'>) {
+  return (
+    <button type="button" {...props}>
+      <XIcon />
+    </button>
+  )
+}
+
+const joyTheme = extendTheme({
+  components: {
+    JoyButton: withInlineIcons,
+    JoyMenuButton: { styleOverrides: { root: inlineIcon } },
+    JoyInput: withInlineIcons,
+    JoySelect: { ...withInlineIcons, defaultProps: { indicator: <ChevronsUpDownIcon size={16} /> } },
+    JoyAutocomplete: { defaultProps: { clearIcon: <XIcon size={16} />, popupIcon: <ChevronDownIcon size={16} /> } },
+    JoyCheckbox: { defaultProps: { checkedIcon: <CheckIcon />, indeterminateIcon: <MinusIcon /> } },
+    JoyTypography: withInlineIcons,
+    JoyIconButton: iconButton,
+    JoyModalClose: { ...iconButton, defaultProps: { component: ModalCloseButton } },
+    JoyChipDelete: { defaultProps: { children: <XIcon /> } },
+    JoyChip: { defaultProps: { variant: 'outlined' } },
   },
-}))
+})
+
+const materialTheme = { [MATERIAL_THEME_ID]: createTheme() }
+
+type JoyThemeMode = 'light' | 'dark' | 'system'
+
+const JoyThemeSync = ({ mode }: { mode: JoyThemeMode }) => {
+  const { mode: joyMode, setMode } = useColorScheme()
+
+  useEffect(() => {
+    if (joyMode !== mode) {
+      setMode(mode)
+    }
+  }, [joyMode, mode, setMode])
+
+  return null
+}
 
 const TopContainer = () => {
-  const theme = useTheme()
-
-  const alert = useComponentStore((state) => state.alert)
-  const alertOpen = useComponentStore((state) => state.alertOpen)
-  const confirm = useComponentStore((state) => state.confirm)
-  const confirmOpen = useComponentStore((state) => state.confirmOpen)
-  const { setAlert, setAlertOpen, setConfirmOpen } = useComponentActions()
-  const authOpen = useAuthStore((state) => state.authOpen)
-  const namespace = useAuthStore((state) => state.namespace)
+  const location = useLocation()
+  const authRoute = useMatch('/auth')
   const settings = useMatch('/settings')
   const detail = useMatch('/:resource/:uuid')
   const listPath = useMatch('/:resource')?.pathnameBase
   const createTitle = listPath && createTitles[listPath]
   const create = useMatch('/:resource/new')
-  const { setAuthOpen, setNamespace, setTokenName, setTokens, removeToken } = useAuthActions()
+  const namespace = useAuthStore((state) => state.namespace)
+  const alert = useComponentStore((state) => state.alert)
+  const alertId = useComponentStore((state) => state.alertId)
+  const alertOpen = useComponentStore((state) => state.alertOpen)
+  const confirm = useComponentStore((state) => state.confirm)
+  const confirmOpen = useComponentStore((state) => state.confirmOpen)
+  const { setAlert, setAlertOpen, setConfirmOpen } = useComponentActions()
+  const signedIn = useSignedIn()
+  const theme = useSystemStore((state) => state.theme)
+  const { setNamespace, finishInitialization, removeToken } = useAuthActions()
+  const joyThemeMode: JoyThemeMode = theme === 'auto' ? 'system' : theme
 
-  // Sidebar related
-  const miniSidebar = LS.get('mini-sidebar') === 'y'
-  const [openDrawer, setOpenDrawer] = useState(!miniSidebar)
-  const handleDrawerToggle = () => {
-    setOpenDrawer(!openDrawer)
-    LS.set('mini-sidebar', openDrawer ? 'y' : 'n')
-  }
+  const loading = useAuthStore((state) => !state.initialized)
 
-  const [loading, setLoading] = useState(true)
-
-  const { data } = useGetCommonConfig({
+  const { data, isError, isFetching, refetch } = useGetCommonConfig({
     query: {
       staleTime: Stale.DAY,
     },
   })
 
-  useEffect(() => {
-    /**
-     * Set authorization (RBAC token / GCP) for API use.
-     */
-    function setAuth() {
-      // GCP
-      const accessToken = Cookies.get('access_token')
-      const expiry = Cookies.get('expiry')
-
-      if (accessToken && expiry) {
-        const token = {
-          accessToken,
-          expiry,
-        }
-
-        applyAPIAuthentication(token)
-        setTokenName('gcp')
-
-        return
-      }
-
-      const token = LS.get('token')
-      const tokenName = LS.get('token-name')
-
-      if (token && tokenName) {
-        const tokens: TokenFormValues[] = JSON.parse(token)
-        const activeToken = tokens.find(({ name }) => name === tokenName)
-
-        if (activeToken && activeToken.token) {
-          applyAPIAuthentication(activeToken.token)
-          setTokens(tokens)
-          setTokenName(tokenName)
-        } else {
-          setAuthOpen(true)
-        }
-      } else {
-        setAuthOpen(true)
-      }
-    }
-
-    if (data) {
-      if (data.security_mode) {
-        setAuth()
-      }
-
-      setLoading(false)
-    }
-  }, [data, setAuthOpen, setTokenName, setTokens])
+  const signInRequired = !loading && !!data?.security_mode && !signedIn
+  const showSidebar = !loading && !signInRequired
+  const providers: OAuthProvider[] = []
+  if (data?.security_mode) {
+    if (data.gcp_security_mode) providers.push('gcp')
+    if (data.oidc_security_mode) providers.push('oidc')
+  }
+  const checkSession = providers.length > 0
+  const {
+    data: provider,
+    isError: sessionError,
+    isFetching: sessionFetching,
+    refetch: refetchSession,
+  } = useQuery({
+    queryKey: ['auth-session', providers],
+    queryFn: ({ signal }) => getSessionProvider(providers, signal),
+    enabled: checkSession && loading,
+    retry: false,
+  })
 
   useEffect(() => {
-    applyErrorHandling({ openAlert: setAlert, removeToken })
-    insertCommonStyle()
-  }, [removeToken, setAlert])
+    if (!loading || !data || (checkSession && provider === undefined && !sessionError)) {
+      return
+    }
 
-  const signedIn = !loading && !authOpen
-  const { data: scope, isError } = useGetCommonQueryNamespaces({
-    query: { enabled: signedIn, staleTime: Infinity, retry: false },
+    const activeToken = data.security_mode && !provider ? getSavedToken() : null
+
+    if (provider) {
+      applyAPIAuthentication({ method: provider })
+    } else if (activeToken) {
+      applyAPIAuthentication(activeToken.token)
+    }
+
+    finishInitialization(provider ?? null, activeToken)
+  }, [checkSession, data, finishInitialization, loading, provider, sessionError])
+
+  // Initialization may finish on the token form while the session endpoint is unavailable.
+  const retrySession = async () => {
+    const result = await refetchSession()
+    if (result.isSuccess && result.data) {
+      applyAPIAuthentication({ method: result.data })
+      finishInitialization(result.data, null)
+    }
+  }
+
+  useEffect(() => {
+    // The sign-in form and RBAC preview display their own request errors.
+    if (signInRequired) return
+
+    clearLegacyOAuthCookies()
+    return applyErrorHandling({
+      openAlert: setAlert,
+      removeToken,
+      expiredSessionMessage: <T id="auth.sessionExpired" />,
+    })
+  }, [removeToken, setAlert, signInRequired])
+
+  const { data: scope, isError: scopeError } = useGetCommonQueryNamespaces({
+    query: { enabled: showSidebar, staleTime: Infinity, retry: false },
   })
   const options = useMemo(() => {
-    if (!scope || authOpen) return []
+    if (!scope || !showSidebar) return []
     return scope.all ? ['All', ...scope.namespaces] : scope.namespaces
-  }, [scope, authOpen])
+  }, [scope, showSidebar])
 
   useEffect(() => {
     if (!options.length) return
@@ -176,51 +198,84 @@ const TopContainer = () => {
   }, [options, setNamespace])
 
   const ready = options.includes(namespace)
-  const noAccess = scope && options.length === 0
+  const noAccess = scope && !options.length
 
   // Creation targets follow the deployment scope, independently of list permissions.
   const { data: targets, isError: targetError } = useGetCommonChaosAvailableNamespaces({
-    query: { enabled: signedIn && !!create, staleTime: Stale.DAY },
+    query: { enabled: showSidebar && !!create, staleTime: Stale.DAY },
   })
   const createReady = targets && (ready || noAccess)
-  // UID reads are authorized independently of collection access.
+  // Template ConfigMaps and UID reads are authorized independently of Chaos resource lists.
   const pageReady =
     ready ||
+    (noAccess && listPath === '/templates') ||
     (noAccess && detail && ['experiments', 'schedules', 'workflows', 'archives'].includes(detail.params.resource!))
-  const showPage = signedIn && (settings || (create ? createReady : pageReady))
-  const namespaceError = isError || (create && targetError)
-
-  const isTabletScreen = useMediaQuery(theme.breakpoints.down('md'))
-  useEffect(() => {
-    if (isTabletScreen) {
-      setOpenDrawer(false)
-    }
-  }, [isTabletScreen])
+  const namespaceError = scopeError || (create && targetError)
 
   return (
-    <>
-      <CssBaseline />
-      <Root open={openDrawer}>
-        <Sidebar open={openDrawer} />
-        <Box component="main" sx={{ display: 'flex', flexDirection: 'column', height: '100vh' }}>
-          <Navbar
-            key={namespace}
-            namespaces={ready ? options : []}
-            openDrawer={openDrawer}
-            handleDrawerToggle={handleDrawerToggle}
-          />
-          <Divider />
-
-          <Container maxWidth="xl" disableGutters sx={{ flexGrow: 1, p: 6 }}>
-            {showPage ? (
-              <Outlet key={namespace} />
-            ) : signedIn && (namespaceError || (noAccess && !create)) ? (
+    <ThemeProvider theme={materialTheme}>
+      <CssVarsProvider
+        theme={joyTheme}
+        defaultMode={joyThemeMode}
+        modeStorageKey="chaos-mesh-joy-theme-mode"
+        disableTransitionOnChange
+      >
+        <JoyThemeSync mode={joyThemeMode} />
+        <RouteHeadTitle />
+        <CssBaseline />
+        <Box
+          sx={{
+            display: 'flex',
+            flexDirection: 'column-reverse',
+            height: '100dvh',
+            overflow: 'hidden',
+            [sidebarRailMediaQuery]: { flexDirection: 'row' },
+          }}
+        >
+          {showSidebar && <Sidebar config={data} ready={ready} />}
+          <Box
+            component="main"
+            className={signInRequired && authRoute ? styles.signInBackground : undefined}
+            sx={{
+              position: 'relative',
+              flex: 1,
+              display: 'flex',
+              flexDirection: 'column',
+              minWidth: 0,
+              minHeight: 0,
+              overflowY: 'auto',
+              p: 1.5,
+              [sidebarRailMediaQuery]: { p: 4 },
+            }}
+          >
+            {loading && isError ? (
               <Alert
-                severity="warning"
-                action={
+                color="danger"
+                endDecorator={
+                  <Button color="danger" size="sm" variant="soft" disabled={isFetching} onClick={() => void refetch()}>
+                    <T id="common.retry" />
+                  </Button>
+                }
+              >
+                <T id="dashboard.configLoadFailed" />
+              </Alert>
+            ) : loading ? (
+              <LoadingOverlay contained />
+            ) : signInRequired && !authRoute ? (
+              <Navigate to="/auth" replace state={{ returnTo: createPath(location) }} />
+            ) : authRoute || settings || (create && createReady) ? (
+              <Outlet
+                context={signInRequired && (sessionError || sessionFetching) ? { retrySession, sessionFetching } : null}
+              />
+            ) : !create && pageReady ? (
+              <Outlet key={namespace} />
+            ) : namespaceError || (noAccess && !create) ? (
+              <Alert
+                color="warning"
+                endDecorator={
                   noAccess &&
                   createTitle && (
-                    <Button component={Link} to={listPath + '/new'} color="inherit" size="small">
+                    <Button component={Link} to={listPath + '/new'} color="warning" size="sm" variant="soft">
                       <T id={createTitle} />
                     </Button>
                   )
@@ -229,40 +284,26 @@ const TopContainer = () => {
                 <T id={namespaceError ? 'common.namespaceError' : 'common.noNamespaces'} />
               </Alert>
             ) : (
-              <Loading />
+              <LoadingOverlay contained />
             )}
-          </Container>
+          </Box>
         </Box>
-      </Root>
-
-      <Auth open={authOpen} />
-
-      <Portal>
-        <Snackbar
-          anchorOrigin={{
-            vertical: 'bottom',
-            horizontal: 'center',
-          }}
-          autoHideDuration={6000}
+        <AppSnackbar
+          key={alertId}
+          message={alert.message}
           open={alertOpen}
+          severity={alert.type}
           onClose={() => setAlertOpen(false)}
-        >
-          <Alert severity={alert.type} onClose={() => setAlertOpen(false)}>
-            {alert.message}
-          </Alert>
-        </Snackbar>
-      </Portal>
-
-      <Portal>
+        />
         <ConfirmDialog
           open={confirmOpen}
-          close={() => setConfirmOpen(false)}
+          onClose={() => setConfirmOpen(false)}
           title={confirm.title}
           description={confirm.description}
           onConfirm={confirm.handle}
         />
-      </Portal>
-    </>
+      </CssVarsProvider>
+    </ThemeProvider>
   )
 }
 

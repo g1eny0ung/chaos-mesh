@@ -14,32 +14,27 @@
  * limitations under the License.
  *
  */
-import Space from '@/mui-extends/Space'
+import { useIntl } from 'react-intl'
 
-import { SpecialTemplateType } from '../utils/convert'
+import { functionalNodes, nodeLabel } from '../data'
 import DraggableBareNode from './DraggableBareNode'
-import { ElementTypes, ElementsProps } from './types'
+import NodeGrid from './NodeGrid'
+import type { ElementsProps } from './types'
 
 export default function FunctionalNodes({ onElementClick }: ElementsProps) {
+  const intl = useIntl()
   return (
-    <Space>
-      <DraggableBareNode
-        elementType={SpecialTemplateType.Serial}
-        kind={SpecialTemplateType.Serial}
-        onNodeClick={onElementClick}
-      >
-        Serial
-      </DraggableBareNode>
-      <DraggableBareNode
-        elementType={SpecialTemplateType.Parallel}
-        kind={SpecialTemplateType.Parallel}
-        onNodeClick={onElementClick}
-      >
-        Parallel
-      </DraggableBareNode>
-      <DraggableBareNode elementType={ElementTypes.Suspend} kind="Suspend" onNodeClick={onElementClick}>
-        Suspend
-      </DraggableBareNode>
-    </Space>
+    <NodeGrid>
+      {functionalNodes.map((kind) => (
+        <DraggableBareNode
+          key={kind}
+          kind={kind}
+          title={intl.formatMessage({ id: nodeLabel(kind) })}
+          onNodeClick={onElementClick}
+        >
+          {kind}
+        </DraggableBareNode>
+      ))}
+    </NodeGrid>
   )
 }

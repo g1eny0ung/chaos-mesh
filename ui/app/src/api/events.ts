@@ -16,45 +16,48 @@
  */
 import { useGetEvents, useGetEventsPage } from '@/openapi'
 import type { EventPageResponse, GetEventsPageParams, GetEventsPageSort } from '@/openapi/index.schemas'
-import { useAuthStore } from '@/zustand/auth'
+import { keepPreviousData } from '@tanstack/react-query'
 
-import { retryRead } from './interceptors'
+import { resourceDetailRefetchInterval, resourceQueryOptions } from './queryUtils'
 
-interface EventListParams {
-  namespace?: string
-  object_id?: string
-  limit?: number
-}
-
-function useEventNamespace(override?: string) {
-  const namespace = useAuthStore((state) => override ?? state.namespace)
-  return namespace === 'All' ? undefined : [namespace]
-}
-
-export function useEventList(params?: EventListParams, enabled = true) {
-  const namespace = useEventNamespace(params?.namespace)
-  const objectID = params?.object_id
-
+export function useResourceEvents(
+  resource: { uid?: string; namespace?: string } | undefined,
+  { refresh = false } = {},
+) {
+  const { uid, namespace } = resource ?? {}
   return useGetEvents(
-    { limit: params?.limit, object_id: objectID ? [objectID] : undefined, namespace },
-    { query: { enabled, retry: retryRead } },
+    {
+      limit: 999,
+      object_id: uid ? [uid] : undefined,
+      namespace: namespace ? [namespace] : undefined,
+      sort: 'created_at',
+    },
+    {
+      query: {
+        ...resourceQueryOptions.query,
+        enabled: !!uid && !!namespace,
+        refetchInterval: refresh ? resourceDetailRefetchInterval : undefined,
+      },
+    },
   )
 }
 
 export type EventSort = Exclude<GetEventsPageSort, 'id'>
 
-export type EventPageParams = Required<Pick<GetEventsPageParams, 'page' | 'limit' | 'order'>> & { sort: EventSort }
+export type EventPageFilters = Pick<GetEventsPageParams, 'namespace' | 'kind' | 'name' | 'object_id' | 'start' | 'end'>
+
+export type EventPageParams = EventPageFilters &
+  Required<Pick<GetEventsPageParams, 'page' | 'limit' | 'order'>> & { sort: EventSort }
 
 export type EventPage = EventPageResponse & Required<Pick<EventPageResponse, 'total' | 'total_pages'>>
 
 export function useEventPage(params: EventPageParams) {
-  const namespace = useEventNamespace()
-
   return useGetEventsPage(
-    { ...params, namespace, include_total: true },
+    { ...params, include_total: true },
     {
       query: {
-        retry: retryRead,
+        ...resourceQueryOptions.query,
+        placeholderData: keepPreviousData,
         select: (page): EventPage => {
           const { total, total_pages } = page
           if (total === undefined || total_pages === undefined) {

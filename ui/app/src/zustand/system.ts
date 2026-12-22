@@ -14,15 +14,23 @@
  * limitations under the License.
  *
  */
+import useMediaQuery from '@mui/material/useMediaQuery'
 import { create } from 'zustand'
 import { combine } from 'zustand/middleware'
 
 import LS from '@/lib/localStorage'
 
-export type SystemTheme = 'light' | 'dark'
+export type SystemTheme = 'auto' | 'light' | 'dark'
+export type ResolvedSystemTheme = Exclude<SystemTheme, 'auto'>
+
+const getInitialTheme = (): SystemTheme => {
+  const storedTheme = LS.get('theme')
+
+  return storedTheme === 'auto' || storedTheme === 'light' || storedTheme === 'dark' ? storedTheme : 'auto'
+}
 
 export const useSystemStore = create(
-  combine({ theme: (LS.get('theme') || 'light') as SystemTheme, lang: LS.get('lang') || 'en' }, (set) => ({
+  combine({ theme: getInitialTheme(), lang: LS.get('lang') || 'en' }, (set) => ({
     actions: {
       setTheme: (theme: SystemTheme) => {
         set({ theme })
@@ -37,3 +45,10 @@ export const useSystemStore = create(
 )
 
 export const useSystemActions = () => useSystemStore((state) => state.actions)
+
+export const useResolvedTheme = (): ResolvedSystemTheme => {
+  const theme = useSystemStore((state) => state.theme)
+  const browserTheme = useMediaQuery('(prefers-color-scheme: dark)') ? 'dark' : 'light'
+
+  return theme === 'auto' ? browserTheme : theme
+}

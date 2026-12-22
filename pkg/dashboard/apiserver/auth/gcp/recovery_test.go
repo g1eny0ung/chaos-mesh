@@ -17,122 +17,105 @@ package gcp
 import (
 	"context"
 	"errors"
-	"io"
 	"net/http"
-	"net/http/httptest"
-	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
-	"github.com/gin-gonic/gin"
-	"golang.org/x/oauth2"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/chaos-mesh/chaos-mesh/pkg/config"
 )
 
 func TestGCPProviderFailureRecovery(t *testing.T) {
-	const validToken = `{"access_token":"recovered-access","refresh_token":"refresh","expires_in":3600,"token_type":"Bearer"}`
 	for _, endpoint := range []string{"callback", "refresh"} {
 		for _, tc := range []struct {
-			name, body, stop               string
-			status                         int
-			transportError, missingRefresh bool
+			name   string
+			body   string
+			status int
 		}{
-			{name: "token transport", transportError: true},
+			{name: "transport"},
 			{name: "invalid grant", body: `{"error":"invalid_grant"}`, status: 400},
+			{name: "unavailable", body: `{"error":"temporarily_unavailable"}`, status: 503},
 			{name: "malformed token", body: `{`, status: 200},
 			{name: "missing access token", body: `{"expires_in":3600}`, status: 200},
 			{name: "numeric access token", body: `{"access_token":42}`, status: 200},
-			{name: "canceled token", stop: "cancel"},
-			{name: "deadline token", stop: "deadline"},
-			{name: "missing refresh token", missingRefresh: true},
+			{name: "canceled"},
+			{name: "deadline"},
 		} {
-			if endpoint == "callback" && tc.missingRefresh {
-				continue
-			}
 			t.Run(endpoint+"/"+tc.name, func(t *testing.T) {
-				service := testService(t)
-				router := gin.New()
-				router.Use(service.Middleware)
-				router.GET("/callback", service.authCallback)
-				downstream := 0
-				router.GET("/", func(c *gin.Context) {
-					downstream++
-					if got := c.GetHeader("Authorization"); got != "Bearer recovered-access" {
-						t.Errorf("Authorization %q", got)
+				synctest.Test(t, func(t *testing.T) {
+					b := newBrowser(t, &config.ChaosDashboardConfig{SecurityMode: true, GcpSecurityMode: true})
+					path := "/api/resource"
+					headers := gcpHeaders
+					if endpoint == "callback" {
+						path = b.beginLogin(t)
+						headers = nil
+					} else {
+						b.login(t, initialToken)
+						time.Sleep(3 * time.Minute)
 					}
-					c.Status(http.StatusNoContent)
-				})
-				target, grant := "/", "refresh_token"
-				successStatus := http.StatusNoContent
-				if endpoint == "callback" {
-					target, grant = "/callback?code=code", "authorization_code"
-					successStatus = http.StatusFound
-				}
-				faultActive := true
-				faultCalls := 0
-				request := func() (*httptest.ResponseRecorder, *http.Request) {
-					req := gcpRequest(t, target, grant, validToken, http.StatusOK)
-					delegate := req.Context().Value(oauth2.HTTPClient).(*http.Client).Transport
-					ctx := req.Context()
-					cancel := func() {}
-					var wantErr error
-					if faultActive && tc.stop == "cancel" {
-						ctx, cancel = context.WithCancel(ctx)
-						wantErr = context.Canceled
-					}
-					if faultActive && tc.stop == "deadline" {
-						ctx, cancel = context.WithDeadline(ctx, time.Now().Add(-time.Second))
-						wantErr = context.DeadlineExceeded
-					}
+					ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 					defer cancel()
-					transport := tokenTransport(func(r *http.Request) (*http.Response, error) {
-						if faultActive {
-							faultCalls++
-							if tc.stop != "" {
-								cancel()
-								if !errors.Is(r.Context().Err(), wantErr) {
-									t.Errorf("provider context error %v, want %v", r.Context().Err(), wantErr)
-								}
-								return nil, r.Context().Err()
+					b.ctx = ctx
+					calls := 0
+					b.tokenEndpoint = func(r *http.Request) (*http.Response, error) {
+						calls++
+						switch tc.name {
+						case "transport":
+							return nil, errors.New("connection reset")
+						case "canceled":
+							cancel()
+							if endpoint == "callback" {
+								assert.ErrorIs(t, r.Context().Err(), context.Canceled)
 							}
-							if tc.transportError {
-								return nil, errors.New("provider connection reset")
-							}
-							return &http.Response{StatusCode: tc.status, Header: http.Header{"Content-Type": {"application/json"}}, Body: io.NopCloser(strings.NewReader(tc.body)), Request: r}, nil
-						}
-						return delegate.RoundTrip(r)
-					})
-					req = req.WithContext(context.WithValue(ctx, oauth2.HTTPClient, &http.Client{Transport: transport}))
-					if endpoint == "refresh" {
-						req.Header.Set("X-Authorization-Method", "gcp")
-						req.Header.Set("X-Authorization-AccessToken", "expired-access")
-						req.Header.Set("X-Authorization-Expiry", time.Now().Add(-time.Hour).Format(time.RFC3339))
-						if !faultActive || !tc.missingRefresh {
-							req.Header.Set("X-Authorization-RefreshToken", "refresh")
+							return nil, context.Canceled
+						case "deadline":
+							<-r.Context().Done()
+							assert.ErrorIs(t, r.Context().Err(), context.DeadlineExceeded)
+							return nil, r.Context().Err()
+						default:
+							return tokenResponse(tc.status, tc.body)
 						}
 					}
-					w := httptest.NewRecorder()
-					router.ServeHTTP(w, req)
-					return w, req
-				}
-				failed, req := request()
-				if failed.Code != http.StatusInternalServerError || len(failed.Result().Cookies()) != 0 || failed.Header().Get("Location") != "" || req.Header.Get("Authorization") != "" || downstream != 0 {
-					t.Fatalf("failure status %d, cookies %v, location %q, authorization %q, downstream %d, body %s", failed.Code, cookies(failed), failed.Header().Get("Location"), req.Header.Get("Authorization"), downstream, failed.Body)
-				}
-				if tc.missingRefresh && faultCalls != 0 {
-					t.Fatalf("missing refresh token sent %d token requests", faultCalls)
-				}
-				if !tc.missingRefresh && faultCalls == 0 {
-					t.Fatal("provider fault was not exercised")
-				}
-				faultActive = false
-				recovered, _ := request()
-				if recovered.Code != successStatus || cookies(recovered)["access_token"] != "recovered-access" || cookies(recovered)["refresh_token"] != "refresh" {
-					t.Fatalf("recovery status %d, cookies %v, body %s", recovered.Code, cookies(recovered), recovered.Body)
-				}
-				if endpoint == "refresh" && downstream != 1 {
-					t.Fatalf("recovery downstream %d", downstream)
-				}
+					failed := b.request(t, "GET", path, headers)
+					wantStatus := http.StatusServiceUnavailable
+					if tc.name == "invalid grant" {
+						wantStatus = http.StatusUnauthorized
+					}
+					require.Equal(t, wantStatus, failed.Code, failed.Body.String())
+					require.Positive(t, calls)
+					require.Empty(t, failed.Header().Get("Location"))
+					b.ctx = t.Context()
+					b.tokenEndpoint = nil
+
+					if endpoint == "callback" || tc.name == "invalid grant" {
+						b.checkSession(t, false)
+						b.login(t, renewedToken)
+					} else {
+						b.tokenEndpoint = func(r *http.Request) (*http.Response, error) {
+							assert.Equal(t, "fixture-google-refresh", r.Form.Get("refresh_token"))
+							return tokenResponse(http.StatusOK, renewedToken)
+						}
+					}
+					b.wantBearer = "Bearer fixture-google-renewed"
+					require.Equal(t, 204, b.request(t, "GET", "/api/resource", gcpHeaders).Code)
+				})
 			})
 		}
 	}
+}
+
+func TestGCPExpiredTokenWithoutRefreshRequiresLogin(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		b := newBrowser(t, &config.ChaosDashboardConfig{SecurityMode: true, GcpSecurityMode: true})
+		b.login(t, `{"access_token":"fixture-google-access","expires_in":120,"token_type":"Bearer"}`)
+		b.checkSession(t, true)
+		time.Sleep(3 * time.Minute)
+		require.Equal(t, 401, b.request(t, "GET", "/api/resource", gcpHeaders).Code)
+		b.checkSession(t, false)
+		b.login(t, renewedToken)
+		b.checkSession(t, true)
+	})
 }

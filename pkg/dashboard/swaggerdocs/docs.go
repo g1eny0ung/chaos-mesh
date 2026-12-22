@@ -142,7 +142,7 @@ const docTemplate = `{
                         "schema": {
                             "type": "array",
                             "items": {
-                                "$ref": "#/definitions/github_com_chaos-mesh_chaos-mesh_pkg_dashboard_apiserver_types.Archive"
+                                "$ref": "#/definitions/github_com_chaos-mesh_chaos-mesh_pkg_dashboard_apiserver_types.ScheduleArchive"
                             }
                         }
                     },
@@ -2936,7 +2936,7 @@ const docTemplate = `{
                     }
                 },
                 "delay": {
-                    "description": "Delay defines the delay distribution.\n+optional",
+                    "description": "Delay defines the delay distribution.\n+ui:form:when=action=='delay'\n+optional",
                     "allOf": [
                         {
                             "$ref": "#/definitions/github_com_chaos-mesh_chaos-mesh_api_v1alpha1.BlockDelaySpec"
@@ -3010,7 +3010,7 @@ const docTemplate = `{
                     }
                 },
                 "workers": {
-                    "description": "Workers specifies N workers to apply the stressor.\nMaximum 8192 workers can run by stress-ng\n+kubebuilder:validation:Maximum=8192",
+                    "description": "Number of workers to run, up to 8192.\n+kubebuilder:validation:Maximum=8192",
                     "type": "integer"
                 }
             }
@@ -3312,7 +3312,7 @@ const docTemplate = `{
             "type": "object",
             "properties": {
                 "fill-by-fallocate": {
-                    "description": "fill disk by fallocate\n+ui:form:default=true",
+                    "description": "fill disk by fallocate\n+ui:form:default=false",
                     "type": "boolean"
                 },
                 "path": {
@@ -4455,7 +4455,7 @@ const docTemplate = `{
                     }
                 },
                 "size": {
-                    "description": "Size specifies N bytes consumed per vm worker, default is the total available memory.\nOne can specify the size as % of total available memory or in units of B, KB/KiB,\nMB/MiB, GB/GiB, TB/TiB.\n+optional",
+                    "description": "Total memory to allocate across all workers. Set a positive size here or with --size in options.\nUse a fixed amount such as 64MiB or a whole percentage from 1% to 100%.\n+optional",
                     "type": "string"
                 },
                 "time": {
@@ -4463,7 +4463,7 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "workers": {
-                    "description": "Workers specifies N workers to apply the stressor.\nMaximum 8192 workers can run by stress-ng\n+kubebuilder:validation:Maximum=8192",
+                    "description": "Number of workers to run, up to 8192.\n+kubebuilder:validation:Maximum=8192",
                     "type": "integer"
                 }
             }
@@ -6966,6 +6966,9 @@ const docTemplate = `{
                 "namespace": {
                     "type": "string"
                 },
+                "nodeName": {
+                    "type": "string"
+                },
                 "state": {
                     "type": "string"
                 }
@@ -6988,6 +6991,29 @@ const docTemplate = `{
                 },
                 "status": {
                     "$ref": "#/definitions/github_com_chaos-mesh_chaos-mesh_pkg_status.ScheduleStatus"
+                },
+                "uid": {
+                    "type": "string"
+                }
+            }
+        },
+        "github_com_chaos-mesh_chaos-mesh_pkg_dashboard_apiserver_types.ScheduleArchive": {
+            "type": "object",
+            "properties": {
+                "created_at": {
+                    "type": "string"
+                },
+                "kind": {
+                    "type": "string"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "namespace": {
+                    "type": "string"
+                },
+                "schedule_type": {
+                    "type": "string"
                 },
                 "uid": {
                     "type": "string"
@@ -7021,8 +7047,31 @@ const docTemplate = `{
                 "namespace": {
                     "type": "string"
                 },
+                "runs": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/github_com_chaos-mesh_chaos-mesh_pkg_dashboard_apiserver_types.ScheduleRun"
+                    }
+                },
                 "status": {
                     "$ref": "#/definitions/github_com_chaos-mesh_chaos-mesh_pkg_status.ScheduleStatus"
+                },
+                "uid": {
+                    "type": "string"
+                }
+            }
+        },
+        "github_com_chaos-mesh_chaos-mesh_pkg_dashboard_apiserver_types.ScheduleRun": {
+            "type": "object",
+            "properties": {
+                "created_at": {
+                    "type": "string"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "status": {
+                    "type": "string"
                 },
                 "uid": {
                     "type": "string"
@@ -7126,6 +7175,9 @@ const docTemplate = `{
         "github_com_chaos-mesh_chaos-mesh_pkg_dashboard_core.ConditionalBranch": {
             "type": "object",
             "properties": {
+                "evaluation_result": {
+                    "type": "string"
+                },
                 "expression": {
                     "type": "string"
                 },
@@ -7218,6 +7270,12 @@ const docTemplate = `{
                         "$ref": "#/definitions/github_com_chaos-mesh_chaos-mesh_pkg_dashboard_core.ConditionalBranch"
                     }
                 },
+                "deadline": {
+                    "type": "string"
+                },
+                "exit_code": {
+                    "type": "integer"
+                },
                 "name": {
                     "type": "string"
                 },
@@ -7227,11 +7285,17 @@ const docTemplate = `{
                         "$ref": "#/definitions/github_com_chaos-mesh_chaos-mesh_pkg_dashboard_core.NodeNameWithTemplate"
                     }
                 },
+                "reason": {
+                    "type": "string"
+                },
                 "serial": {
                     "type": "array",
                     "items": {
                         "$ref": "#/definitions/github_com_chaos-mesh_chaos-mesh_pkg_dashboard_core.NodeNameWithTemplate"
                     }
+                },
+                "started_at": {
+                    "type": "string"
                 },
                 "state": {
                     "$ref": "#/definitions/github_com_chaos-mesh_chaos-mesh_pkg_dashboard_core.NodeState"
@@ -7263,12 +7327,14 @@ const docTemplate = `{
             "enum": [
                 "Running",
                 "Succeed",
-                "Failed"
+                "Failed",
+                "Aborted"
             ],
             "x-enum-varnames": [
                 "NodeRunning",
                 "NodeSucceed",
-                "NodeFailed"
+                "NodeFailed",
+                "NodeAborted"
             ]
         },
         "github_com_chaos-mesh_chaos-mesh_pkg_dashboard_core.NodeType": {

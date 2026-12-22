@@ -15,55 +15,116 @@
  *
  */
 import { useComponentActions } from '@/zustand/component'
-import FileOpenIcon from '@mui/icons-material/FileOpen'
-import LoadingButton, { LoadingButtonProps } from '@mui/lab/LoadingButton'
-import { useState } from 'react'
+import { Alert, Box, Stack } from '@mui/joy'
+import Button from '@mui/joy/Button'
+import type { ButtonProps as JoyButtonProps } from '@mui/joy/Button'
+import { FileUpIcon } from 'lucide-react'
+import { lazy, useEffect, useRef, useState } from 'react'
 
+import AppDialog from '@/components/AppDialog'
 import { T } from '@/components/T'
+import type { YAMLEditorHandle } from '@/components/YAMLEditor'
+
+const YAMLEditor = lazy(() => import('@/components/YAMLEditor'))
 
 interface YAMLProps {
-  callback: (y: any) => void
-  ButtonProps?: LoadingButtonProps<'label'>
+  callback: (source: string, signal: AbortSignal) => void | Promise<void>
+  ButtonProps?: JoyButtonProps
 }
 
 const YAML: ReactFCWithChildren<YAMLProps> = ({ children, callback, ButtonProps }) => {
   const [loading, setLoading] = useState(false)
+  const [correction, setCorrection] = useState<{ source: string; message: string }>()
+  const editor = useRef<YAMLEditorHandle>(null)
+  const fileInput = useRef<HTMLInputElement>(null)
+  const upload = useRef<AbortController | null>(null)
+
+  useEffect(() => () => upload.current?.abort(), [])
 
   const { setAlert } = useComponentActions()
 
-  const handleUploadYAML = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const importYAML = async (file: File | string) => {
+    upload.current?.abort()
+    const controller = new AbortController()
+    upload.current = controller
     setLoading(true)
 
-    const f = e.target.files![0]
+    let source: string | undefined
+    try {
+      source = typeof file === 'string' ? file : await file.text()
+      if (controller.signal.aborted) return
 
-    const reader = new FileReader()
-    reader.onload = function () {
-      const y = reader.result
+      await callback(source, controller.signal)
+      if (controller.signal.aborted) return
 
-      callback(y)
+      setCorrection(undefined)
+      setAlert({ type: 'success', message: <T id="confirm.success.load" /> })
+    } catch (error) {
+      if (controller.signal.aborted) return
 
-      setAlert({
-        type: 'success',
-        message: <T id="confirm.success.load" />,
-      })
-
-      setLoading(false)
+      if (source !== undefined && error instanceof Error) {
+        setCorrection({ source, message: error.message })
+      } else {
+        setAlert({ type: 'error', message: <T id="common.fileLoadFailed" /> })
+      }
+    } finally {
+      if (!controller.signal.aborted) setLoading(false)
     }
-    reader.readAsText(f)
   }
 
   return (
-    <LoadingButton
-      {...ButtonProps}
-      component="label"
-      loading={loading}
-      variant="outlined"
-      size="small"
-      startIcon={<FileOpenIcon />}
-    >
-      {children || <T id="common.upload" />}
-      <input type="file" hidden onChange={handleUploadYAML} />
-    </LoadingButton>
+    <>
+      <Button
+        variant="outlined"
+        size="sm"
+        startDecorator={<FileUpIcon />}
+        {...ButtonProps}
+        type="button"
+        loading={loading}
+        onClick={() => fileInput.current?.click()}
+      >
+        {children || <T id="common.upload" />}
+      </Button>
+      <input
+        ref={fileInput}
+        type="file"
+        accept=".yaml,.yml"
+        hidden
+        onChange={(event) => {
+          const file = event.currentTarget.files?.[0]
+          event.currentTarget.value = ''
+          if (file) void importYAML(file)
+        }}
+      />
+      {correction && (
+        <AppDialog
+          open
+          title={<T id="yamlImport.correct" />}
+          onClose={() => {
+            upload.current?.abort()
+            setLoading(false)
+            setCorrection(undefined)
+          }}
+          modalDialogProps={{ sx: { width: 720 } }}
+        >
+          <Stack spacing={2}>
+            <Alert color="danger" role="alert" sx={{ overflowWrap: 'anywhere' }}>
+              {correction.message}
+            </Alert>
+            <Box sx={{ height: 'min(48vh, 480px)' }}>
+              <YAMLEditor ref={editor} data={correction.source} />
+            </Box>
+            <Button
+              sx={{ alignSelf: 'end' }}
+              loading={loading}
+              onClick={() => importYAML(editor.current?.getValue() ?? correction.source)}
+            >
+              <T id="common.retry" />
+            </Button>
+          </Stack>
+        </AppDialog>
+      )}
+    </>
   )
 }
 

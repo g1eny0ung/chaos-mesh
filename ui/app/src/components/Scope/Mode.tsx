@@ -14,46 +14,53 @@
  * limitations under the License.
  *
  */
-import { InputAdornment, MenuItem } from '@mui/material'
-import { getIn, useFormikContext } from 'formik'
+import { Option, Typography } from '@mui/joy'
+import { useFormContext, useWatch } from 'react-hook-form'
 
 import { SelectField, TextField } from '@/components/FormField'
 import { T } from '@/components/T'
 
-const modes = [
-  { name: 'Random One', value: 'one' },
-  { name: 'Fixed Number', value: 'fixed' },
-  { name: 'Fixed Percent', value: 'fixed-percent' },
-  { name: 'Random Max Percent', value: 'random-max-percent' },
-]
-const modesWithAdornment = ['fixed-percent', 'random-max-percent']
+const valueLabels: Record<string, string> = {
+  fixed: 'newExperiment.scope.count',
+  'fixed-percent': 'newExperiment.scope.percent',
+  'random-max-percent': 'newExperiment.scope.maxPercent',
+}
+const modes = ['all', 'one', ...Object.keys(valueLabels)]
 
 interface ModeProps {
   modeScope: string
 }
 
-const Mode: ReactFCWithChildren<ModeProps> = ({ modeScope }) => {
-  const { values } = useFormikContext()
-  const modeName = modeScope ? `${modeScope}.mode` : 'mode'
-  const mode = getIn(values, modeName)
+const Mode: ReactFCWithChildren<ModeProps> = ({ modeScope, children }) => {
+  const { setValue, trigger, getFieldState } = useFormContext()
+  const modePath = modeScope ? `${modeScope}.mode` : 'mode'
+  const valuePath = modeScope ? `${modeScope}.value` : 'value'
+  const mode = useWatch({ name: modePath })
 
   return (
     <>
-      <SelectField name={modeName} label={<T id="newE.scope.mode" />} helperText={<T id="newE.scope.modeHelper" />}>
-        <MenuItem value="all">All</MenuItem>
+      <SelectField
+        name={modePath}
+        label={<T id="newExperiment.scope.injectionMode" />}
+        onChange={(_, next) => {
+          if (!valueLabels[next]) setValue(valuePath, '', { shouldDirty: true, shouldValidate: true })
+          else if (getFieldState(valuePath).isTouched || getFieldState(valuePath).invalid) void trigger(valuePath)
+        }}
+        afterSelect={children}
+        helperText={!children && <T id="newExperiment.scope.injectionModeHelper" />}
+      >
         {modes.map((option) => (
-          <MenuItem key={option.value} value={option.value}>
-            {option.name}
-          </MenuItem>
+          <Option key={option} value={option}>
+            {option}
+          </Option>
         ))}
       </SelectField>
 
-      {!['all', 'one'].includes(mode) && (
+      {valueLabels[mode] && (
         <TextField
-          name={modeScope ? `${modeScope}.value` : 'value'}
-          label={<T id="newE.scope.modeValue" />}
-          helperText={<T id="newE.scope.modeValueHelper" />}
-          endAdornment={modesWithAdornment.includes(mode) && <InputAdornment position="end">%</InputAdornment>}
+          name={valuePath}
+          label={<T id={valueLabels[mode]} />}
+          endDecorator={mode !== 'fixed' && <Typography level="body-sm">%</Typography>}
         />
       )}
     </>

@@ -14,69 +14,42 @@
  * limitations under the License.
  *
  */
-import Space from '@/mui-extends/Space'
+import { useNamespace } from '@/api/namespace'
+import { Stale } from '@/api/queryUtils'
+import { useGetCommonConfig } from '@/openapi'
 import { useAuthStore } from '@/zustand/auth'
 import { useExperimentActions } from '@/zustand/experiment'
-import TabContext from '@mui/lab/TabContext'
-import TabList from '@mui/lab/TabList'
-import TabPanel from '@mui/lab/TabPanel'
-import { Box } from '@mui/material'
-import Tab from '@mui/material/Tab'
-import { forwardRef, useImperativeHandle, useState } from 'react'
+import { useSettingStore } from '@/zustand/setting'
+import { Box, Button, Stack, ToggleButtonGroup } from '@mui/joy'
+import { useId, useState } from 'react'
+import { useIntl } from 'react-intl'
 
-import i18n from '@/components/T'
+import { SpecFields } from '@/components/FormField'
+import i18n, { T } from '@/components/T'
+import YAML from '@/components/YAML'
 
-import { parseYAML } from '@/lib/formikhelpers'
+import { parseYAML } from '@/lib/experimentForm'
 
-import ByYAML from './ByYAML'
+import CreateForm from './CreateForm'
 import LoadFrom from './LoadFrom'
-import Step1 from './Step1'
-import Step2 from './Step2'
-import Step3 from './Step3'
 
-type PanelType = 'initial' | 'existing' | 'yaml'
+type PanelType = 'initial' | 'existing'
 
-export interface NewExperimentHandles {
-  setPanel: React.Dispatch<React.SetStateAction<PanelType>>
-}
-
-interface NewExperimentProps {
-  onSubmit?: (parsedValues: any) => void
-  loadFrom?: boolean
-  inWorkflow?: boolean
-  inSchedule?: boolean
-}
-
-const NewExperiment: React.ForwardRefRenderFunction<NewExperimentHandles, NewExperimentProps> = (
-  { onSubmit, loadFrom = true, inWorkflow, inSchedule },
-  ref,
-) => {
-  const canLoadExisting = useAuthStore((state) => !!state.namespace)
+export default function NewExperiment({ inSchedule }: { inSchedule?: boolean }) {
   const { setExternalExp } = useExperimentActions()
+  const namespace = useNamespace()
+  const canLoadExisting = useAuthStore((state) => !!state.namespace)
+  const useNewPhysicalMachine = useSettingStore((state) => state.useNewPhysicalMachine)
+  const { data: config } = useGetCommonConfig({ query: { enabled: false, staleTime: Stale.DAY } })
 
   const [panel, setPanel] = useState<PanelType>('initial')
+  const panelId = useId()
+  const intl = useIntl()
+  const createLabel = i18n(inSchedule ? 'newSchedule.title' : 'newExperiment.create', intl)
 
-  useImperativeHandle(ref, () => ({
-    setPanel,
-  }))
-
-  const onChange = (_: any, newValue: PanelType) => {
-    setPanel(newValue)
-  }
-
-  const fillExperiment = (original: any) => {
-    const { env, data } = parseYAML(original)
+  const fillExperiment = ({ env, data }: ReturnType<typeof parseYAML>) => {
     const { kind, basic, spec } = data
-    if (panel === 'existing' && env === 'physic' && 'uid' in basic.spec) {
-      delete basic.spec.uid
-    }
-
-    let action = spec.action ?? ''
-    if (kind === 'HTTPChaos') {
-      // HTTPChaos stores the target and operation separately.
-      const operation = ['abort', 'delay', 'replace', 'patch'].find((key) => spec[key])
-      if (operation && spec.target) action = `${spec.target.toLowerCase()}-${operation}`
-    }
+    const action = spec.action ?? ''
 
     setExternalExp({
       env,
@@ -88,32 +61,75 @@ const NewExperiment: React.ForwardRefRenderFunction<NewExperimentHandles, NewExp
     setPanel('initial')
   }
 
+  const importExperiment = async (source: string, signal: AbortSignal) => {
+    const { parseExperimentImport } = await import('@/lib/experimentImport')
+    if (signal.aborted) return
+
+    fillExperiment(
+      parseExperimentImport(source, {
+        inSchedule,
+        useNewPhysicalMachine,
+        dnsEnabled: config?.dns_server_create === true,
+      }),
+    )
+  }
+
   return (
-    <TabContext value={panel}>
-      {loadFrom && (
-        <Box sx={{ borderBottom: 1, borderColor: 'divider' }}>
-          <TabList onChange={onChange}>
-            <Tab label={i18n(`${inSchedule ? 'newS' : 'newE'}.title`)} value="initial" />
-            {canLoadExisting && <Tab label={i18n('newE.loadFrom')} value="existing" />}
-            <Tab label={i18n('newE.byYAML')} value="yaml" />
-          </TabList>
-        </Box>
-      )}
-      <TabPanel value="initial" sx={{ p: 0, pt: 6 }}>
-        <Space spacing={6}>
-          <Step1 />
-          <Step2 inWorkflow={inWorkflow} inSchedule={inSchedule} />
-          <Step3 onSubmit={onSubmit ? onSubmit : undefined} inSchedule={inSchedule} />
-        </Space>
-      </TabPanel>
-      <TabPanel value="existing" sx={{ p: 0, pt: 6 }}>
-        {loadFrom && <LoadFrom callback={fillExperiment} inSchedule={inSchedule} inWorkflow={inWorkflow} />}
-      </TabPanel>
-      <TabPanel value="yaml" sx={{ p: 0, pt: 6 }}>
-        <ByYAML callback={fillExperiment} />
-      </TabPanel>
-    </TabContext>
+    <Box>
+      <Stack
+        direction="row"
+        useFlexGap
+        sx={{ alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: { xs: 1, sm: 1.5 } }}
+      >
+        <ToggleButtonGroup
+          aria-label={createLabel}
+          size="sm"
+          variant="outlined"
+          buttonFlex="1 1 auto"
+          value={canLoadExisting ? panel : 'initial'}
+          onChange={(_, value) => {
+            if (value !== null) setPanel(value)
+          }}
+          sx={{
+            width: 'fit-content',
+            maxWidth: '100%',
+            '& > .MuiButton-root': { px: { xs: 0.75, sm: 1.5 } },
+            '& > .MuiButton-root[aria-pressed="true"]': {
+              bgcolor: 'primary.softBg',
+              color: 'primary.softColor',
+            },
+          }}
+        >
+          <Button value="initial" aria-controls={panelId}>
+            {createLabel}
+          </Button>
+          {canLoadExisting && (
+            <Button value="existing" aria-controls={panelId}>
+              {i18n(inSchedule ? 'newSchedule.loadExistingSchedule' : 'newExperiment.loadExistingExperiment', intl)}
+            </Button>
+          )}
+        </ToggleButtonGroup>
+        <YAML
+          callback={importExperiment}
+          ButtonProps={{ color: 'neutral', startDecorator: null, sx: { marginInlineStart: 'auto' } }}
+        >
+          <T id="newExperiment.importFromYAML" />
+        </YAML>
+      </Stack>
+      <Box id={panelId} sx={{ pt: { xs: 1.5, sm: 3 } }}>
+        <SpecFields>
+          <CreateForm inSchedule={inSchedule}>
+            {panel === 'existing' && canLoadExisting ? (
+              <LoadFrom
+                key={namespace}
+                namespace={namespace}
+                callback={(resource) => fillExperiment(parseYAML(resource, { clone: true }))}
+                inSchedule={inSchedule}
+              />
+            ) : null}
+          </CreateForm>
+        </SpecFields>
+      </Box>
+    </Box>
   )
 }
-
-export default forwardRef(NewExperiment)

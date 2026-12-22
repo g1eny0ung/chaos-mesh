@@ -14,68 +14,18 @@
  * limitations under the License.
  *
  */
-import Space from '@/mui-extends/Space'
-import { CircularProgress, Typography, styled, useTheme } from '@mui/material'
+import { Chip } from '@mui/joy'
 
 import { T } from '@/components/T'
 
-const Circle = styled('div')((props) => ({
-  width: 8,
-  height: 8,
-  backgroundColor: props.color,
-  borderRadius: '50%',
-}))
+import { type Status, statusInfo } from './status'
 
-interface StatusLabelProps {
-  status: string
-}
-
-const StatusLabel: ReactFCWithChildren<StatusLabelProps> = ({ status }) => {
-  const theme = useTheme()
-
-  const label = <T id={`status.${status}`} />
-
-  let color
-  switch (status) {
-    case 'injecting':
-    case 'running':
-    case 'deleting':
-      color = theme.palette.primary.main
-
-      break
-    case 'paused':
-    case 'unknown':
-      color = theme.palette.grey[500]
-
-      break
-    case 'finished':
-      color = theme.palette.success.main
-
-      break
-    case 'failed':
-      color = theme.palette.error.main
-
-      break
-  }
-
-  let icon
-  switch (status) {
-    case 'injecting':
-    case 'running':
-    case 'deleting':
-      icon = <CircularProgress size={12} disableShrink sx={{ color }} />
-
-      break
-  }
+export default function StatusLabel({ status, schedule }: { status?: Status; schedule?: boolean }) {
+  const { Icon, color, id } = statusInfo(status, schedule)
 
   return (
-    <Space spacing={1} direction="row" alignItems="center">
-      {icon || <Circle color={color} />}
-      <Typography variant="body2" fontWeight="500" sx={{ color }}>
-        {label}
-      </Typography>
-    </Space>
+    <Chip size="sm" startDecorator={<Icon size={14} />} color={color}>
+      <T id={id} />
+    </Chip>
   )
 }
-
-export default StatusLabel

@@ -16,99 +16,83 @@
 package gcp
 
 import (
-	"net/http"
+	"context"
+	"errors"
+	"net"
 	"net/url"
-	"path"
+	"strings"
 
 	"github.com/gin-gonic/gin"
 	"github.com/go-logr/logr"
 	"golang.org/x/oauth2"
 	"golang.org/x/oauth2/google"
+	"gorm.io/gorm"
 
-	config "github.com/chaos-mesh/chaos-mesh/pkg/config"
-	"github.com/chaos-mesh/chaos-mesh/pkg/dashboard/apiserver/utils"
+	"github.com/chaos-mesh/chaos-mesh/pkg/config"
+	"github.com/chaos-mesh/chaos-mesh/pkg/dashboard/apiserver/auth/browser"
 )
 
-type Service struct {
-	clientID     string
-	clientSecret string
-	rootURL      *url.URL
-	logger       logr.Logger
-}
+type Service struct{ *browser.Service }
+type googleProvider struct{ oauth2.Config }
 
-// NewService returns an experiment service instance.
-func NewService(
-	conf *config.ChaosDashboardConfig,
-	logger logr.Logger,
-) (*Service, error) {
-	rootURL, err := url.Parse(conf.RootURL)
+func NewService(conf *config.ChaosDashboardConfig, logger logr.Logger, db *gorm.DB) (*Service, error) {
+	root, err := url.Parse(conf.RootURL)
 	if err != nil {
 		return nil, err
 	}
-	if rootURL.Path == "" {
-		rootURL.Path = "/"
+	if !conf.SecurityMode || !conf.GcpSecurityMode {
+		return &Service{}, nil
+	}
+	host := root.Hostname()
+	loopback := strings.EqualFold(host, "localhost") || net.ParseIP(host).IsLoopback()
+	if host == "" || root.User != nil || root.RawQuery != "" || root.ForceQuery || root.Fragment != "" ||
+		(root.Scheme != "https" && !(root.Scheme == "http" && loopback)) {
+		return nil, errors.New("GCP OAuth requires an HTTPS dashboard root URL, or HTTP on loopback")
+	}
+	if conf.GcpClientID == "" || conf.GcpClientSecret == "" {
+		return nil, errors.New("GCP OAuth requires a Google client ID and client secret")
 	}
 
-	return &Service{
-		clientID:     conf.GcpClientID,
-		clientSecret: conf.GcpClientSecret,
-		rootURL:      rootURL,
-		logger:       logger.WithName("gcp auth api"),
-	}, nil
-}
-
-// Register mounts HTTP handler on the mux.
-func Register(r *gin.RouterGroup, s *Service, conf *config.ChaosDashboardConfig) {
-	// If the gcp security mode is not set, just skip the registration
-	if !conf.GcpSecurityMode {
-		return
-	}
-
-	r.Use(s.Middleware)
-
-	endpoint := r.Group("/auth/gcp")
-	endpoint.GET("/redirect", s.handleRedirect)
-	endpoint.GET("/callback", s.authCallback)
-}
-
-func (s *Service) getOauthConfig(_ *gin.Context) oauth2.Config {
-	url := *s.rootURL
-	url.Path = path.Join(s.rootURL.Path, "./api/auth/gcp/callback")
-
-	return oauth2.Config{
-		ClientID:     s.clientID,
-		ClientSecret: s.clientSecret,
-		RedirectURL:  url.String(),
+	provider := &googleProvider{oauth2.Config{
+		ClientID:     conf.GcpClientID,
+		ClientSecret: conf.GcpClientSecret,
+		RedirectURL:  root.JoinPath("api/auth/gcp/callback").String(),
 		Scopes: []string{
-			"email", "profile",
 			"https://www.googleapis.com/auth/userinfo.email",
-			"https://www.googleapis.com/auth/compute",
-			"https://www.googleapis.com/auth/cloud-platform",
+			"https://www.googleapis.com/auth/container.read-only",
 		},
 		Endpoint: google.Endpoint,
-	}
-}
-
-func (s *Service) handleRedirect(c *gin.Context) {
-	oauth := s.getOauthConfig(c)
-	uri := oauth.AuthCodeURL("", oauth2.AccessTypeOffline, oauth2.ApprovalForce)
-
-	c.Redirect(http.StatusFound, uri)
-}
-
-func (s *Service) authCallback(c *gin.Context) {
-	ctx := c.Request.Context()
-
-	oauth := s.getOauthConfig(c)
-	oauth2Token, err := oauth.Exchange(ctx, c.Request.URL.Query().Get("code"), oauth2.AccessTypeOffline, oauth2.ApprovalForce)
+	}}
+	s, err := browser.New("gcp", root, conf.GcpClientSecret, "chaos-dashboard/gcp-session/v1", provider, logger.WithName("gcp auth api"), db)
 	if err != nil {
-		utils.SetAPIError(c, utils.ErrInternalServer.WrapWithNoMessage(err))
+		return nil, err
+	}
+	return &Service{s}, nil
+}
+
+func Register(r *gin.RouterGroup, s *Service, conf *config.ChaosDashboardConfig) {
+	if !conf.SecurityMode || !conf.GcpSecurityMode {
 		return
 	}
+	s.Register(r).GET("/account", s.account)
+}
 
-	setCookie(c, oauth2Token)
-	target := url.URL{
-		Path: "/",
+func (p *googleProvider) AuthorizationURL(_ context.Context, state, verifier string) (string, error) {
+	return p.AuthCodeURL(state, oauth2.AccessTypeOffline, oauth2.ApprovalForce, oauth2.S256ChallengeOption(verifier)), nil
+}
+
+func (p *googleProvider) Exchange(ctx context.Context, code, verifier string) (*browser.Token, error) {
+	token, err := p.Config.Exchange(ctx, code, oauth2.VerifierOption(verifier))
+	if err != nil {
+		return nil, err
 	}
-	c.Redirect(http.StatusFound, target.RequestURI())
+	return &browser.Token{Token: *token}, nil
+}
+
+func (p *googleProvider) Refresh(ctx context.Context, previous *browser.Token) (*browser.Token, error) {
+	token, err := p.TokenSource(ctx, &previous.Token).Token()
+	if err != nil {
+		return nil, err
+	}
+	return &browser.Token{Token: *token}, nil
 }
