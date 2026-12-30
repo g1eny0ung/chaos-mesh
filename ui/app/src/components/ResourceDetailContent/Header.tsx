@@ -24,7 +24,7 @@ import { iconByKind } from '@/lib/byKind'
 interface ResourceDetailHeaderProps {
   kind: string
   title: string
-  status?: Status
+  status: Status
   children?: ReactNode
 }
 
@@ -46,7 +46,7 @@ export default function ResourceDetailHeader({ kind, title, status, children }: 
         <Typography component="h1" level="h4" sx={{ fontSize: { xs: 'lg', sm: 'xl' }, overflowWrap: 'anywhere' }}>
           {title}
         </Typography>
-        {status && <StatusLabel status={status} schedule={kind === 'Schedule'} />}
+        <StatusLabel status={status} schedule={kind === 'Schedule'} />
       </Stack>
       <Stack direction="row" sx={{ alignItems: 'center', justifyContent: 'flex-end', flexShrink: 0, gap: 1 }}>
         {children}

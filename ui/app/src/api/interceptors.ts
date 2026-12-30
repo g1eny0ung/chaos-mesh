@@ -15,19 +15,13 @@
  *
  */
 import { translate } from '@/i18n/messages'
+import type { UtilsAPIError } from '@/openapi/index.schemas'
 import { type Alert } from '@/zustand/component'
 import { type AxiosError, isCancel } from 'axios'
 
 import { type OAuthProvider, sessionHeaders, tokenHeaders } from './auth'
 import http from './http'
 import { isPermissionDenied } from './queryUtils'
-
-interface ErrorData {
-  code: number
-  type: string
-  message: string
-  full_text: string
-}
 
 export const applyErrorHandling = ({
   openAlert,
@@ -40,21 +34,21 @@ export const applyErrorHandling = ({
 }) => {
   const interceptorId = http.interceptors.response.use(
     (response) => response,
-    (error: AxiosError<ErrorData>) => {
+    (error: AxiosError<UtilsAPIError>) => {
       if (isCancel(error)) {
         return Promise.reject(error)
       }
 
       const data = error.response?.data
-      const type = data?.type?.slice(10) // slice(10): error.api.xxx => xxx
+      const type = data?.type
       const message = data?.message ?? ''
       const method = error.config?.headers.get('X-Authorization-Method')
       const isSession = method === 'gcp' || method === 'oidc'
-      const isExpiredSession = error.response?.status === 401 && type === `${method}_session_expired`
+      const isExpiredSession = error.response?.status === 401 && type === `error.api.${method}_session_expired`
       const isTokenError =
         error.response?.status === 401 ||
-        (type === 'bad_request' && (message.includes('token') || message.includes('Unauthorized'))) ||
-        (type === 'internal_server_error' && message.includes('Unauthorized'))
+        (type === 'error.api.bad_request' && (message.includes('token') || message.includes('Unauthorized'))) ||
+        (type === 'error.api.internal_server_error' && message.includes('Unauthorized'))
 
       if (isPermissionDenied(error) || (isSession && error.config?.url === `/auth/${method}/session`)) {
         return Promise.reject(error)

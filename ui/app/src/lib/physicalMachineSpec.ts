@@ -73,7 +73,7 @@ export function decodePhysicalMachineSpec(spec: HostSpec) {
 
 export function encodePhysicalMachineSpec(form: Record<string, any>, preferSelector = !!form.selector): HostSpec {
   const { action, address, selector, mode, value, duration, uid, remoteCluster } = form
-  const hasValue = (value: unknown) => value != null && value !== '' && !(Array.isArray(value) && !value.length)
+  const hasValue = (v: unknown) => v != null && v !== ''
   // A cleared form field is null. An explicit empty string from YAML is data.
   const params = _.pickBy(form[action], (v) => v != null && !(Array.isArray(v) && !v.length))
 

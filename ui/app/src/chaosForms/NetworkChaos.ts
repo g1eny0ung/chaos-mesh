@@ -53,7 +53,7 @@ export const data = [
         required: true,
       },
     ],
-    when: "action=='bandwidth'",
+    when: ['bandwidth'],
   },
   {
     field: 'ref',
@@ -73,7 +73,7 @@ export const data = [
         required: true,
       },
     ],
-    when: "action=='corrupt'",
+    when: ['corrupt'],
   },
   {
     field: 'ref',
@@ -127,7 +127,7 @@ export const data = [
         ],
       },
     ],
-    when: "action=='delay'",
+    when: ['delay'],
   },
   {
     field: 'text',
@@ -161,7 +161,7 @@ export const data = [
         required: true,
       },
     ],
-    when: "action=='duplicate'",
+    when: ['duplicate'],
   },
   {
     field: 'label',
@@ -187,7 +187,7 @@ export const data = [
         required: true,
       },
     ],
-    when: "action=='loss'",
+    when: ['loss'],
   },
   {
     field: 'select',
@@ -196,7 +196,7 @@ export const data = [
     items: ['drop', 'reject'],
     helperText:
       'PartitionBehavior defines how matched packets are handled for the partition action. "drop" silently discards packets, while "reject" resets TCP connections and rejects remaining traffic with the platform-default response.',
-    when: "action=='partition'",
+    when: ['partition'],
     serverDefault: 'drop',
   },
   {

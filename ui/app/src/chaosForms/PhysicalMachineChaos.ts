@@ -5,12 +5,6 @@
 
 export const data = [
   {
-    field: 'label',
-    label: 'address',
-    value: [],
-    helperText: 'DEPRECATED: Use Selector instead. Only one of Address and Selector could be specified.',
-  },
-  {
     field: 'ref',
     label: 'clock',
     children: [
@@ -38,7 +32,6 @@ export const data = [
         required: true,
       },
     ],
-    when: "action=='clock'",
   },
   {
     field: 'ref',
@@ -67,7 +60,6 @@ export const data = [
         required: true,
       },
     ],
-    when: "action=='disk-fill'",
   },
   {
     field: 'ref',
@@ -98,7 +90,6 @@ export const data = [
         required: true,
       },
     ],
-    when: "action=='disk-read-payload'",
   },
   {
     field: 'ref',
@@ -129,7 +120,6 @@ export const data = [
         required: true,
       },
     ],
-    when: "action=='disk-write-payload'",
   },
   {
     field: 'ref',
@@ -158,7 +148,6 @@ export const data = [
         required: true,
       },
     ],
-    when: "action=='file-append'",
   },
   {
     field: 'ref',
@@ -179,7 +168,6 @@ export const data = [
         minLength: 1,
       },
     ],
-    when: "action=='file-create'",
   },
   {
     field: 'ref',
@@ -200,7 +188,6 @@ export const data = [
         minLength: 1,
       },
     ],
-    when: "action=='file-delete'",
   },
   {
     field: 'ref',
@@ -224,7 +211,6 @@ export const data = [
         format: 'int32',
       },
     ],
-    when: "action=='file-modify'",
   },
   {
     field: 'ref',
@@ -245,7 +231,6 @@ export const data = [
         required: true,
       },
     ],
-    when: "action=='file-rename'",
   },
   {
     field: 'ref',
@@ -280,7 +265,6 @@ export const data = [
         required: true,
       },
     ],
-    when: "action=='file-replace'",
   },
   {
     field: 'ref',
@@ -333,7 +317,6 @@ export const data = [
         required: true,
       },
     ],
-    when: "action=='http-abort'",
   },
   {
     field: 'ref',
@@ -347,7 +330,6 @@ export const data = [
         required: true,
       },
     ],
-    when: "action=='http-config'",
   },
   {
     field: 'ref',
@@ -407,7 +389,6 @@ export const data = [
         required: true,
       },
     ],
-    when: "action=='http-delay'",
   },
   {
     field: 'ref',
@@ -436,7 +417,6 @@ export const data = [
         required: true,
       },
     ],
-    when: "action=='http-request'",
   },
   {
     field: 'ref',
@@ -448,7 +428,6 @@ export const data = [
         value: '',
         helperText: 'Target class. Required for exception, latency and return.',
         required: true,
-        when: "action=='latency'||action=='return'||action=='exception'||action=='jvm-latency'||action=='jvm-return'||action=='jvm-exception'",
       },
       {
         field: 'text',
@@ -463,7 +442,6 @@ export const data = [
         value: '',
         helperText: 'Target method. Required for exception, latency and return.',
         required: true,
-        when: "action=='latency'||action=='return'||action=='exception'||action=='jvm-latency'||action=='jvm-return'||action=='jvm-exception'",
       },
       {
         field: 'number',
@@ -483,7 +461,6 @@ export const data = [
         format: 'int32',
       },
     ],
-    when: "action=='jvm-exception'",
   },
   {
     field: 'ref',
@@ -507,7 +484,6 @@ export const data = [
         format: 'int32',
       },
     ],
-    when: "action=='jvm-gc'",
   },
   {
     field: 'ref',
@@ -519,7 +495,6 @@ export const data = [
         value: '',
         helperText: 'Target class. Required for exception, latency and return.',
         required: true,
-        when: "action=='latency'||action=='return'||action=='exception'||action=='jvm-latency'||action=='jvm-return'||action=='jvm-exception'",
       },
       {
         field: 'number',
@@ -535,7 +510,6 @@ export const data = [
         value: '',
         helperText: 'Target method. Required for exception, latency and return.',
         required: true,
-        when: "action=='latency'||action=='return'||action=='exception'||action=='jvm-latency'||action=='jvm-return'||action=='jvm-exception'",
       },
       {
         field: 'number',
@@ -555,7 +529,6 @@ export const data = [
         format: 'int32',
       },
     ],
-    when: "action=='jvm-latency'",
   },
   {
     field: 'ref',
@@ -566,7 +539,6 @@ export const data = [
         label: 'database',
         value: '',
         helperText: 'the match database default value is "", means match all database',
-        when: "action=='mysql'||action=='jvm-mysql'",
       },
       {
         field: 'text',
@@ -589,7 +561,6 @@ export const data = [
         items: ['5', '8'],
         helperText: 'the version of mysql-connector-java, only support 5.X.X(set to "5") and 8.X.X(set to "8") now',
         required: true,
-        when: "action=='mysql'||action=='jvm-mysql'",
       },
       {
         field: 'number',
@@ -614,17 +585,14 @@ export const data = [
         value: '',
         helperText:
           "the match sql type default value is \"\", means match all SQL type. The value can be 'select', 'insert', 'update', 'delete', 'replace'.",
-        when: "action=='mysql'||action=='jvm-mysql'",
       },
       {
         field: 'text',
         label: 'table',
         value: '',
         helperText: 'the match table default value is "", means match all table',
-        when: "action=='mysql'||action=='jvm-mysql'",
       },
     ],
-    when: "action=='jvm-mysql'",
   },
   {
     field: 'ref',
@@ -636,7 +604,6 @@ export const data = [
         value: '',
         helperText: 'Target class. Required for exception, latency and return.',
         required: true,
-        when: "action=='latency'||action=='return'||action=='exception'||action=='jvm-latency'||action=='jvm-return'||action=='jvm-exception'",
       },
       {
         field: 'text',
@@ -644,7 +611,6 @@ export const data = [
         value: '',
         helperText: 'Target method. Required for exception, latency and return.',
         required: true,
-        when: "action=='latency'||action=='return'||action=='exception'||action=='jvm-latency'||action=='jvm-return'||action=='jvm-exception'",
       },
       {
         field: 'number',
@@ -670,7 +636,6 @@ export const data = [
         helperText: "the return value for action 'return'",
       },
     ],
-    when: "action=='jvm-return'",
   },
   {
     field: 'ref',
@@ -702,7 +667,6 @@ export const data = [
         multiline: true,
       },
     ],
-    when: "action=='jvm-rule-data'",
   },
   {
     field: 'ref',
@@ -741,7 +705,6 @@ export const data = [
         format: 'int32',
       },
     ],
-    when: "action=='jvm-stress'",
   },
   {
     field: 'ref',
@@ -822,7 +785,6 @@ export const data = [
         helperText: 'The username of kafka client',
       },
     ],
-    when: "action=='kafka-fill'",
   },
   {
     field: 'ref',
@@ -887,7 +849,6 @@ export const data = [
         helperText: 'The username of kafka client',
       },
     ],
-    when: "action=='kafka-flood'",
   },
   {
     field: 'ref',
@@ -957,7 +918,6 @@ export const data = [
         helperText: 'The username of kafka client',
       },
     ],
-    when: "action=='kafka-io'",
   },
   {
     field: 'ref',
@@ -1024,7 +984,6 @@ export const data = [
         required: true,
       },
     ],
-    when: "action=='network-bandwidth'",
   },
   {
     field: 'ref',
@@ -1083,7 +1042,6 @@ export const data = [
         helperText: 'Source ports, e.g. 80,8001:8010. Requires TCP or UDP.',
       },
     ],
-    when: "action=='network-corrupt'",
   },
   {
     field: 'ref',
@@ -1155,7 +1113,6 @@ export const data = [
         helperText: 'Source ports, e.g. 80,8001:8010. Requires TCP or UDP.',
       },
     ],
-    when: "action=='network-delay'",
   },
   {
     field: 'ref',
@@ -1183,7 +1140,6 @@ export const data = [
         minLength: 1,
       },
     ],
-    when: "action=='network-dns'",
   },
   {
     field: 'ref',
@@ -1204,7 +1160,6 @@ export const data = [
         required: true,
       },
     ],
-    when: "action=='network-down'",
   },
   {
     field: 'ref',
@@ -1263,7 +1218,6 @@ export const data = [
         helperText: 'Source ports, e.g. 80,8001:8010. Requires TCP or UDP.',
       },
     ],
-    when: "action=='network-duplicate'",
   },
   {
     field: 'ref',
@@ -1306,7 +1260,6 @@ export const data = [
         required: true,
       },
     ],
-    when: "action=='network-flood'",
   },
   {
     field: 'ref',
@@ -1365,7 +1318,6 @@ export const data = [
         helperText: 'Source ports, e.g. 80,8001:8010. Requires TCP or UDP.',
       },
     ],
-    when: "action=='network-loss'",
   },
   {
     field: 'ref',
@@ -1413,7 +1365,6 @@ export const data = [
         helperText: 'Protocol affected by the partition. Supported values are tcp, udp, icmp, and all.',
       },
     ],
-    when: "action=='network-partition'",
   },
   {
     field: 'ref',
@@ -1442,7 +1393,6 @@ export const data = [
         minimum: 1,
       },
     ],
-    when: "action=='process'",
   },
   {
     field: 'ref',
@@ -1476,7 +1426,6 @@ export const data = [
         minLength: 1,
       },
     ],
-    when: "action=='redis-cacheLimit'",
   },
   {
     field: 'ref',
@@ -1516,7 +1465,6 @@ export const data = [
         helperText: 'The password of Redis server',
       },
     ],
-    when: "action=='redis-expiration'",
   },
   {
     field: 'ref',
@@ -1544,7 +1492,6 @@ export const data = [
         minimum: 1,
       },
     ],
-    when: "action=='redis-penetration'",
   },
   {
     field: 'ref',
@@ -1584,7 +1531,6 @@ export const data = [
         helperText: 'The directory containing the redis-server executable. Defaults to PATH lookup when empty.',
       },
     ],
-    when: "action=='redis-restart'",
   },
   {
     field: 'ref',
@@ -1624,7 +1570,6 @@ export const data = [
         helperText: 'The directory containing the redis-server executable. Defaults to PATH lookup when empty.',
       },
     ],
-    when: "action=='redis-stop'",
   },
   {
     field: 'text',
@@ -1659,7 +1604,6 @@ export const data = [
         required: true,
       },
     ],
-    when: "action=='stress-cpu'",
   },
   {
     field: 'ref',
@@ -1687,7 +1631,6 @@ export const data = [
         minimum: 1,
       },
     ],
-    when: "action=='stress-mem'",
   },
   {
     field: 'ref',
@@ -1710,7 +1653,6 @@ export const data = [
         multiline: true,
       },
     ],
-    when: "action=='user_defined'",
   },
   {
     field: 'ref',
@@ -1724,6 +1666,5 @@ export const data = [
         required: true,
       },
     ],
-    when: "action=='vm'",
   },
 ]

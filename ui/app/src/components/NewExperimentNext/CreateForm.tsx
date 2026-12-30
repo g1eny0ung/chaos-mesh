@@ -61,7 +61,6 @@ export default function CreateForm({ children, inSchedule }: CreateFormProps) {
   const config = (!step2 && basicDraft) || basic
   const parameters = (!step1 && actionDraft) || spec
   const manifest = parseSubmit(
-    env,
     kind,
     {
       metadata: config.metadata ?? { name: '' },
@@ -82,18 +81,17 @@ export default function CreateForm({ children, inSchedule }: CreateFormProps) {
           [twoColumns]: { gridTemplateColumns: 'minmax(0, 3fr) minmax(0, 2fr)' },
         }}
       >
-        {children ?? (
-          <Stack spacing={{ xs: 1.5, sm: 3 }} sx={{ minWidth: 0 }}>
-            <Step1 remoteCluster={parameters.remoteCluster} inSchedule={inSchedule} onDraft={setActionDraft} />
-            <Step2
-              key={`${env}-${externalRevision}`}
-              inSchedule={inSchedule}
-              remoteCluster={parameters.remoteCluster ?? config.spec?.remoteCluster}
-              onDraft={setBasicDraft}
-            />
-            {confirmed && <Step3 manifest={manifest} inSchedule={inSchedule} />}
-          </Stack>
-        )}
+        {children}
+        <Stack spacing={{ xs: 1.5, sm: 3 }} sx={{ minWidth: 0, display: children ? 'none' : undefined }}>
+          <Step1 remoteCluster={parameters.remoteCluster} inSchedule={inSchedule} onDraft={setActionDraft} />
+          <Step2
+            key={`${env}-${externalRevision}`}
+            inSchedule={inSchedule}
+            remoteCluster={parameters.remoteCluster ?? config.spec?.remoteCluster}
+            onDraft={setBasicDraft}
+          />
+          {confirmed && <Step3 manifest={manifest} inSchedule={inSchedule} />}
+        </Stack>
         <YamlPreview manifest={manifest} confirmed={confirmed} />
       </Box>
     </Box>

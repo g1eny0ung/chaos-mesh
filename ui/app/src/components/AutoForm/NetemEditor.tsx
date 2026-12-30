@@ -74,7 +74,7 @@ export default function NetemEditor({ groups }: { groups: AtomFormData[] }) {
         open={open}
         title={<T id="fault.netem.configure" />}
         onClose={() => setOpen(false)}
-        modalDialogProps={{ sx: { width: 640 } }}
+        sx={{ width: 640 }}
       >
         {open && (
           <NetemForm

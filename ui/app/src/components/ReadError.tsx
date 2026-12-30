@@ -19,7 +19,7 @@ import { Alert } from '@mui/joy'
 
 import { T } from '@/components/T'
 
-export default function ReadError({ error, denied = false }: { error?: unknown; denied?: boolean }) {
+export default function ReadError({ error, denied = false }: { error: unknown; denied?: boolean }) {
   const missing = isNotFound(error)
   const forbidden = denied || isPermissionDenied(error)
   return (

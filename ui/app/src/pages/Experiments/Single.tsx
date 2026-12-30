@@ -23,7 +23,7 @@ import {
   usePutExperimentsStartUid,
 } from '@/openapi'
 import { useComponentActions } from '@/zustand/component'
-import { Alert, Button, Typography } from '@mui/joy'
+import { Alert, Button } from '@mui/joy'
 import { ArchiveIcon, CirclePauseIcon, CirclePlayIcon } from 'lucide-react'
 import { useIntl } from 'react-intl'
 import { useNavigate, useParams } from 'react-router'
@@ -31,9 +31,7 @@ import { useNavigate, useParams } from 'react-router'
 import HeadTitle from '@/components/HeadTitle'
 import LoadErrorAlert from '@/components/LoadErrorAlert'
 import LoadingOverlay from '@/components/LoadingOverlay'
-import NotFound from '@/components/NotFound'
 import ResourceOverview from '@/components/ObjectConfiguration/ResourceOverview'
-import PanelCard from '@/components/PanelCard'
 import ReadError from '@/components/ReadError'
 import ResourceDetailContent, { ResourceDetailPage } from '@/components/ResourceDetailContent'
 import ResourceDetailHeader from '@/components/ResourceDetailContent/Header'
@@ -48,8 +46,8 @@ export default function Single() {
   const { setConfirm, setAlert } = useComponentActions()
 
   const {
-    data: result,
-    isLoading: loading,
+    data: experiment,
+    isPending,
     isError,
     error,
     isFetching,
@@ -57,8 +55,7 @@ export default function Single() {
   } = useGetExperimentsUid(uuid!, {
     query: { ...resourceQueryOptions.query, refetchInterval: resourceDetailRefetchInterval },
   })
-  const experiment = isError ? undefined : result
-  const events = useResourceEvents(experiment, { refresh: true })
+  const events = useResourceEvents(isError ? undefined : experiment, { refresh: true })
   const { mutateAsync: archive } = useDeleteExperimentsUid()
   const { mutateAsync: pause } = usePutExperimentsPauseUid()
   const { mutateAsync: start } = usePutExperimentsStartUid()
@@ -70,25 +67,35 @@ export default function Single() {
     setConfirm({
       title: `${i18n(titleKey, intl)} ${experiment!.name}`,
       description: i18n(`common.${action}Desc`, intl),
-      handle: () => {
-        mutate({ uid: uuid! })
-          .then(() => {
-            setAlert({ type: 'success', message: i18n(`confirm.success.${action}`, intl) })
-            if (action === 'archive') {
-              navigate('/experiments')
-            } else {
-              refetch()
-            }
-          })
-          .catch(console.error)
+      handle: async () => {
+        await mutate({ uid: uuid! })
+        setAlert({ type: 'success', message: i18n(`confirm.success.${action}`, intl) })
+        if (action === 'archive') {
+          navigate('/experiments')
+        } else {
+          await refetch()
+        }
       },
     })
   }
 
   return (
     <>
-      <HeadTitle title={`${i18n('experiments.single', intl)}${experiment?.name ? ` ${experiment.name}` : ''}`} />
-      {!loading && experiment && (
+      <HeadTitle
+        title={`${i18n('experiments.single', intl)}${!isError && experiment?.name ? ` ${experiment.name}` : ''}`}
+      />
+      {isPending ? (
+        <LoadingOverlay />
+      ) : isNotFound(error) ? (
+        <ReadError error={error} />
+      ) : isError ? (
+        <LoadErrorAlert
+          error={error}
+          message={i18n('experiments.loadFailed', intl)}
+          onRetry={() => void refetch()}
+          retrying={isFetching}
+        />
+      ) : (
         <ResourceDetailPage>
           <ResourceDetailHeader
             kind={experiment.kind ?? ''}
@@ -139,27 +146,6 @@ export default function Single() {
           />
         </ResourceDetailPage>
       )}
-
-      {!loading &&
-        !experiment &&
-        (isNotFound(error) ? (
-          <ReadError error={error} />
-        ) : isError ? (
-          <LoadErrorAlert
-            error={error}
-            message={i18n('experiments.loadFailed', intl)}
-            onRetry={() => void refetch()}
-            retrying={isFetching}
-          />
-        ) : (
-          <PanelCard sx={{ flexGrow: 1 }}>
-            <NotFound illustrated>
-              <Typography>{i18n('experiments.notFound')}</Typography>
-            </NotFound>
-          </PanelCard>
-        ))}
-
-      {loading && <LoadingOverlay />}
     </>
   )
 }

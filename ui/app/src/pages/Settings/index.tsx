@@ -188,27 +188,19 @@ const Settings = () => {
             <Select<SystemTheme>
               value={theme}
               onChange={handleChangeTheme}
-              renderValue={(selected) => (
+              renderValue={() => (
                 <Typography level="body-sm">
-                  <T id={`settings.theme.${selected?.value ?? theme}`} />
+                  <T id={`settings.theme.${theme}`} />
                 </Typography>
               )}
             >
-              <Option value="auto">
-                <Typography level="body-sm">
-                  <T id="settings.theme.auto" />
-                </Typography>
-              </Option>
-              <Option value="light">
-                <Typography level="body-sm">
-                  <T id="settings.theme.light" />
-                </Typography>
-              </Option>
-              <Option value="dark">
-                <Typography level="body-sm">
-                  <T id="settings.theme.dark" />
-                </Typography>
-              </Option>
+              {(['auto', 'light', 'dark'] as const).map((mode) => (
+                <Option key={mode} value={mode}>
+                  <Typography level="body-sm">
+                    <T id={`settings.theme.${mode}`} />
+                  </Typography>
+                </Option>
+              ))}
             </Select>
             <FormHelperText>
               <T id="settings.theme.choose" />
@@ -222,9 +214,9 @@ const Settings = () => {
             <Select
               value={lang}
               onChange={handleChangeLang}
-              renderValue={(selected) => (
+              renderValue={() => (
                 <Typography level="body-sm">
-                  <T id={`settings.lang.${selected?.value ?? lang}`} />
+                  <T id={`settings.lang.${lang}`} />
                 </Typography>
               )}
             >

@@ -21,8 +21,11 @@ import { useIntl } from 'react-intl'
 import { SpecLabel } from '@/components/FormField'
 import { T } from '@/components/T'
 
-import FunctionalNodesElements from './FunctionalNodes'
+import { iconByKind } from '@/lib/byKind'
+
+import DraggableBareNode from './DraggableBareNode'
 import KubernetesElements from './Kubernetes'
+import NodeGrid from './NodeGrid'
 import PhysicalNodesElements from './PhysicalNodes'
 import type { ElementsProps } from './types'
 
@@ -42,7 +45,19 @@ function NodePalette({ onElementClick }: ElementsProps) {
             <T id="newWorkflow.functional" />
           </SpecLabel>
         </Typography>
-        <FunctionalNodesElements onElementClick={onElementClick} />
+        <NodeGrid>
+          {['Serial', 'Parallel', 'Suspend', 'StatusCheck'].map((kind) => (
+            <DraggableBareNode
+              key={kind}
+              kind={kind}
+              title={intl.formatMessage({ id: 'newWorkflow.node.' + kind.charAt(0).toLowerCase() + kind.slice(1) })}
+              startDecorator={iconByKind(kind)}
+              onNodeClick={onElementClick}
+            >
+              {kind}
+            </DraggableBareNode>
+          ))}
+        </NodeGrid>
       </Stack>
       <Stack spacing={1} sx={{ flex: '1 0 14rem', minHeight: 0 }}>
         <Typography component="h3" level="title-sm" id={groupId}>

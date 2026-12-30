@@ -58,13 +58,11 @@ export function useEventPage(params: EventPageParams) {
       query: {
         ...resourceQueryOptions.query,
         placeholderData: keepPreviousData,
-        select: (page): EventPage => {
-          const { total, total_pages } = page
-          if (total === undefined || total_pages === undefined) {
-            throw new Error('Event page response is missing totals')
-          }
-          return { ...page, total, total_pages }
-        },
+        select: (page): EventPage => ({
+          ...page,
+          total: page.total ?? 0,
+          total_pages: page.total_pages ?? 0,
+        }),
       },
     },
   )

@@ -85,14 +85,12 @@ export default function NodeControl({
         <MenuButton
           disabled={disabled}
           slots={{ root: IconButton }}
-          className="nodrag"
           slotProps={{
             root: {
               size: 'sm',
               variant: 'plain',
               id: menuButtonId,
               'aria-label': i18n('common.moreOptions', intl),
-              onClick: (e: React.MouseEvent<HTMLButtonElement>) => e.stopPropagation(),
               sx: {
                 '--IconButton-size': '24px',
                 '@media (pointer: coarse)': { '--IconButton-size': '32px' },
@@ -109,7 +107,6 @@ export default function NodeControl({
           size="sm"
           placement="bottom-end"
           aria-labelledby={menuButtonId}
-          onClick={(e) => e.stopPropagation()}
           sx={{
             borderRadius: 'md',
             minWidth: 112,

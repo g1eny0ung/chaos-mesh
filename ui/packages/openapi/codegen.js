@@ -16,7 +16,6 @@
  */
 import fs from 'fs'
 import { generate as orval } from 'orval'
-import { rimraf } from 'rimraf'
 import yargs from 'yargs'
 import { hideBin } from 'yargs/helpers'
 
@@ -31,7 +30,6 @@ const argv = yargs(hideBin(process.argv))
   .version(false)
   .wrap(120).argv
 
-// eslint-disable-next-line default-case
 switch (argv._[0]) {
   case 'all':
     await runClient()
@@ -56,7 +54,7 @@ async function runClient() {
   try {
     await orval('./orval.config.ts')
   } finally {
-    await rimraf('./swagger.yaml')
+    fs.rmSync('./swagger.yaml', { force: true })
   }
 }
 

@@ -30,7 +30,6 @@ export interface AutocompleteFieldProps extends Omit<
   name: string
   label?: React.ReactNode
   helperText?: React.ReactNode
-  multiple?: true
   numeric?: boolean
 }
 
@@ -68,7 +67,7 @@ const AutocompleteField: ReactFCWithChildren<AutocompleteFieldProps> = ({
         slotProps={{ input: { ref: field.ref } }}
         multiple
         disabled={disabled}
-        options={!disabled ? options : []}
+        options={options}
         placeholder={value.length ? undefined : placeholder}
         noOptionsText={<T id="common.noOptions" />}
         value={value}

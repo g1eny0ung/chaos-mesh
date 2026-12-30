@@ -49,7 +49,7 @@ const base = "/api/auth/oidc"
 
 type testIssuer struct {
 	server           *httptest.Server
-	keys             map[string]*rsa.PrivateKey
+	key              *rsa.PrivateKey
 	keyID            string
 	keysStatus       int
 	discoveryStatus  int
@@ -74,7 +74,7 @@ func (i *testIssuer) serve(w http.ResponseWriter, r *http.Request) {
 			w.WriteHeader(i.keysStatus)
 			return
 		}
-		key := i.keys[i.keyID].PublicKey
+		key := i.key.PublicKey
 		json.NewEncoder(w).Encode(map[string]any{"keys": []any{map[string]string{"kty": "RSA", "kid": i.keyID, "alg": "RS256", "n": base64.RawURLEncoding.EncodeToString(key.N.Bytes()), "e": base64.RawURLEncoding.EncodeToString(big.NewInt(int64(key.E)).Bytes())}}})
 	case "/token":
 		if err := r.ParseForm(); err != nil {
@@ -100,7 +100,7 @@ func (i *testIssuer) sign(t *testing.T, claims map[string]any) string {
 	}
 	body := encode(map[string]string{"alg": "RS256", "kid": i.keyID}) + "." + encode(raw)
 	hash := sha256.Sum256([]byte(body))
-	sig, err := rsa.SignPKCS1v15(rand.Reader, i.keys[i.keyID], crypto.SHA256, hash[:])
+	sig, err := rsa.SignPKCS1v15(rand.Reader, i.key, crypto.SHA256, hash[:])
 	require.NoError(t, err)
 	return body + "." + base64.RawURLEncoding.EncodeToString(sig)
 }
@@ -117,7 +117,7 @@ func newFixture(t *testing.T) *browserFixture {
 	t.Helper()
 	key, err := rsa.GenerateKey(rand.Reader, 2048)
 	require.NoError(t, err)
-	i := &testIssuer{keys: map[string]*rsa.PrivateKey{"first": key}, keyID: "first", challengeMethods: []string{"S256"}}
+	i := &testIssuer{key: key, keyID: "first", challengeMethods: []string{"S256"}}
 	i.server = httptest.NewTLSServer(http.HandlerFunc(i.serve))
 	t.Cleanup(i.server.Close)
 	dir := t.TempDir()
@@ -141,7 +141,7 @@ func (b *browserFixture) replica(t *testing.T) http.Handler {
 	require.NoError(t, err)
 	r := gin.New()
 	api := r.Group("/api")
-	Register(api, s, &b.conf)
+	Register(api, s)
 	api.GET("/resource", func(c *gin.Context) { c.String(http.StatusOK, c.GetHeader("Authorization")) })
 	return http.StripPrefix("/mesh", r)
 }

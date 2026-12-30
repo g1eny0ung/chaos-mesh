@@ -10,7 +10,7 @@ export const data = [
     value: [],
     helperText: 'The device name of disks to detach. Needed in disk-loss.',
     required: true,
-    when: "action=='disk-loss'",
+    when: ['disk-loss'],
   },
   {
     field: 'text',

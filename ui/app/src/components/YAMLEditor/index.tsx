@@ -45,7 +45,7 @@ export interface YAMLEditorHandle {
 }
 
 interface YAMLEditorProps {
-  data?: string
+  data: string
   readOnly?: boolean
   wrapLines?: boolean
   compact?: boolean
@@ -214,7 +214,7 @@ const extensions = [
 ]
 
 export default function YAMLEditor({
-  data = '',
+  data,
   readOnly = false,
   wrapLines = false,
   compact = false,

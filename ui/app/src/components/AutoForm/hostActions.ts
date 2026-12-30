@@ -16,7 +16,6 @@
  */
 import experiments from '@/chaosForms/experiments'
 import groupBy from 'lodash/groupBy'
-import startCase from 'lodash/startCase'
 
 const actions = experiments.PhysicalMachineChaos.actions
 type HostAction = (typeof actions)[number]
@@ -36,7 +35,4 @@ const groupNames: Readonly<Record<string, string>> = {
   user_defined: 'Custom',
 }
 
-export const physicalMachineActionGroups = groupBy<HostAction>(actions, (action) => {
-  const family = action.split('-', 1)[0]
-  return Object.hasOwn(groupNames, family) ? groupNames[family] : startCase(family)
-})
+export const physicalMachineActionGroups = groupBy<HostAction>(actions, (action) => groupNames[action.split('-', 1)[0]])

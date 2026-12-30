@@ -49,7 +49,7 @@ const copySchema = statusCheckFormSchema.extend(statusCheckTemplateSchema.shape)
 const actions = { justifyContent: 'flex-end', flexWrap: 'wrap', gap: 1 } as const
 
 export default function TemplateDialog({ template, mode, onClose, onSaved, onUse, onModeChange }: TemplateDialogProps) {
-  const { name = '', namespace = '', description = '', spec } = template
+  const { name, namespace, description, spec } = template
   const identity = (
     <Typography level="title-sm" sx={{ overflowWrap: 'anywhere' }}>
       {namespace}/{name}
@@ -58,7 +58,7 @@ export default function TemplateDialog({ template, mode, onClose, onSaved, onUse
 
   if (mode === 'view') {
     return (
-      <AppDialog open title={<T id="templates.view" />} onClose={onClose} modalDialogProps={{ sx: { width: 620 } }}>
+      <AppDialog open title={<T id="templates.view" />} onClose={onClose} sx={{ width: 620 }}>
         <Stack spacing={2}>
           <Stack spacing={0.5}>
             {identity}
@@ -90,16 +90,27 @@ export default function TemplateDialog({ template, mode, onClose, onSaved, onUse
     )
   }
 
-  return <TemplateEditor template={template} copying={mode === 'copy'} onClose={onClose} onSaved={onSaved} />
+  return (
+    <TemplateEditor
+      template={template}
+      identity={identity}
+      copying={mode === 'copy'}
+      onClose={onClose}
+      onSaved={onSaved}
+    />
+  )
 }
 
 function TemplateEditor({
   template,
+  identity,
   copying,
   onClose,
   onSaved,
-}: Pick<TemplateDialogProps, 'template' | 'onClose' | 'onSaved'> & { copying: boolean }) {
-  const { name = '', namespace = '', description = '', spec } = template
+}: Pick<TemplateDialogProps, 'template' | 'onClose' | 'onSaved'> & { identity: React.ReactNode; copying: boolean }) {
+  const name = template.name!
+  const namespace = template.namespace!
+  const { description = '', spec } = template
   const { setAlert } = useComponentActions()
   const namespaces = useGetCommonChaosAvailableNamespaces({ query: { enabled: copying, staleTime: Stale.DAY } })
   const options = namespaces.data ?? []
@@ -144,7 +155,7 @@ function TemplateEditor({
       open
       title={<T id={copying ? 'templates.copy' : 'templates.edit'} />}
       onClose={isSubmitting ? undefined : onClose}
-      modalDialogProps={{ sx: { width: 680 } }}
+      sx={{ width: 680 }}
     >
       <Form methods={form} onSubmit={submit}>
         <Stack spacing={1.5} inert={isSubmitting}>
@@ -174,9 +185,7 @@ function TemplateEditor({
               ))}
             </SelectField>
           ) : (
-            <Typography level="title-sm" sx={{ overflowWrap: 'anywhere' }}>
-              {namespace}/{name}
-            </Typography>
+            identity
           )}
           <TemplateMetadataFields includeName={copying} />
           <Divider />

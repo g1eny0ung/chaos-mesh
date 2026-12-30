@@ -120,7 +120,7 @@ export default function SubmitWorkflow({ workflow, draft, onClose }: SubmitWorkf
       open
       onClose={isSubmitting ? undefined : () => onClose({ ...form.getValues(), entry, sourceDeadline })}
       title={<T id="newWorkflow.submitTitle" />}
-      modalDialogProps={{ sx: { width: 1024, height: 'min(720px, calc(100dvh - 32px))' } }}
+      sx={{ width: 1024, height: 'min(720px, calc(100dvh - 32px))' }}
     >
       <Box
         sx={{

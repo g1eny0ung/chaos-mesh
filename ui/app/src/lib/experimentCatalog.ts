@@ -23,7 +23,6 @@ interface ExperimentDefinition {
   scheduledNodeField: string | null
   hasSelector: boolean
   hasDuration: boolean
-  hasAction: boolean
   actions: readonly string[]
 }
 

@@ -21,13 +21,16 @@ import { useController } from 'react-hook-form'
 
 import { SpecLabel } from './SpecLabel'
 
-export type TextFieldProps = Omit<InputProps, 'color' | 'error' | 'fullWidth' | 'slotProps'> & {
+type TextFieldProps = Pick<InputProps, 'disabled' | 'endDecorator' | 'placeholder' | 'size' | 'sx'> & {
   label?: React.ReactNode
   helperText?: React.ReactNode
   multiline?: boolean
   rows?: number
-  inputProps?: Record<string, unknown> &
-    (React.InputHTMLAttributes<HTMLInputElement> | React.TextareaHTMLAttributes<HTMLTextAreaElement>)
+  type?: 'number'
+  inputProps?: Pick<
+    React.InputHTMLAttributes<HTMLInputElement>,
+    'required' | 'readOnly' | 'inputMode' | 'autoCapitalize' | 'autoCorrect' | 'spellCheck'
+  >
   name: string
   clearToNull?: boolean
 }
@@ -36,7 +39,7 @@ const preventScrollChangingNumberInput = (event: WheelEvent<HTMLInputElement>) =
   event.currentTarget.blur()
 }
 
-const TextField: ReactFCWithChildren<TextFieldProps> = ({
+export default function TextField({
   label,
   helperText,
   multiline = false,
@@ -45,8 +48,9 @@ const TextField: ReactFCWithChildren<TextFieldProps> = ({
   size = 'sm',
   name,
   clearToNull,
+  type,
   ...rest
-}) => {
+}: TextFieldProps) {
   const {
     field: { ref, ...field },
     fieldState,
@@ -64,37 +68,33 @@ const TextField: ReactFCWithChildren<TextFieldProps> = ({
       )}
       {multiline ? (
         <Textarea
-          {...(rest as any)}
-          {...(field as any)}
+          {...rest}
+          {...field}
           value={field.value ?? ''}
           onChange={(e) => field.onChange(clearToNull && !e.target.value ? null : e.target.value)}
           minRows={rows}
           maxRows={rows}
           size={size}
-          slotProps={{ textarea: nativeProps as any }}
+          slotProps={{ textarea: nativeProps }}
         />
       ) : (
         <Input
+          type={type}
           {...rest}
           {...field}
           onChange={(event) => {
             const { value, valueAsNumber } = event.target
-            field.onChange(
-              !value && clearToNull ? null : rest.type === 'number' && value !== '' ? valueAsNumber : value,
-            )
+            field.onChange(!value && clearToNull ? null : type === 'number' && value !== '' ? valueAsNumber : value)
           }}
           value={field.value ?? ''}
           size={size}
           slotProps={{
             input: {
               // Zod checks for integers. Native validation catches incomplete numbers like "1e".
-              step: rest.type === 'number' ? 'any' : undefined,
+              step: type === 'number' ? 'any' : undefined,
               ...nativeProps,
-              onWheel:
-                rest.type === 'number'
-                  ? preventScrollChangingNumberInput
-                  : (inputProps as React.InputHTMLAttributes<HTMLInputElement> | undefined)?.onWheel,
-            } as any,
+              onWheel: type === 'number' ? preventScrollChangingNumberInput : undefined,
+            },
           }}
         />
       )}
@@ -104,5 +104,3 @@ const TextField: ReactFCWithChildren<TextFieldProps> = ({
     </FormControl>
   )
 }
-
-export default TextField

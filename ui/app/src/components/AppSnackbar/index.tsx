@@ -14,20 +14,18 @@
  * limitations under the License.
  *
  */
+import type { Alert } from '@/zustand/component'
 import IconButton from '@mui/joy/IconButton'
 import Snackbar from '@mui/joy/Snackbar'
 import Typography from '@mui/joy/Typography'
 import { CircleAlertIcon, CircleCheckIcon, TriangleAlertIcon, XIcon } from 'lucide-react'
 import { useIntl } from 'react-intl'
 
-export type AppSnackbarSeverity = 'success' | 'warning' | 'error'
-
 interface AppSnackbarProps {
-  autoHideDuration?: number
   message: React.ReactNode
   onClose: () => void
   open: boolean
-  severity?: AppSnackbarSeverity
+  severity: Alert['type']
 }
 
 const severityConfig = {
@@ -45,14 +43,14 @@ const severityConfig = {
   },
 } as const
 
-const AppSnackbar = ({ autoHideDuration = 4000, message, onClose, open, severity = 'success' }: AppSnackbarProps) => {
+const AppSnackbar = ({ message, onClose, open, severity }: AppSnackbarProps) => {
   const intl = useIntl()
   const { color, icon } = severityConfig[severity]
 
   return (
     <Snackbar
       anchorOrigin={{ vertical: 'top', horizontal: 'center' }}
-      autoHideDuration={autoHideDuration}
+      autoHideDuration={4000}
       color={color}
       endDecorator={
         <IconButton

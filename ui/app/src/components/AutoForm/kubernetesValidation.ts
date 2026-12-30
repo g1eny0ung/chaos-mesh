@@ -14,19 +14,47 @@
  * limitations under the License.
  *
  */
+import { translate } from '@/i18n/messages'
 import type { FieldValues } from 'react-hook-form'
 import { z } from 'zod'
 
-import { mappingError } from '@/components/NewExperimentNext/data/dns'
 import { scopeSchema } from '@/components/Scope/schema'
 
-import { base64Pattern } from '@/lib/kubernetesSpec'
-import { validDuration } from '@/lib/scheduleExpression'
+import { validDuration } from '@/lib/duration'
 import type { SelectorForm } from '@/lib/selectorSpec'
 
 import { generatedSchema, issue } from './constraints'
 import type { kubernetesActionForm } from './kubernetesActionForm'
 import { netemSchema, validateNetworkEffects } from './netem'
+
+const isIPAddress = (address: string) => {
+  if (address.includes(':')) {
+    if (!/^[0-9a-fA-F:.]+$/.test(address)) return false
+    try {
+      return new URL(`http://[${address}]`).hostname.startsWith('[')
+    } catch {
+      return false
+    }
+  }
+
+  const octets = address.split('.')
+  return octets.length === 4 && octets.every((octet) => /^(0|[1-9][0-9]{0,2})$/.test(octet) && Number(octet) <= 255)
+}
+
+function mappingError(entries: string[]) {
+  const domains = new Set<string>()
+  for (const entry of entries) {
+    const parts = entry.split('=')
+    if (parts.length !== 2) return translate('validation.mappingFormat')
+    const [name, address] = parts
+    const domain = name.toLowerCase().replace(/\.$/, '')
+    if (domain.length > 253 || !domain.split('.').every((label) => /^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/.test(label)))
+      return translate('validation.domain', { name })
+    if (!isIPAddress(address)) return translate('validation.ip', { address })
+    if (domains.has(domain)) return translate('validation.duplicate', { name })
+    domains.add(domain)
+  }
+}
 
 function checkStress({ stressors, stressngStressors }: FieldValues, ctx: z.RefinementCtx) {
   const { cpu, memory } = stressors ?? {}
@@ -44,6 +72,7 @@ function checkStress({ stressors, stressngStressors }: FieldValues, ctx: z.Refin
   }
 }
 
+const base64Pattern = /^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/
 const requestMethods = ['GET', 'POST', 'PUT', 'DELETE', 'PATCH', 'HEAD', 'OPTIONS', 'TRACE', 'CONNECT']
 
 function checkHTTP({ port, target, method, delay, replace, patch }: FieldValues, ctx: z.RefinementCtx) {

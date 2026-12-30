@@ -303,7 +303,7 @@ export default function Templates() {
           title={<T id="templates.deleteTitle" values={{ name: removing.namespace + '/' + removing.name }} />}
           description={<T id="templates.deleteHint" />}
           confirmText={<T id="common.delete" />}
-          confirmButtonProps={{ color: 'danger' }}
+          danger
           onClose={() => setRemoving(undefined)}
           onConfirm={async () => {
             try {

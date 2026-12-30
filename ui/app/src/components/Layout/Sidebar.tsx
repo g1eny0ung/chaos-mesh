@@ -30,7 +30,6 @@ import ListSubheader from '@mui/joy/ListSubheader'
 import Sheet from '@mui/joy/Sheet'
 import Tooltip from '@mui/joy/Tooltip'
 import Typography from '@mui/joy/Typography'
-import useMediaQuery from '@mui/material/useMediaQuery'
 import { useQuery } from '@tanstack/react-query'
 import GoogleIcon from '@thesvg/react/google'
 import {
@@ -59,6 +58,7 @@ import GlobalSearch from '@/components/GlobalSearch'
 
 import LS from '@/lib/localStorage'
 import { useLogout } from '@/lib/useLogout'
+import useMediaQuery from '@/lib/useMediaQuery'
 
 import logoMiniWhite from '@/images/logo-mini-white.svg'
 import logoMini from '@/images/logo-mini.svg'

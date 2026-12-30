@@ -10,7 +10,7 @@ export const data = [
     value: '',
     helperText: 'DiskName indicates the name of the disk. Needed in disk-detach.',
     required: true,
-    when: "action=='disk-detach'",
+    when: ['disk-detach'],
   },
   {
     field: 'number',
@@ -18,7 +18,7 @@ export const data = [
     value: '',
     helperText: 'LUN indicates the Logical Unit Number of the data disk. Needed in disk-detach.',
     required: true,
-    when: "action=='disk-detach'",
+    when: ['disk-detach'],
   },
   {
     field: 'text',

@@ -59,7 +59,7 @@ function queryFilters(draft: FilterDraft): EventPageFilters {
 function EventsForNamespace({ filtersKey }: { filtersKey: string }) {
   const fixedNamespace = useNamespace()
   const [search, setSearch] = useSearchParams()
-  const [initialFilters] = useState(() => readFilters(search))
+  const initialFilters = readFilters(search)
   const [params, setParams] = useState<EventPageParams>(() => ({
     ...queryFilters(initialFilters),
     page: 1,

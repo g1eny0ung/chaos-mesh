@@ -259,7 +259,7 @@ GCP and generic OIDC authentication are configured under `dashboard.gcpSecurityM
 
 For Google OAuth, keep `dashboard.securityMode` enabled and set `dashboard.rootUrl` to the Dashboard's public HTTPS URL. HTTP is supported for loopback development. Register `<rootUrl>/api/auth/gcp/callback` as the authorized redirect URI in Google Cloud.
 
-The Dashboard stores Google login sessions in its database. If you run multiple Dashboard replicas, configure them to use the same external database and Google OAuth client credentials. To retain sessions across Pod replacement with the default SQLite database, enable `dashboard.persistentVolume.enabled`. Google sessions expire after 24 hours and require a new sign-in after rotating the OAuth client secret.
+The Dashboard stores Google OAuth and OIDC browser sessions in its database. Sessions expire after 24 hours. Rotating a provider's client secret requires users of that provider to sign in again. If you run multiple Dashboard replicas, configure them to share an external database and use the same client credentials for each provider. To retain sessions across Pod replacement with the default SQLite database, enable `dashboard.persistentVolume.enabled`.
 
 To keep the client ID and issuer URL in values while reading the client secret from a custom Secret key, use `dashboard.envFollowKubernetesPattern`:
 

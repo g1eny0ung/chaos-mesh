@@ -96,25 +96,23 @@ export default function NodeDialog({
         </Box>
       }
       onClose={onClose}
-      modalDialogProps={{
-        sx: {
-          width: 720,
-          bgcolor: 'background.surface',
-          '--ModalClose-inset': { xs: '6px', sm: '14px' },
-          [`& .${modalCloseClasses.root}`]: { width: 44, height: 44 },
-          [`& .${dialogTitleClasses.root}`]: {
-            pl: { xs: 2, sm: 3 },
-            pr: { xs: 7, sm: 8 },
-            pt: { xs: 2, sm: 3 },
-            pb: path.length > 1 ? 0.5 : 2,
-          },
-          [`& .${dialogContentClasses.root}`]: { px: { xs: 2, sm: 3 }, pb: { xs: 2, sm: 3 } },
-          // Keep navigation in place while the selected panel grows downwards.
-          '--node-dialog-top': node ? 'max(16px, 50dvh - 18rem)' : 'max(16px, 50dvh - 12rem)',
-          top: 'var(--node-dialog-top)',
-          transform: 'translateX(-50%)',
-          maxHeight: 'min(43rem, 100dvh - var(--node-dialog-top) - 16px)',
+      sx={{
+        width: 720,
+        bgcolor: 'background.surface',
+        '--ModalClose-inset': { xs: '6px', sm: '14px' },
+        [`& .${modalCloseClasses.root}`]: { width: 44, height: 44 },
+        [`& .${dialogTitleClasses.root}`]: {
+          pl: { xs: 2, sm: 3 },
+          pr: { xs: 7, sm: 8 },
+          pt: { xs: 2, sm: 3 },
+          pb: path.length > 1 ? 0.5 : 2,
         },
+        [`& .${dialogContentClasses.root}`]: { px: { xs: 2, sm: 3 }, pb: { xs: 2, sm: 3 } },
+        // Keep navigation in place while the selected panel grows downwards.
+        '--node-dialog-top': node ? 'max(16px, 50dvh - 18rem)' : 'max(16px, 50dvh - 12rem)',
+        top: 'var(--node-dialog-top)',
+        transform: 'translateX(-50%)',
+        maxHeight: 'min(43rem, 100dvh - var(--node-dialog-top) - 16px)',
       }}
     >
       <Stack sx={{ gap: 1, minHeight: 0 }}>

@@ -21,7 +21,7 @@ const UI_FORM_DEFAULT = /\+ui:form:default=([^\s]*)/
 const UI_FORM_REQUIRED = /\+ui:form:required(?=\s|$)/
 const UI_FORM_MULTILINE = /\+ui:form:multiline(?=\s|$)/
 const UI_FORM_LIMIT = /\+ui:form:(minimum|maximum)=([^\s]*)/g
-const UI_FORM_WHEN = /\+ui:form:when=([^\n]+?)(?=\s+\+|\n|$)/
+const UI_FORM_WHEN = /\+ui:form:when\b(?:[ \t]*=([^\n]*?)(?=\s+\+[a-zA-Z]|\n|$))?/
 
 export function getUIFormEnum(s) {
   const matched = s.match(UI_FORM_ENUM) || s.match(KUBEBUILDER_VALIDATION_ENUM)
@@ -69,7 +69,14 @@ export function getUIFormRules(comment, schema, label) {
 }
 
 export function getUIFormWhen(s) {
-  return s.match(UI_FORM_WHEN)?.[1].trim() || false
+  const marker = s.match(UI_FORM_WHEN)
+  if (!marker) return false
+
+  return (marker[1] ?? '').split('||').map((condition) => {
+    const match = condition.trim().match(/^action\s*==\s*'([\w-]+)'$/)
+    if (!match) throw new Error('Unsupported +ui:form:when expression: ' + marker[0])
+    return match[1]
+  })
 }
 
 export function isUIFormIgnore(s) {

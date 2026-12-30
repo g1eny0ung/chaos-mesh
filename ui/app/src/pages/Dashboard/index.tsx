@@ -20,13 +20,14 @@ import { useReadAccess } from '@/api/readAccess'
 import { useGetExperiments, useGetSchedules, useGetWorkflows } from '@/openapi'
 import { getTutorialCardVisibility, setTutorialCardVisibility } from '@/utils/tutorial'
 import { Box, Stack, Typography } from '@mui/joy'
-import useMediaQuery from '@mui/material/useMediaQuery'
 import { ClockIcon, FlaskConicalIcon, WorkflowIcon } from 'lucide-react'
 import { useState } from 'react'
 
 import { sidebarRailBreakpoint } from '@/components/Layout/breakpoints'
 import ReadError from '@/components/ReadError'
 import { T } from '@/components/T'
+
+import useMediaQuery from '@/lib/useMediaQuery'
 
 import ActivityTimeline from './ActivityTimeline'
 import ResourceCard, { compactCards } from './ResourceCard'

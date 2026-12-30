@@ -26,13 +26,13 @@ import { T } from '@/components/T'
 
 interface TargetsTableProps {
   env: Env
-  scope?: string
+  scope: string
   data: (TypesPod & TypesPhysicalMachine)[]
 }
 
 const targetKey = ({ namespace, name }: TypesPod | TypesPhysicalMachine) => `${namespace}:${name}`
 
-export default function TargetsTable({ env, scope = 'scope', data }: TargetsTableProps) {
+export default function TargetsTable({ env, scope, data }: TargetsTableProps) {
   const intl = useIntl()
   const { setAlert } = useComponentActions()
   const { setValue } = useFormContext()

@@ -137,7 +137,7 @@ export const data = [
         format: 'int32',
       },
     ],
-    when: "action=='attrOverride'",
+    when: ['attrOverride'],
   },
   {
     field: 'label',
@@ -152,7 +152,7 @@ export const data = [
     value: '',
     helperText:
       'Delay defines the value of I/O chaos action delay. A delay string is a possibly signed sequence of decimal numbers, each with optional fraction and a unit suffix, such as "300ms". Valid time units are "ns", "us" (or "µs"), "ms", "s", "m", "h".',
-    when: "action=='latency'",
+    when: ['latency'],
   },
   {
     field: 'number',
@@ -163,7 +163,7 @@ export const data = [
     required: true,
     minimum: 1,
     maximum: 4294967295,
-    when: "action=='fault'",
+    when: ['fault'],
     format: 'int32',
   },
   {
@@ -235,7 +235,7 @@ export const data = [
         format: 'int64',
       },
     ],
-    when: "action=='mistake'",
+    when: ['mistake'],
   },
   {
     field: 'text',

@@ -14,18 +14,19 @@
  * limitations under the License.
  *
  */
-import styles from '@/icons.module.css'
-import MicrosoftAzureIcon from '@thesvg/react/microsoft-azure'
-import { useId } from 'react'
+import { useMemo, useSyncExternalStore } from 'react'
 
-export default function AzureIcon() {
-  const id = useId()
-  return (
-    <svg className={styles.brand} aria-hidden viewBox="0 0 24 24">
-      <mask id={id}>
-        <MicrosoftAzureIcon className={styles.azure} />
-      </mask>
-      <rect width="24" height="24" fill="currentColor" mask={`url(#${id})`} />
-    </svg>
-  )
+export default function useMediaQuery(query: string) {
+  const { subscribe, getSnapshot } = useMemo(() => {
+    const media = window.matchMedia(query)
+    return {
+      subscribe(listener: () => void) {
+        media.addEventListener('change', listener)
+        return () => media.removeEventListener('change', listener)
+      },
+      getSnapshot: () => media.matches,
+    }
+  }, [query])
+
+  return useSyncExternalStore(subscribe, getSnapshot)
 }

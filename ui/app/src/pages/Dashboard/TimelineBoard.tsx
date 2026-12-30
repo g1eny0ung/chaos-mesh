@@ -203,7 +203,7 @@ function Inspector({ lane, window, points, selected, onSelect, onClose, onZoom }
   )
 }
 
-type Selection = { laneId: string; id: string; at?: number }
+type Selection = { laneId: string; id: string }
 
 interface RowProps {
   lane: TimelineLane
@@ -222,7 +222,7 @@ const TimelineRow = memo(function TimelineRow({ lane, window, width, selected, o
   const activeGroup = selected ? groups.find((group) => group.some((p) => p.id === selected)) : undefined
   function select(markId: string) {
     if (markId === selected) return onSelect()
-    onSelect({ laneId: id, id: markId, at: points.find((p) => p.id === markId)?.at })
+    onSelect({ laneId: id, id: markId })
   }
   const title = name || kind || intl.formatMessage({ id: 'dashboard.timeline.otherEvents' })
   return (
@@ -297,6 +297,10 @@ export default function TimelineBoard({ lanes, window, onZoom }: TimelineProps &
   const heading = useId()
   const [width, setWidth] = useState(0)
   const [selection, setSelection] = useState<Selection>()
+  const selectedAt =
+    selection &&
+    lanes.find((lane) => lane.id === selection.laneId)?.points.find((point) => point.id === selection.id)?.at
+
   useLayoutEffect(() => {
     const scale = axis.current!
     const observer = new ResizeObserver(([entry]) => setWidth(entry.contentRect.width))
@@ -322,9 +326,9 @@ export default function TimelineBoard({ lanes, window, onZoom }: TimelineProps &
   )
 
   useLayoutEffect(() => {
-    showTime(selection?.at)
+    showTime(selectedAt)
     if (selection) board.current?.querySelector('.timeline-inspector')?.scrollIntoView({ block: 'nearest' })
-  }, [selection, showTime])
+  }, [selection, selectedAt, showTime])
 
   const select = useCallback((next?: Selection) => {
     if (!next)
@@ -334,7 +338,7 @@ export default function TimelineBoard({ lanes, window, onZoom }: TimelineProps &
 
   function aim(event: MouseEvent<HTMLDivElement>) {
     const x = event.clientX - axis.current!.getBoundingClientRect().left
-    if (x < 0 || x > width || (event.target as Element).closest('.timeline-inspector')) return showTime(selection?.at)
+    if (x < 0 || x > width || (event.target as Element).closest('.timeline-inspector')) return showTime(selectedAt)
     showTime(window.start + ((window.end - window.start) * x) / width)
   }
   const ticks = axisTicks(window, width)
@@ -346,7 +350,7 @@ export default function TimelineBoard({ lanes, window, onZoom }: TimelineProps &
       tabIndex={0}
       aria-labelledby={heading}
       onMouseMove={aim}
-      onMouseLeave={() => showTime(selection?.at)}
+      onMouseLeave={() => showTime(selectedAt)}
       onKeyDown={(event) => {
         if (event.key === 'Escape' && selection) {
           event.preventDefault()

@@ -20,6 +20,8 @@ import { useQuery } from '@tanstack/react-query'
 
 import type { SelectorSpec } from '@/lib/selectorSpec'
 
+import { parseModeValue } from './schema'
+
 export function useTargets(env: Env, spec: SelectorSpec, enabled: boolean) {
   return useQuery({
     queryKey: ['selector-targets', env, spec],
@@ -35,11 +37,7 @@ export function estimateSelection(count: number, mode: string, value?: string | 
   if (mode === 'all') return count
   if (mode === 'one') return Math.min(count, 1)
 
-  const text = String(value ?? '').trim()
-  const amount = Number(text)
-  if (!/^\+?\d+$/.test(text) || !Number.isSafeInteger(amount) || amount <= 0) return
-  if (mode === 'fixed') return Math.min(count, amount)
-  if ((mode === 'fixed-percent' || mode === 'random-max-percent') && amount <= 100) {
-    return Math.ceil((count * amount) / 100)
-  }
+  const amount = parseModeValue(mode, String(value ?? '').trim())
+  if (amount === undefined) return
+  return mode === 'fixed' ? Math.min(count, amount) : Math.ceil((count * amount) / 100)
 }

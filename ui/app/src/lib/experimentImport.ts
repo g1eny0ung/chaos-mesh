@@ -25,15 +25,16 @@ import { kubernetesActionForm } from '@/components/AutoForm/kubernetesActionForm
 import { kubernetesParameterSchema } from '@/components/AutoForm/kubernetesValidation'
 import { checkNetemInput } from '@/components/AutoForm/netem'
 import { statusCheckSchema } from '@/components/AutoForm/validation'
+import { scopeSchema } from '@/components/Scope/schema'
 
 import { parseSchedule } from './cron'
+import { isPositiveDuration, validDuration } from './duration'
 import { experimentDefinition, workflowExperiment } from './experimentCatalog'
 import { parseSubmit, parseYAML } from './experimentForm'
-import { base64Pattern, decodeKubernetesSpec, normalizeStressngArguments } from './kubernetesSpec'
+import { decodeKubernetesSpec } from './kubernetesSpec'
 import { checkPhysicalMachineInput, decodePhysicalMachineSpec } from './physicalMachineSpec'
 import { readResourceMetadata } from './resourceMetadata'
-import { isPositiveDuration, validDuration } from './scheduleExpression'
-import { decodeSelector, selectorIssue, takesExpressionValues } from './selectorSpec'
+import { type SelectorForm, selectorIssue } from './selectorSpec'
 import { loadYaml } from './yaml'
 
 type Fields = Record<string, any>
@@ -49,7 +50,6 @@ interface Schema {
   minimum?: number
   maximum?: number
   minLength?: number
-  maxLength?: number
   exclusiveMinimum?: boolean
   pattern?: string
   format?: string
@@ -78,6 +78,13 @@ function validateSchema(value: unknown, schema: Schema, path: string) {
   if (value === null && schema.nullable) return
   if (schema.type === 'object') {
     const fields = object(value, path)
+    if (schema.properties?.mode) {
+      if (typeof fields.mode === 'string') fields.mode = fields.mode.trim()
+      if (typeof fields.value === 'string') {
+        fields.value = fields.value.trim()
+        if (!fields.value) delete fields.value
+      }
+    }
     for (const key of schema.required ?? []) {
       if (!Object.hasOwn(fields, key)) invalid(`${path}.${key}`, translate('yamlImport.missing'))
     }
@@ -110,14 +117,9 @@ function validateSchema(value: unknown, schema: Schema, path: string) {
   }
   if (schema.enum && !schema.enum.includes(value as string))
     invalid(path, translate('yamlImport.oneOf', { choices: schema.enum.join(', ') }))
-  if (
-    typeof value === 'string' &&
-    ((schema.minLength !== undefined && value.length < schema.minLength) ||
-      (schema.maxLength !== undefined && value.length > schema.maxLength))
-  )
+  if (typeof value === 'string' && schema.minLength !== undefined && value.length < schema.minLength)
     invalid(path, translate('yamlImport.format'))
   if (schema.pattern && !new RegExp(schema.pattern).test(value as string)) invalid(path, translate('yamlImport.format'))
-  if (schema.format === 'byte' && !base64Pattern.test(value as string)) invalid(path, translate('yamlImport.base64'))
 }
 
 function readMetadata(value: unknown) {
@@ -126,37 +128,36 @@ function readMetadata(value: unknown) {
   return { ...metadata, name: metadata.name, namespace: metadata.namespace ?? 'default' }
 }
 
-function validateScope(spec: Fields, host: boolean, path: string, namespace?: string) {
-  const { selector, mode, value } = spec
-  if (
-    ['fixed', 'fixed-percent', 'random-max-percent'].includes(mode) &&
-    (!/^\+?\d+$/.test(value?.trim() ?? '') || Number(value) <= 0 || (mode !== 'fixed' && Number(value) > 100))
-  ) {
-    invalid(`${path}.value`, mode === 'fixed' ? translate('validation.positive') : translate('validation.percentRange'))
-  }
+function validateScope(
+  spec: Fields,
+  selector: SelectorForm | undefined,
+  host: boolean,
+  path: string,
+  namespace?: string,
+) {
+  validateForm(scopeSchema(), spec, path)
+  if (typeof spec.value === 'string' && spec.value.trim()) spec.value = spec.value.trim()
   if (host && spec.address?.length) {
-    if (Object.values(selector ?? {}).some((field) => Object.keys(field as object).length))
+    if (Object.values(spec.selector ?? {}).some((field) => Object.keys(field as object).length))
       invalid(`${path}.selector`, translate('yamlImport.exclusive'))
     if (spec.address.some((address: string) => !address.trim()))
       invalid(`${path}.address`, translate('yamlImport.blank'))
+    spec.address = spec.address.map((address: string) => address.trim())
     return
   }
   if (!selector) invalid(`${path}.selector`, translate('yamlImport.selector'))
-  if (namespace && !host && !selector.namespaces?.length && !Object.keys(selector.pods ?? {}).length)
-    selector.namespaces = [namespace]
-  for (const [i, expr] of (selector.expressionSelectors ?? []).entries()) {
-    const at = `${path}.selector.expressionSelectors[${i}]`
-    if (!expr.key.trim()) invalid(`${at}.key`, translate('yamlImport.label'))
-    if (!['In', 'NotIn', 'Exists', 'DoesNotExist'].includes(expr.operator))
-      invalid(`${at}.operator`, translate('yamlImport.operator'))
-    if (takesExpressionValues(expr.operator) !== Boolean(expr.values?.length))
-      invalid(`${at}.values`, translate('yamlImport.values'))
+  if (namespace && !host && !selector.namespaces?.length && !Object.keys(spec.selector.pods ?? {}).length) {
+    spec.selector.namespaces = [namespace]
+    selector.namespaces = spec.selector.namespaces
   }
-  const env = host ? 'physic' : 'k8s'
-  const issue = selectorIssue(env, decodeSelector(env, selector))
+  const issue = selectorIssue(host ? 'physic' : 'k8s', selector)
   // A workflow selector can inherit the namespace at submission.
-  if (issue && (namespace || issue.message !== 'namespaceError'))
-    invalid(`${path}.selector.${issue.key}`, translate('yamlImport.selection'))
+  if (!issue || (!namespace && issue.message === 'namespaceError')) return
+  if ('field' in issue) {
+    const at = `${path}.selector.${issue.key}[${issue.index}].${issue.field}`
+    invalid(at, translate('yamlImport.' + (issue.field === 'key' ? 'label' : issue.field)))
+  }
+  invalid(`${path}.selector.${issue.key}`, translate('yamlImport.selection'))
 }
 
 function validateForm(schema: z.ZodType, values: Fields, path: string) {
@@ -194,8 +195,14 @@ export function validateWorkflowStatusCheck(check: Fields, path: string) {
   validateForm(statusCheckSchema, check, path)
 }
 
-function validateExperiment(kind: string, spec: Fields, path: string, namespace?: string) {
-  const definition = experimentDefinition(kind)!
+function validateExperiment(
+  kind: string,
+  definition: NonNullable<ReturnType<typeof experimentDefinition>>,
+  spec: Fields,
+  values: Fields,
+  path: string,
+  namespace?: string,
+) {
   const host = kind === 'PhysicalMachineChaos'
   if (host) {
     if (!spec[spec.action]) invalid(`${path}.${spec.action}`, translate('yamlImport.parameters'))
@@ -209,8 +216,9 @@ function validateExperiment(kind: string, spec: Fields, path: string, namespace?
     }
   }
   if (kind === 'NetworkChaos') checkNetemInput(spec, path)
-  if (definition.hasSelector) validateScope(spec, host, path, namespace)
-  if (kind === 'NetworkChaos' && spec.target) validateScope(spec.target, false, `${path}.target`, namespace)
+  if (definition.hasSelector) validateScope(spec, values.selector, host, path, namespace)
+  if (kind === 'NetworkChaos' && spec.target)
+    validateScope(spec.target, values.target.selector, false, `${path}.target`, namespace)
   const validRunDuration = host ? isPositiveDuration : validDuration
   if (spec.duration && !validRunDuration(spec.duration))
     invalid(`${path}.duration`, translate(host ? 'validation.positiveDuration' : 'yamlImport.duration'))
@@ -242,18 +250,17 @@ export function validateWorkflowExperiment(template: V1alpha1Template, path: str
     validateSchema(spec, __CHAOS_SCHEDULE_SPEC__.properties![field], specPath)
     if (spec.duration != null) invalid(`${specPath}.duration`, translate('yamlImport.workflowDuration'))
   }
-  if (kind === 'PhysicalMachineChaos') checkPhysicalMachineInput(spec, true, specPath)
-  validateExperiment(kind, spec, specPath)
   let values: Fields
   if (kind === 'PhysicalMachineChaos') {
-    validateAction(kind, spec, specPath)
+    checkPhysicalMachineInput(spec, true, specPath)
     const params = decodePhysicalMachineSpec(spec)
     values = { ...params.scope, ...params.spec }
   } else {
     values = decodeKubernetesSpec(kind, spec)
-    validateAction(kind, values, specPath)
-    if (kind === 'JVMChaos') values.ruleName = spec?.name
   }
+  validateExperiment(kind, experimentDefinition(kind)!, spec, values, specPath)
+  validateAction(kind, kind === 'PhysicalMachineChaos' ? spec : values, specPath)
+  if (kind === 'JVMChaos') values.ruleName = spec?.name
   return { field: scheduled ? 'schedule' : field, kind, values }
 }
 
@@ -288,13 +295,14 @@ export function parseExperimentImport(source: string, options: Options) {
   if (scheduled) validateSchedule(outer, field, 'spec')
   else validateSchema(outer, __CHAOS_SCHEDULE_SPEC__.properties![field], path)
   const spec = scheduled ? outer[field] : outer
-  if (kind === 'StressChaos') normalizeStressngArguments(spec)
   const metadata = readMetadata(doc.metadata)
   const host = kind === 'PhysicalMachineChaos'
-  validateExperiment(kind, spec, path, metadata.namespace)
   const resource = { apiVersion: doc.apiVersion, kind: doc.kind, metadata, spec: outer }
   const parsed = parseYAML(resource)
   const { basic, spec: parameters } = parsed.data
+  validateExperiment(kind, definition, spec, { ...basic.spec, ...parameters }, path, metadata.namespace)
+  // Compare the original fields against the same normalized arguments shown in the form.
+  if (kind === 'StressChaos' && 'stressngStressors' in spec) spec.stressngStressors = parameters.stressngStressors
   const form = host ? undefined : kubernetesActionForm(kind, spec.action, parameters)
   if (form) {
     const editable = new Set([...form.fields, ...form.additional].map(({ label }) => label))
@@ -310,7 +318,6 @@ export function parseExperimentImport(source: string, options: Options) {
   const initial = form?.initial ?? parameters
   validateAction(kind, initial, path, form)
   const output = parseSubmit(
-    parsed.env,
     kind,
     {
       metadata: basic.metadata,

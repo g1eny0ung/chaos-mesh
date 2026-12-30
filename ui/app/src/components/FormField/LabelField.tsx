@@ -16,8 +16,8 @@
  */
 import AutocompleteField, { AutocompleteFieldProps } from './AutocompleteField'
 
-const LabelField: ReactFCWithChildren<Omit<AutocompleteFieldProps, 'freeSolo' | 'multiple' | 'options'>> = (props) => {
-  return <AutocompleteField freeSolo multiple options={[]} {...props} />
+const LabelField: ReactFCWithChildren<Omit<AutocompleteFieldProps, 'freeSolo' | 'options'>> = (props) => {
+  return <AutocompleteField freeSolo options={[]} {...props} />
 }
 
 export default LabelField

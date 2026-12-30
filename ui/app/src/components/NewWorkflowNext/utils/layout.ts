@@ -141,7 +141,7 @@ export function stepPath(step: WorkflowStep, byId: Map<string, WorkflowStep>) {
   return path
 }
 
-export function layoutWorkflow(steps: WorkflowStep[], links: Edge[], vertical: boolean) {
+function layoutWorkflow(steps: WorkflowStep[], links: Edge[], vertical: boolean) {
   const { byId, children, next, chains } = executionOrder(steps, links)
   const size = stepSize(vertical)
   const stepGap = vertical ? 48 : 64

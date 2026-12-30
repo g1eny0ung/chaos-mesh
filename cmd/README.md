@@ -11,7 +11,7 @@ The `cmd/` directory contains executable entry points and repository development
 | `chaos-daemon-helper/` | Builds `cdh`, a small Cobra command executed by Chaos Daemon inside another namespace or cgroup. | `make images/chaos-daemon/bin/cdh`; included in `make image-chaos-daemon` |
 | `chaos-dashboard/` | Starts the dashboard API server, persistence layer, collectors, and TTL controllers through Uber Fx. Its `main.go` also contains the root Swagger annotations. | `make local/chaos-dashboard` or `make image-chaos-dashboard` |
 | `watchmaker/` | Builds a Linux-specific helper for process time skew. The Darwin entry point only reports that the platform is unsupported. | `make watchmaker` |
-| `chaos-builder/` | Scans markers on `api/v1alpha1` types and generates API helpers, tests, workflow/schedule registration, and a frontend type map. | `make chaos-build`; normally invoked through `make generate` |
+| `chaos-builder/` | Scans markers on `api/v1alpha1` types and generates API helpers, tests, and registration files for workflows and schedules. | `make chaos-build`; normally invoked through `make generate` |
 | `generate-makefile/` | Generates the three root Makefiles for local binaries, product binaries, and container images from checked-in recipe definitions. | `make generate-makefile` |
 
 The binaries shipped in product images are `chaos-controller-manager`, `chaos-daemon`, `cdh`, and `chaos-dashboard`. `watchmaker` is a specialized runtime helper. `chaos-builder` and `generate-makefile` are repository development tools and are not deployed as Chaos Mesh services.
@@ -83,7 +83,7 @@ Chaos Daemon and the Linux implementation of watchmaker depend on Linux faciliti
 `chaos-builder` scans `api/v1alpha1` for `+chaos-mesh:*` markers and writes:
 
 - `api/v1alpha1/zz_generated.chaosmesh.go` and its generated tests;
-- workflow and schedule registration files under `api/v1alpha1/`;
+- workflow and schedule registration files under `api/v1alpha1/`.
 
 Run it from the repository root through Make so its relative input and output paths resolve correctly:
 

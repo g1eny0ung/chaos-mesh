@@ -16,6 +16,7 @@
 package archive
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 	"reflect"
@@ -503,7 +504,13 @@ func (s *Service) deleteSchedule(c *gin.Context) {
 // @Failure 500 {object} u.APIError
 // @Router /archives/schedules [delete]
 func (s *Service) batchDeleteSchedule(c *gin.Context) {
-	s.batchDeleteByKind(c, v1alpha1.KindSchedule)
+	s.batchDeleteArchives(c, func(ctx context.Context, uid string) (string, string, error) {
+		meta, err := s.scheduleStore.FindMetaByUID(ctx, uid)
+		if err != nil {
+			return "", "", err
+		}
+		return meta.UID, meta.Namespace, nil
+	}, s.scheduleStore.DeleteByUIDs)
 }
 
 // @Summary Get archived workflow.
@@ -660,10 +667,20 @@ func (s *Service) deleteWorkflow(c *gin.Context) {
 // @Failure 500 {object} u.APIError
 // @Router /archives/workflows [delete]
 func (s *Service) batchDeleteWorkflow(c *gin.Context) {
-	s.batchDeleteByKind(c, v1alpha1.KindWorkflow)
+	s.batchDeleteArchives(c, func(ctx context.Context, uid string) (string, string, error) {
+		meta, err := s.workflowStore.FindMetaByUID(ctx, uid)
+		if err != nil {
+			return "", "", err
+		}
+		return meta.UID, meta.Namespace, nil
+	}, s.workflowStore.DeleteByUIDs)
 }
 
-func (s *Service) batchDeleteByKind(c *gin.Context, kind string) {
+func (s *Service) batchDeleteArchives(
+	c *gin.Context,
+	find func(context.Context, string) (string, string, error),
+	deleteByUIDs func(context.Context, []string) error,
+) {
 	uids := c.Query("uids")
 	if uids == "" {
 		if !s.authorizeArchives(c) {
@@ -676,25 +693,7 @@ func (s *Service) batchDeleteByKind(c *gin.Context, kind string) {
 	var uidSlice []string
 	namespaces := sets.New[string]()
 	for uid := range strings.SplitSeq(uids, ",") {
-		var recordUID, namespace string
-		var err error
-		switch kind {
-		case v1alpha1.KindSchedule:
-			var record *core.Schedule
-			record, err = s.scheduleStore.FindByUID(ctx, uid)
-			if err == nil {
-				recordUID, namespace = record.UID, record.Namespace
-			}
-		case v1alpha1.KindWorkflow:
-			var record *core.WorkflowEntity
-			record, err = s.workflowStore.FindByUID(ctx, uid)
-			if err == nil {
-				recordUID, namespace = record.UID, record.Namespace
-			}
-		default:
-			u.SetAPIError(c, u.ErrInternalServer.NewWithNoMessage())
-			return
-		}
+		recordUID, namespace, err := find(ctx, uid)
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			continue
 		}
@@ -720,14 +719,7 @@ func (s *Service) batchDeleteByKind(c *gin.Context, kind string) {
 		u.SetAPIError(c, u.ErrInternalServer.WrapWithNoMessage(err))
 		return
 	}
-	var err error
-	switch kind {
-	case v1alpha1.KindSchedule:
-		err = s.scheduleStore.DeleteByUIDs(ctx, uidSlice)
-	case v1alpha1.KindWorkflow:
-		err = s.workflowStore.DeleteByUIDs(ctx, uidSlice)
-	}
-	if err != nil {
+	if err := deleteByUIDs(ctx, uidSlice); err != nil {
 		u.SetAPIError(c, u.ErrInternalServer.WrapWithNoMessage(err))
 		return
 	}

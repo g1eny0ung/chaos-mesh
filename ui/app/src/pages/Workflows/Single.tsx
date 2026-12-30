@@ -87,13 +87,10 @@ export default function Single() {
     setConfirm({
       title: `${i18n('archives.single', intl)} ${workflow?.name}`,
       description: i18n('common.archiveDesc', intl),
-      handle: () => {
-        deleteWorkflows({ uid: uuid! })
-          .then(() => {
-            setAlert({ type: 'success', message: i18n('confirm.success.archive', intl) })
-            navigate('/workflows')
-          })
-          .catch(console.error)
+      handle: async () => {
+        await deleteWorkflows({ uid: uuid! })
+        setAlert({ type: 'success', message: i18n('confirm.success.archive', intl) })
+        navigate('/workflows')
       },
     })
 
@@ -125,7 +122,7 @@ export default function Single() {
         >
           <ScheduleWorkflow key={uuid} workflow={workflow} />
           <Button size="sm" variant="soft" color="neutral" startDecorator={<ArchiveIcon />} onClick={handleArchive}>
-            {i18n('archives.single')}
+            <T id="archives.single" />
           </Button>
         </ResourceDetailHeader>
         <ResourceDetailContent

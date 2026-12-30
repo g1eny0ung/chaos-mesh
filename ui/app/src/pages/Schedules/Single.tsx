@@ -70,17 +70,14 @@ const Single = () => {
         action === 'pause' && schedule!.kind === 'Workflow' ? 'schedules.pauseWorkflow' : `common.${action}Desc`,
         intl,
       ),
-      handle: () => {
-        mutate({ uid: uuid! })
-          .then(() => {
-            setAlert({ type: 'success', message: i18n(`confirm.success.${action}`, intl) })
-            if (action === 'archive') {
-              navigate('/schedules')
-            } else {
-              refetch()
-            }
-          })
-          .catch(console.error)
+      handle: async () => {
+        await mutate({ uid: uuid! })
+        setAlert({ type: 'success', message: i18n(`confirm.success.${action}`, intl) })
+        if (action === 'archive') {
+          navigate('/schedules')
+        } else {
+          await refetch()
+        }
       },
     })
   }

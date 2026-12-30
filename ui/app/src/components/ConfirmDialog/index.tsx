@@ -14,7 +14,6 @@
  * limitations under the License.
  */
 import { Button, DialogActions, Typography } from '@mui/joy'
-import type { ButtonProps } from '@mui/joy'
 import { useState } from 'react'
 
 import AppDialog from '@/components/AppDialog'
@@ -25,22 +24,12 @@ interface ConfirmDialogProps {
   onClose: () => void
   title: React.ReactNode
   description?: React.ReactNode
-  cancelText?: React.ReactNode
   confirmText?: React.ReactNode
-  confirmButtonProps?: Omit<ButtonProps, 'children' | 'loading' | 'onClick'>
+  danger?: boolean
   onConfirm: () => void | Promise<void>
 }
 
-const ConfirmDialog = ({
-  open,
-  onClose,
-  title,
-  description,
-  cancelText,
-  confirmText,
-  confirmButtonProps,
-  onConfirm,
-}: ConfirmDialogProps) => {
+const ConfirmDialog = ({ open, onClose, title, description, confirmText, danger, onConfirm }: ConfirmDialogProps) => {
   const [confirming, setConfirming] = useState(false)
 
   const handleClose = () => {
@@ -71,15 +60,9 @@ const ConfirmDialog = ({
       )}
       <DialogActions orientation="horizontal" sx={{ justifyContent: 'flex-end', px: 0, pb: 0, pt: 2 }}>
         <Button size="sm" variant="soft" color="neutral" disabled={confirming} autoFocus onClick={handleClose}>
-          {cancelText ?? <T id="common.cancel" />}
+          <T id="common.cancel" />
         </Button>
-        <Button
-          {...confirmButtonProps}
-          size={confirmButtonProps?.size ?? 'sm'}
-          color={confirmButtonProps?.color ?? 'primary'}
-          loading={confirming}
-          onClick={handleConfirm}
-        >
+        <Button size="sm" color={danger ? 'danger' : 'primary'} loading={confirming} onClick={handleConfirm}>
           {confirmText ?? <T id="common.confirm" />}
         </Button>
       </DialogActions>

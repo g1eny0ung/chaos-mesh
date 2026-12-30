@@ -27,21 +27,28 @@ import { Alert, Option, Stack, Typography } from '@mui/joy'
 import { useQuery } from '@tanstack/react-query'
 import { ScanSearchIcon } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
-import { get, useFormContext, useFormState, useWatch } from 'react-hook-form'
+import { type FieldError, get, useFormContext, useFormState, useWatch } from 'react-hook-form'
 import { useIntl } from 'react-intl'
 
-import { podPhases } from '@/components/AutoForm/data'
 import { AutocompleteField, LabelField, SelectField } from '@/components/FormField'
 import { FormSection, SectionToggle } from '@/components/FormField/FormSection'
 import { T } from '@/components/T'
 
-import { type SelectorForm, encodeSelector, fieldsForSelector, selectorIssue, selectorLabel } from '@/lib/selectorSpec'
-import { objToArrBySep } from '@/lib/utils'
+import {
+  type SelectorForm,
+  encodeSelector,
+  fieldsForSelector,
+  objToArrBySep,
+  selectorIssue,
+  selectorLabel,
+} from '@/lib/selectorSpec'
 
 import Expressions from './Expressions'
 import Mode from './Mode'
 import TargetsTable from './TargetsTable'
 import { estimateSelection, useTargets } from './impact'
+
+const podPhases = ['Pending', 'Running', 'Succeeded', 'Failed', 'Unknown']
 
 interface ScopeProps {
   env: Env
@@ -49,8 +56,7 @@ interface ScopeProps {
   remoteCluster?: string
   autoSelectNamespace?: boolean
   configuration?: boolean
-  scope?: string
-  modeScope?: string
+  prefix?: string
 }
 
 export function RemoteTargetNotice({ cluster }: { cluster: string }) {
@@ -61,21 +67,14 @@ export function RemoteTargetNotice({ cluster }: { cluster: string }) {
   )
 }
 
-function Scope({
-  env,
-  namespaces,
-  remoteCluster,
-  scope = 'selector',
-  modeScope = '',
-  autoSelectNamespace = true,
-  configuration,
-}: ScopeProps) {
+function Scope({ env, namespaces, remoteCluster, prefix = '', autoSelectNamespace = true, configuration }: ScopeProps) {
   const intl = useIntl()
   const { getValues, setValue, trigger } = useFormContext()
+  const path = prefix ? prefix + '.' : ''
+  const scope = path + 'selector'
   const { defaultValues, errors, submitCount, touchedFields } = useFormState({ name: scope })
   const form: SelectorForm = useWatch({ name: scope }) ?? {}
-  const prefix = modeScope ? modeScope + '.' : ''
-  const [mode, value] = useWatch({ name: [prefix + 'mode', prefix + 'value'] })
+  const [mode, value] = useWatch({ name: [path + 'mode', path + 'value'] })
   const enableKubeSystemNS = useSettingStore((state) => state.enableKubeSystemNS)
   const initialSelector: SelectorForm = get(defaultValues, scope) ?? {}
   const fields = fieldsForSelector(env)
@@ -105,19 +104,24 @@ function Scope({
     !remoteCluster && autoSelectNamespace && !Object.values(initialSelector).some((field) => field?.length)
   useEffect(() => {
     if (!canDefaultNamespace || namespaces.length !== 1) return
-    const path = `${scope}.namespaces`
-    if (!getValues(path)?.length) setValue(path, namespaces, { shouldValidate: true })
-    if (scope === 'spec.selector' && !getValues('metadata.namespace')) {
+    const namespacePath = `${scope}.namespaces`
+    if (!getValues(namespacePath)?.length) setValue(namespacePath, namespaces, { shouldValidate: true })
+    if (prefix === 'spec' && !getValues('metadata.namespace')) {
       setValue('metadata.namespace', namespaces[0])
     }
-  }, [canDefaultNamespace, namespaces, scope, getValues, setValue])
+  }, [canDefaultNamespace, namespaces, prefix, scope, getValues, setValue])
 
   const issue = selectorIssue(env, form, defaultValues?.templateType ? initialSelector : undefined)
   // Fixing one field may move the selector error to another, e.g. explicit pods replace a namespace.
-  const invalid = !!get(errors, scope)
+  const scopeErrors: Record<string, FieldError> = get(errors, scope) ?? {}
+  const errorKey = Object.keys(scopeErrors)[0]
+  const error = scopeErrors[errorKey]
+  const message = error?.root?.message ?? error?.message
+  const expected = issue && intl.formatMessage({ id: 'newExperiment.scope.' + issue.message })
   useEffect(() => {
-    if (invalid || (submitCount && issue?.key)) void trigger(scope)
-  }, [scope, issue?.key, issue?.message, invalid, submitCount, trigger])
+    if (!errorKey && !submitCount) return
+    if (errorKey !== issue?.key || message !== expected) void trigger(scope)
+  }, [scope, errorKey, issue?.key, message, expected, submitCount, trigger])
   if (submitCount && !expanded && advanced.some(([key]) => key === issue?.key)) {
     setExpanded(true)
   }
@@ -145,7 +149,7 @@ function Scope({
     }
     if (key === 'podPhaseSelectors') {
       return (
-        <SelectField<string[]>
+        <SelectField
           key={key}
           multiple
           name={name}
@@ -268,7 +272,7 @@ function Scope({
       <FormSection icon={<ScanSearchIcon />} title="newExperiment.sections.targetScope" action={toggle}>
         {common}
         {expanded && advanced.map(renderField)}
-        <Mode modeScope={modeScope}>
+        <Mode modeScope={prefix}>
           {!remoteCluster && !status && (
             <SectionToggle open={preview} onClick={() => setPreview(!preview)}>
               {title}
@@ -287,7 +291,7 @@ function Scope({
         {toggle}
       </Stack>
       {expanded && advanced.map(renderField)}
-      <Mode modeScope={modeScope} />
+      <Mode modeScope={prefix} />
       {remoteCluster ? (
         <RemoteTargetNotice cluster={remoteCluster} />
       ) : (
@@ -311,11 +315,11 @@ const ConditionalScope = ({ useHostSelector, ...rest }: ConditionalScopeProps) =
       <>
         {rest.remoteCluster && !rest.configuration && <RemoteTargetNotice cluster={rest.remoteCluster} />}
         <LabelField
-          name={rest.modeScope ? `${rest.modeScope}.address` : 'address'}
+          name={rest.prefix ? `${rest.prefix}.address` : 'address'}
           label={<T id="physic.address" />}
           helperText={<T id="physic.addressHelper" />}
         />
-        <Mode modeScope={rest.modeScope ?? ''} />
+        <Mode modeScope={rest.prefix ?? ''} />
       </>
     )
     return rest.configuration ? (

@@ -65,14 +65,13 @@ describe('openapi => utils', () => {
   })
 
   describe('getUIFormWhen', () => {
-    test('returns an expression string', () => {
-      expect(
-        getUIFormWhen(`
-        /**
-         * +ui:form:when=action=='a'
-         */
-      `),
-      ).toBe("action=='a'")
+    test('returns the allowed actions', () => {
+      expect(getUIFormWhen("+ui:form:when=action == 'a' || action=='b' +optional")).toEqual(['a', 'b'])
+    })
+
+    test('rejects unsupported conditions', () => {
+      expect(() => getUIFormWhen("+ui:form:when=action=='a'||action!='b'")).toThrow('Unsupported +ui:form:when')
+      expect(() => getUIFormWhen('+ui:form:when=')).toThrow('Unsupported +ui:form:when')
     })
 
     test('returns false', () => {
@@ -119,7 +118,7 @@ describe('openapi => utils', () => {
   })
 
   test('recognizes markers at the end of a comment', () => {
-    expect(getUIFormWhen("+ui:form:when=action=='delay'")).toBe("action=='delay'")
+    expect(getUIFormWhen("+ui:form:when=action=='delay'")).toEqual(['delay'])
     expect(isUIFormIgnore('+ui:form:ignore')).toBe(true)
     expect(cleanMarkers('Percent.\n+kubebuilder:validation:XValidation:rule="self >= 0 && self <= 100"')).toBe(
       'Percent.',

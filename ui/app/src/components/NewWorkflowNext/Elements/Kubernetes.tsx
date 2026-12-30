@@ -62,14 +62,13 @@ export default function Kubernetes({ onElementClick, query }: SearchableElements
                   kind={kind}
                   act={action}
                   title={actionLabel(intl, action)}
-                  startDecorator={null}
                   onNodeClick={onElementClick}
                 >
                   {action}
                 </DraggableBareNode>
               ))
             ) : (
-              <DraggableBareNode kind={kind} startDecorator={null} onNodeClick={onElementClick}>
+              <DraggableBareNode kind={kind} onNodeClick={onElementClick}>
                 {kind}
               </DraggableBareNode>
             )}

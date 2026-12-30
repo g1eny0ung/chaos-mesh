@@ -26,7 +26,6 @@ import Box from '@mui/joy/Box'
 import Button from '@mui/joy/Button'
 import CssBaseline from '@mui/joy/CssBaseline'
 import { CssVarsProvider, extendTheme, useColorScheme } from '@mui/joy/styles'
-import { THEME_ID as MATERIAL_THEME_ID, ThemeProvider, createTheme } from '@mui/material/styles'
 import { useQuery } from '@tanstack/react-query'
 import { CheckIcon, ChevronDownIcon, ChevronsUpDownIcon, MinusIcon, XIcon } from 'lucide-react'
 import { type ComponentProps, useEffect, useMemo } from 'react'
@@ -81,8 +80,6 @@ const joyTheme = extendTheme({
     JoyChip: { defaultProps: { variant: 'outlined' } },
   },
 })
-
-const materialTheme = { [MATERIAL_THEME_ID]: createTheme() }
 
 type JoyThemeMode = 'light' | 'dark' | 'system'
 
@@ -212,98 +209,105 @@ const TopContainer = () => {
     (noAccess && detail && ['experiments', 'schedules', 'workflows', 'archives'].includes(detail.params.resource!))
   const namespaceError = scopeError || (create && targetError)
 
-  return (
-    <ThemeProvider theme={materialTheme}>
-      <CssVarsProvider
-        theme={joyTheme}
-        defaultMode={joyThemeMode}
-        modeStorageKey="chaos-mesh-joy-theme-mode"
-        disableTransitionOnChange
+  let content
+  if (loading && isError) {
+    content = (
+      <Alert
+        color="danger"
+        endDecorator={
+          <Button color="danger" size="sm" variant="soft" disabled={isFetching} onClick={() => void refetch()}>
+            <T id="common.retry" />
+          </Button>
+        }
       >
-        <JoyThemeSync mode={joyThemeMode} />
-        <RouteHeadTitle />
-        <CssBaseline />
+        <T id="dashboard.configLoadFailed" />
+      </Alert>
+    )
+  } else if (loading) {
+    content = <LoadingOverlay contained />
+  } else if (signInRequired && !authRoute) {
+    content = <Navigate to="/auth" replace state={{ returnTo: createPath(location) }} />
+  } else if (authRoute || settings || (create && createReady)) {
+    content = (
+      <Outlet
+        context={signInRequired && (sessionError || sessionFetching) ? { retrySession, sessionFetching } : null}
+      />
+    )
+  } else if (!create && pageReady) {
+    content = <Outlet key={namespace} />
+  } else if (namespaceError || (noAccess && !create)) {
+    content = (
+      <Alert
+        color="warning"
+        endDecorator={
+          noAccess &&
+          createTitle && (
+            <Button component={Link} to={listPath + '/new'} color="warning" size="sm" variant="soft">
+              <T id={createTitle} />
+            </Button>
+          )
+        }
+      >
+        <T id={namespaceError ? 'common.namespaceError' : 'common.noNamespaces'} />
+      </Alert>
+    )
+  } else {
+    content = <LoadingOverlay contained />
+  }
+
+  return (
+    <CssVarsProvider
+      theme={joyTheme}
+      defaultMode={joyThemeMode}
+      modeStorageKey="chaos-mesh-joy-theme-mode"
+      disableTransitionOnChange
+    >
+      <JoyThemeSync mode={joyThemeMode} />
+      <RouteHeadTitle />
+      <CssBaseline />
+      <Box
+        sx={{
+          display: 'flex',
+          flexDirection: 'column-reverse',
+          height: '100dvh',
+          overflow: 'hidden',
+          [sidebarRailMediaQuery]: { flexDirection: 'row' },
+        }}
+      >
+        {showSidebar && <Sidebar config={data} ready={ready} />}
         <Box
+          component="main"
+          className={signInRequired && authRoute ? styles.signInBackground : undefined}
           sx={{
+            position: 'relative',
+            flex: 1,
             display: 'flex',
-            flexDirection: 'column-reverse',
-            height: '100dvh',
-            overflow: 'hidden',
-            [sidebarRailMediaQuery]: { flexDirection: 'row' },
+            flexDirection: 'column',
+            minWidth: 0,
+            minHeight: 0,
+            overflowY: 'auto',
+            p: 1.5,
+            [sidebarRailMediaQuery]: { p: 4 },
           }}
         >
-          {showSidebar && <Sidebar config={data} ready={ready} />}
-          <Box
-            component="main"
-            className={signInRequired && authRoute ? styles.signInBackground : undefined}
-            sx={{
-              position: 'relative',
-              flex: 1,
-              display: 'flex',
-              flexDirection: 'column',
-              minWidth: 0,
-              minHeight: 0,
-              overflowY: 'auto',
-              p: 1.5,
-              [sidebarRailMediaQuery]: { p: 4 },
-            }}
-          >
-            {loading && isError ? (
-              <Alert
-                color="danger"
-                endDecorator={
-                  <Button color="danger" size="sm" variant="soft" disabled={isFetching} onClick={() => void refetch()}>
-                    <T id="common.retry" />
-                  </Button>
-                }
-              >
-                <T id="dashboard.configLoadFailed" />
-              </Alert>
-            ) : loading ? (
-              <LoadingOverlay contained />
-            ) : signInRequired && !authRoute ? (
-              <Navigate to="/auth" replace state={{ returnTo: createPath(location) }} />
-            ) : authRoute || settings || (create && createReady) ? (
-              <Outlet
-                context={signInRequired && (sessionError || sessionFetching) ? { retrySession, sessionFetching } : null}
-              />
-            ) : !create && pageReady ? (
-              <Outlet key={namespace} />
-            ) : namespaceError || (noAccess && !create) ? (
-              <Alert
-                color="warning"
-                endDecorator={
-                  noAccess &&
-                  createTitle && (
-                    <Button component={Link} to={listPath + '/new'} color="warning" size="sm" variant="soft">
-                      <T id={createTitle} />
-                    </Button>
-                  )
-                }
-              >
-                <T id={namespaceError ? 'common.namespaceError' : 'common.noNamespaces'} />
-              </Alert>
-            ) : (
-              <LoadingOverlay contained />
-            )}
-          </Box>
+          {content}
         </Box>
-        <AppSnackbar
-          key={alertId}
-          message={alert.message}
-          open={alertOpen}
-          severity={alert.type}
-          onClose={() => setAlertOpen(false)}
-        />
-        <ConfirmDialog
-          open={confirmOpen}
-          onClose={() => setConfirmOpen(false)}
-          title={confirm.title}
-          description={confirm.description}
-          onConfirm={confirm.handle}
-        />
-      </CssVarsProvider>
-    </ThemeProvider>
+      </Box>
+      <AppSnackbar
+        key={alertId}
+        message={alert.message}
+        open={alertOpen}
+        severity={alert.type}
+        onClose={() => setAlertOpen(false)}
+      />
+      <ConfirmDialog
+        open={confirmOpen}
+        onClose={() => setConfirmOpen(false)}
+        title={confirm.title}
+        description={confirm.description}
+        onConfirm={confirm.handle}
+      />
+    </CssVarsProvider>
   )
 }
 

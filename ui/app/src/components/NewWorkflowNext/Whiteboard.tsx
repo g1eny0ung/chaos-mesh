@@ -36,6 +36,7 @@ interface WhiteboardProps {
   history: ReturnType<typeof useWorkflowHistory>
   layout: ReturnType<typeof useWorkflowLayout>
   onEdit: (editor: NodeEditor) => void
+  selectStep: (step: WorkflowStep) => void
   onAdd: (insert: Insertion) => void
   onDelete: (deleted: { nodes: WorkflowStep[]; edges: { id: string }[] }) => void
   actions: (step: WorkflowStep) => NodeControlProps
@@ -47,6 +48,7 @@ export default function Whiteboard({
   history,
   layout,
   onEdit,
+  selectStep,
   onAdd,
   onDelete,
   actions,
@@ -229,7 +231,7 @@ export default function Whiteboard({
           }}
           onNodeClick={(event, node) => {
             if (!(event.target as Element).closest('.react-flow__handle,.nodrag') && node.data.step)
-              actions(node.data.step).onEdit()
+              selectStep(node.data.step)
           }}
           onConnect={onConnect}
         />

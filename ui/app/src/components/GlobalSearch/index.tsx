@@ -182,14 +182,24 @@ function SearchDialog({ ready, recent, onClose }: Omit<SearchProps, 'open'> & { 
     }
   }
 
+  function paginate(group: SearchItem[], count: number, nextId: string) {
+    group.push({
+      id: 'more:' + nextId,
+      title: intl.formatMessage({ id: 'search.more' }, { count: count - limit }),
+      icon: ChevronRightIcon,
+      run: () => {
+        setActive(nextId)
+        setLimit(limit + batchSize)
+      },
+    })
+  }
+
   const primary: SearchItem[] = []
   const items: SearchItem[] = []
-  let total = 0
   if (choosing) {
     const options = scope?.all ? ['All', ...scope.namespaces] : (scope?.namespaces ?? [])
     const matches = options.filter((ns) => (ns === 'All' ? 'All ' + all : ns).toLowerCase().includes(query))
-    total = matches.length
-    for (const ns of matches.slice(0, limit + 1)) {
+    for (const ns of matches.slice(0, limit)) {
       items.push({
         id: `ns:${ns}`,
         title: ns === 'All' ? all : ns,
@@ -201,9 +211,10 @@ function SearchDialog({ ready, recent, onClose }: Omit<SearchProps, 'open'> & { 
         },
       })
     }
+    if (matches.length > limit) paginate(items, matches.length, 'ns:' + matches[limit])
   } else {
     if (token && suggestions.length) {
-      for (const value of suggestions.slice(0, limit + 1)) {
+      for (const value of suggestions.slice(0, limit)) {
         primary.push({
           id: 'filter:' + value,
           title: value,
@@ -211,6 +222,7 @@ function SearchDialog({ ready, recent, onClose }: Omit<SearchProps, 'open'> & { 
           run: () => complete(token, value),
         })
       }
+      if (suggestions.length > limit) paginate(primary, suggestions.length, 'filter:' + suggestions[limit])
     } else {
       const words = query
         .replace(/新建|创建/g, 'create ')
@@ -226,27 +238,12 @@ function SearchDialog({ ready, recent, onClose }: Omit<SearchProps, 'open'> & { 
         primary.push({ id: 'namespace', title: label, icon: LayersIcon, next: true, run: () => reset('', true) })
       }
     }
-    total = results.length
-    for (const result of results.slice(0, limit + 1)) {
+    for (const result of results.slice(0, limit)) {
       items.push({ id: result.to, title: result.name, result, run: () => go(result.to) })
     }
+    if (results.length > limit) paginate(items, results.length, results[limit].to)
   }
 
-  function paginate(group: SearchItem[], count: number) {
-    if (count <= limit) return
-    const next = group.pop()!
-    group.push({
-      id: 'more:' + next.id,
-      title: intl.formatMessage({ id: 'search.more' }, { count: count - limit }),
-      icon: ChevronRightIcon,
-      run: () => {
-        setActive(next.id)
-        setLimit(limit + batchSize)
-      },
-    })
-  }
-  paginate(primary, suggestions.length)
-  paginate(items, total)
   const options = [...primary, ...items]
   const index = Math.max(
     0,
@@ -398,7 +395,13 @@ function SearchDialog({ ready, recent, onClose }: Omit<SearchProps, 'open'> & { 
           <SearchResults
             items={items}
             label={
-              choosing ? title : query ? <T id="search.results" values={{ count: total }} /> : <T id="search.recent" />
+              choosing ? (
+                title
+              ) : query ? (
+                <T id="search.results" values={{ count: results.length }} />
+              ) : (
+                <T id="search.recent" />
+              )
             }
             id={id}
             offset={primary.length}

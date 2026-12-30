@@ -108,46 +108,44 @@ const Step1 = ({
         {env === 'physic' ? (
           <HostTarget key={externalRevision} action={action} onDraft={onDraft} onSubmit={confirmTarget} />
         ) : (
-          kind !== 'PhysicalMachineChaos' && (
-            <>
-              <SelectionGrid name={inSchedule ? 'type' : 'kind'} label={i18n('newExperiment.target.faultType', intl)}>
-                {kinds.map((key) => (
+          <>
+            <SelectionGrid name={inSchedule ? 'type' : 'kind'} label={i18n('newExperiment.target.faultType', intl)}>
+              {kinds.map((key) => (
+                <SelectionCard
+                  key={key}
+                  label={key}
+                  title={transByKind(key, intl)}
+                  icon={iconByKind(key)}
+                  selected={kind === key}
+                  onSelect={() => setKindAction([key, ''], remoteCluster)}
+                />
+              ))}
+            </SelectionGrid>
+            {actions.length > 0 && (
+              <SelectionGrid withDivider name="action" label={i18n('newExperiment.target.faultAction', intl)}>
+                {actions.map((key) => (
                   <SelectionCard
                     key={key}
                     label={key}
-                    title={transByKind(key, intl)}
-                    icon={iconByKind(key)}
-                    selected={kind === key}
-                    onSelect={() => setKindAction([key, ''], remoteCluster)}
+                    title={actionLabel(intl, key)}
+                    selected={action === key}
+                    onSelect={() => setKindAction([kind, key], remoteCluster)}
                   />
                 ))}
               </SelectionGrid>
-              {actions.length > 0 && (
-                <SelectionGrid withDivider name="action" label={i18n('newExperiment.target.faultAction', intl)}>
-                  {actions.map((key) => (
-                    <SelectionCard
-                      key={key}
-                      label={key}
-                      title={actionLabel(intl, key)}
-                      selected={action === key}
-                      onSelect={() => setKindAction([kind, key], remoteCluster)}
-                    />
-                  ))}
-                </SelectionGrid>
-              )}
-              {kind && (action || actions.length === 0) && (
-                <Box sx={{ mt: 2 }}>
-                  <KubernetesActionEditor
-                    key={`${kind}-${action}-${externalRevision}`}
-                    kind={kind}
-                    action={action || undefined}
-                    onDraft={onDraft}
-                    onSubmit={confirmTarget}
-                  />
-                </Box>
-              )}
-            </>
-          )
+            )}
+            {kind && (action || actions.length === 0) && (
+              <Box sx={{ mt: 2 }}>
+                <KubernetesActionEditor
+                  key={`${kind}-${action}-${externalRevision}`}
+                  kind={kind}
+                  action={action || undefined}
+                  onDraft={onDraft}
+                  onSubmit={confirmTarget}
+                />
+              </Box>
+            )}
+          </>
         )}
       </Box>
     </PanelCard>

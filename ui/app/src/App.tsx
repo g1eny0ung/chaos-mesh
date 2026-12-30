@@ -14,12 +14,13 @@
  * limitations under the License.
  *
  */
-import useMediaQuery from '@mui/material/useMediaQuery'
 import { QueryClientProvider } from '@tanstack/react-query'
 import { ReactQueryDevtools } from '@tanstack/react-query-devtools'
 import { RouterProvider } from 'react-router'
 
 import { sidebarRailBreakpoint } from '@/components/Layout/breakpoints'
+
+import useMediaQuery from '@/lib/useMediaQuery'
 
 import IntlProvider from './IntlProvider'
 import queryClient from './reactQueryClient'

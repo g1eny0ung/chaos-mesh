@@ -28,11 +28,12 @@ import type { YAMLEditorHandle } from '@/components/YAMLEditor'
 const YAMLEditor = lazy(() => import('@/components/YAMLEditor'))
 
 interface YAMLProps {
+  children: React.ReactNode
   callback: (source: string, signal: AbortSignal) => void | Promise<void>
   ButtonProps?: JoyButtonProps
 }
 
-const YAML: ReactFCWithChildren<YAMLProps> = ({ children, callback, ButtonProps }) => {
+const YAML = ({ children, callback, ButtonProps }: YAMLProps) => {
   const [loading, setLoading] = useState(false)
   const [correction, setCorrection] = useState<{ source: string; message: string }>()
   const editor = useRef<YAMLEditorHandle>(null)
@@ -83,7 +84,7 @@ const YAML: ReactFCWithChildren<YAMLProps> = ({ children, callback, ButtonProps 
         loading={loading}
         onClick={() => fileInput.current?.click()}
       >
-        {children || <T id="common.upload" />}
+        {children}
       </Button>
       <input
         ref={fileInput}
@@ -105,7 +106,7 @@ const YAML: ReactFCWithChildren<YAMLProps> = ({ children, callback, ButtonProps 
             setLoading(false)
             setCorrection(undefined)
           }}
-          modalDialogProps={{ sx: { width: 720 } }}
+          sx={{ width: 720 }}
         >
           <Stack spacing={2}>
             <Alert color="danger" role="alert" sx={{ overflowWrap: 'anywhere' }}>

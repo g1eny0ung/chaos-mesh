@@ -118,10 +118,11 @@ func NewService(conf *config.ChaosDashboardConfig, logger logr.Logger, db *gorm.
 	return &Service{service}, nil
 }
 
-func Register(r *gin.RouterGroup, s *Service, conf *config.ChaosDashboardConfig) {
-	if conf.SecurityMode && conf.OidcSecurityMode {
-		s.Register(r)
+func Register(r *gin.RouterGroup, s *Service) {
+	if s.Service == nil {
+		return
 	}
+	s.Register(r)
 }
 
 // Discover lazily so an unavailable issuer does not prevent Dashboard startup.
@@ -189,19 +190,18 @@ func (p *provider) Refresh(ctx context.Context, previous *browser.Token) (*brows
 	if err := p.discover(ctx); err != nil {
 		return nil, err
 	}
-	raw, refresh := previous.PendingIDToken, previous.RefreshToken
-	if raw == "" {
-		token, err := p.oauth.TokenSource(ctx, &oauth2.Token{RefreshToken: refresh}).Token()
-		if err != nil {
-			return nil, err
-		}
-		raw, _ = token.Extra("id_token").(string)
-		refresh = token.RefreshToken
+	if previous.PendingIDToken != "" {
+		return p.identity(ctx, previous.PendingIDToken, previous.RefreshToken, previous.Subject)
 	}
-	identity, err := p.identity(ctx, raw, refresh, previous.Subject)
+	token, err := p.oauth.TokenSource(ctx, &oauth2.Token{RefreshToken: previous.RefreshToken}).Token()
+	if err != nil {
+		return nil, err
+	}
+	raw, _ := token.Extra("id_token").(string)
+	identity, err := p.identity(ctx, raw, token.RefreshToken, previous.Subject)
 	if err != nil && !errors.Is(err, browser.ErrNoSession) {
 		// Persist the rotated refresh token and retry verification before using the ID token.
-		return &browser.Token{Token: oauth2.Token{RefreshToken: refresh}, PendingIDToken: raw, Subject: previous.Subject}, err
+		return &browser.Token{Token: oauth2.Token{RefreshToken: token.RefreshToken}, PendingIDToken: raw, Subject: previous.Subject}, err
 	}
 	return identity, err
 }

@@ -15,6 +15,7 @@
  *
  */
 import { validateToken } from '@/api/auth'
+import type { UtilsAPIError } from '@/openapi/index.schemas'
 import { type DashboardToken, saveToken } from '@/zustand/auth'
 import { Button, Stack } from '@mui/joy'
 import { isAxiosError } from 'axios'
@@ -48,7 +49,7 @@ export default function Token({ disabled, onSubmittingChange }: TokenProps) {
       await validateToken(token)
     } catch (error) {
       onSubmittingChange(false)
-      const detail = isAxiosError(error) && error.response?.data?.message
+      const detail = isAxiosError<UtilsAPIError>(error) && error.response?.data?.message
       form.setError('token', { message: detail || intl.formatMessage({ id: 'auth.addToken.invalidToken' }) })
       return
     }

@@ -2,9 +2,7 @@ packages:
   - 'app'
   - 'packages/*'
 allowBuilds:
-  '@parcel/watcher': true
   esbuild: true
-  msw: true
 minimumReleaseAgeExclude:
   - lint-staged@17.6.3
 overrides:

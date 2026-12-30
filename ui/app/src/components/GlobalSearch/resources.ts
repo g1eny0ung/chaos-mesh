@@ -50,12 +50,10 @@ function source(resource: ResourceResult['resource'], archived = false) {
     select(rows: Row[]): ResourceResult[] {
       const results: ResourceResult[] = []
       for (const row of rows) {
-        if (!row?.uid || !row.name) continue
+        if (!row.uid || !row.name) continue
         const { uid, name, namespace = '', kind, schedule_type } = row
-        if (typeof uid !== 'string' || typeof name !== 'string' || typeof namespace !== 'string') continue
         // A live schedule exposes spec.type in kind. An archive stores it separately.
         const type = resource === 'schedule' && archived ? schedule_type : kind
-        if (type != null && typeof type !== 'string') continue
         results.push({
           to: prefix + uid + suffix,
           name,
@@ -144,8 +142,9 @@ export function useResourceSearch(
     if (!terms.length) return recent.some(matches)
     return searchAll || (resource === 'schedule' && terms.some(({ field }) => field === 'kind'))
   })
-  const access = useReadAccess(requested.length > 0)
-  const readable = requested.filter(({ resource }) => access.ready && !access.error && access[resource])
+  const hasRequests = requested.length > 0
+  const access = useReadAccess(hasRequests)
+  const readable = requested.filter(({ resource }) => !access.error && access[resource])
   const { rows, loading, failed, denied } = useQueries({
     queries: readable.map(({ options, select }) => {
       const { queryKey, queryFn, retry, retryDelay } = options({ namespace }, resourceQueryOptions)
@@ -172,15 +171,15 @@ export function useResourceSearch(
     for (const row of scoped) if (row.kind) choices.add(row.kind)
     return [...choices]
   }, [ready, access.error, access.experiment, access.schedule, access.workflow, access.kinds, scoped])
-  const error = requested.length > 0 && access.error
+  const error = hasRequests && access.error
   return {
     results,
     kinds,
-    loading: loading || (requested.length > 0 && !access.ready && !error),
+    loading: loading || (hasRequests && !access.ready && !error),
     failed: failed || (!!error && !isPermissionDenied(error)),
     denied:
       denied ||
       isPermissionDenied(error) ||
-      (requested.length > 0 && access.ready && !error && !readable.length && !kinds.length),
+      (hasRequests && access.ready && !error && !readable.length && !kinds.length),
   }
 }

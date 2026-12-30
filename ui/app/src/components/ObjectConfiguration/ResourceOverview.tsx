@@ -13,6 +13,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
+import { selectorFields } from '@/chaosForms/selectors'
 import type { TypesArchiveDetail } from '@/openapi/index.schemas'
 import { Box, Chip, Stack, Typography, chipClasses } from '@mui/joy'
 import truncate from 'lodash/truncate'
@@ -23,13 +24,13 @@ import { useIntl } from 'react-intl'
 import { fieldLabel } from '@/components/AutoForm/fieldMessages'
 import type { AtomFormData } from '@/components/AutoForm/formData'
 import { hostActionFields } from '@/components/AutoForm/hostActionForm'
-import { kubernetesActionForm } from '@/components/AutoForm/kubernetesActionForm'
+import { kubernetesActionFields } from '@/components/AutoForm/kubernetesActionForm'
 import ExperimentTypeBadge from '@/components/ExperimentTypeBadge'
 
 import { experimentDefinition } from '@/lib/experimentCatalog'
 import { normalizeStressngArguments } from '@/lib/kubernetesSpec'
 import { format } from '@/lib/luxon'
-import { type SelectorKey, type SelectorSpec, fieldsForSelector, selectorLabel } from '@/lib/selectorSpec'
+import { type SelectorKey, type SelectorSpec, selectorLabel, takesExpressionValues } from '@/lib/selectorSpec'
 
 import { displayValue, secondsLabel } from './displayValue'
 
@@ -46,65 +47,45 @@ function record(value: unknown): Spec | undefined {
   if (value && typeof value === 'object' && !Array.isArray(value)) return value as Spec
 }
 
-type FaultParameter = { row: Row; actionSpecific: boolean }
+function faultRows(intl: IntlShape, kind: string, action: string | undefined, spec: Spec, schedule: boolean) {
+  const actionRows: Row[] = []
+  const configurationRows: Row[] = []
 
-function fieldRows(
-  intl: IntlShape,
-  kind: string,
-  fields: AtomFormData[],
-  spec: Spec,
-  parent = '',
-  actionSpecific = false,
-): FaultParameter[] {
-  return fields.flatMap<FaultParameter>(({ label, children, when }) => {
-    const value = spec[label]
-    if (value == null || label === 'password') return []
+  function fieldRows(fields: AtomFormData[], values: Spec, parent = '', actionSpecific = false) {
+    for (const { label, children, when } of fields) {
+      const value = values[label]
+      if (value == null || label === 'password') continue
 
-    const name = parent + fieldLabel(intl, label, kind, !!children)
-    const belongsToAction = actionSpecific || Boolean(when)
-    if (!children) {
-      const formatted = displayValue(value)
-      return formatted ? [{ row: [name, truncate(formatted, { length: 160 })], actionSpecific: belongsToAction }] : []
+      const name = parent + fieldLabel(intl, label, kind, !!children)
+      const belongsToAction = actionSpecific || Boolean(when)
+      if (children) {
+        const items = Array.isArray(value) ? value : [value]
+        items.forEach((item, index) => {
+          const prefix = `${name}${items.length > 1 ? ` [${index + 1}]` : ''} / `
+          fieldRows(children, record(item) ?? {}, prefix, belongsToAction)
+        })
+      } else {
+        const formatted = displayValue(value)
+        const rows = !schedule && belongsToAction ? actionRows : configurationRows
+        if (formatted) rows.push([name, truncate(formatted, { length: 160 })])
+      }
     }
+  }
 
-    const items = Array.isArray(value) ? value : [value]
-    return items.flatMap((item, index) =>
-      fieldRows(
-        intl,
-        kind,
-        children,
-        record(item) ?? {},
-        `${name}${items.length > 1 ? ` [${index + 1}]` : ''} / `,
-        belongsToAction,
-      ),
-    )
-  })
-}
-
-function faultRows(intl: IntlShape, kind: string, action: string | undefined, spec: Spec): FaultParameter[] {
+  let remoteCluster = displayValue(spec.remoteCluster)
   if (kind === 'PhysicalMachineChaos') {
-    const params = action ? fieldRows(intl, kind, hostActionFields(action), record(spec[action]) ?? {}, '', true) : []
-    return [
-      ...params,
-      {
-        row: [fieldLabel(intl, 'remoteCluster', kind), displayValue(spec.remoteCluster), 'secondary'],
-        actionSpecific: false,
-      },
-    ]
+    if (action) fieldRows(hostActionFields(action), record(spec[action]) ?? {}, '', true)
+  } else {
+    if (kind === 'StressChaos') {
+      spec = { ...spec }
+      normalizeStressngArguments(spec)
+      if (spec.stressngStressors) delete spec.stressors
+    }
+    fieldRows(kubernetesActionFields(kind, action, spec).fields, spec)
+    remoteCluster = truncate(remoteCluster, { length: 160 })
   }
-  if (kind === 'StressChaos') {
-    spec = { ...spec }
-    normalizeStressngArguments(spec)
-    if (spec.stressngStressors) delete spec.stressors
-  }
-  const { fields, additional } = kubernetesActionForm(kind, action, spec)
-  return [
-    ...fieldRows(intl, kind, fields, spec),
-    ...fieldRows(intl, kind, additional, spec).map<FaultParameter>(({ row: [label, value], actionSpecific }) => ({
-      row: [label, value, 'secondary'],
-      actionSpecific,
-    })),
-  ]
+  configurationRows.push([fieldLabel(intl, 'remoteCluster', kind), remoteCluster, 'secondary'])
+  return { actionRows, configurationRows }
 }
 
 function nonEmptyStrings(value: unknown): string[] {
@@ -124,7 +105,7 @@ function selectorBadges(value: unknown): string[] {
       const values = Array.isArray(expression?.values)
         ? expression.values.filter((v) => typeof v === 'string').map((v) => v || '""')
         : []
-      if (operator === 'In' || operator === 'NotIn') {
+      if (takesExpressionValues(operator)) {
         return values.length ? [`${key} ${operator} (${values.join(', ')})`] : []
       }
       return [`${key} ${operator}`]
@@ -168,19 +149,16 @@ const selectorOrder: SelectorKey[] = [
   'pods',
   'physicalMachines',
 ]
-const selectorRank = new Map(selectorOrder.map((key, index) => [key, index]))
 
 function targetRows(kind: string, spec: Spec, t: (id: string) => string): Row[] {
   const selector = spec.selector as SelectorSpec | undefined
-  const rows = fieldsForSelector(kind === 'PhysicalMachineChaos' ? 'physic' : 'k8s')
-    .sort(
-      ([left], [right]) =>
-        (selectorRank.get(left) ?? selectorOrder.length) - (selectorRank.get(right) ?? selectorOrder.length),
-    )
-    .flatMap<Row>(([key]) => {
-      const badges = selectorBadges(selector?.[key])
-      return badges.length ? [[t(selectorLabel(key)), badges]] : []
-    })
+  const supported = selectorFields[kind === 'PhysicalMachineChaos' ? 'physic' : 'k8s']
+  const rows: Row[] = []
+  for (const key of selectorOrder) {
+    if (!(key in supported)) continue
+    const badges = selectorBadges(selector?.[key])
+    if (badges.length) rows.push([t(selectorLabel(key)), badges])
+  }
   rows.push(
     [t('physic.address'), displayValue(spec.address), 'primary'],
     [t('newExperiment.scope.injectionMode'), displayValue(spec.mode)],
@@ -283,9 +261,8 @@ export function FaultOverview({
   const run = schedule ? record(spec[workflow ? 'workflow' : (field ?? '')]) : spec
   const action = typeof run?.action === 'string' ? run.action : undefined
   const targets = run && <TargetScopeDetails kind={kind} spec={run} />
-  const parameters = run && !workflow ? faultRows(intl, kind, action, run) : []
-  const actionRows = schedule ? [] : parameters.filter(({ actionSpecific }) => actionSpecific).map(({ row }) => row)
-  const configurationRows = parameters.filter(({ actionSpecific }) => schedule || !actionSpecific).map(({ row }) => row)
+  const { actionRows, configurationRows } =
+    run && !workflow ? faultRows(intl, kind, action, run, schedule) : { actionRows: [], configurationRows: [] }
   const configuration = (
     <Rows
       title={t(schedule ? 'resourceOverview.singleRun' : 'resourceOverview.faultConfiguration')}

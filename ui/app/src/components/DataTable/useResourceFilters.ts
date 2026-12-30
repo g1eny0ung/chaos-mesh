@@ -31,13 +31,13 @@ export default function useResourceFilters<T extends { uid?: string; kind?: stri
   const [params, setParams] = useSearchParams()
   const requested = params.get('status')
   const { kinds, hasUnknown } = useMemo(() => {
-    if (resource === 'workflows') return { kinds: undefined, hasUnknown: true }
+    if (resource === 'workflows') return {}
 
     const kinds = new Set<string>()
     let hasUnknown = false
     for (const row of rows) {
       if (row.kind) kinds.add(row.kind)
-      if (!row.status || row.status === 'unknown') hasUnknown = true
+      if (!row.status) hasUnknown = true
     }
     if (kind !== 'all') kinds.add(kind)
     return { kinds: [...kinds], hasUnknown }

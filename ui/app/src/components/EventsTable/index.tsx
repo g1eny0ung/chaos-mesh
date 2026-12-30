@@ -101,7 +101,7 @@ interface EventsTableProps {
   onSort: (sort: EventSort) => void
 }
 
-const EventsTable: ReactFCWithChildren<EventsTableProps> = ({
+const EventsTable = ({
   data,
   order,
   orderBy,
@@ -109,7 +109,7 @@ const EventsTable: ReactFCWithChildren<EventsTableProps> = ({
   onPageChange,
   onRowsPerPageChange,
   onSort,
-}) => {
+}: EventsTableProps) => {
   const intl = useIntl()
   const { events, page, limit, total, total_pages } = data
   const backDisabled = pending || page <= 1

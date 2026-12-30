@@ -16,12 +16,9 @@
  */
 import _ from 'lodash'
 
-import { decodeSelector, encodeSelector, parseKeyValueLabels, parsePairs } from './selectorSpec'
-import { objToArrBySep } from './utils'
+import { decodeSelector, encodeSelector, objToArrBySep, parseKeyValueLabels, parsePairs } from './selectorSpec'
 
 type Spec = Record<string, any>
-
-export const base64Pattern = /^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/
 
 function encodeBody(body: string) {
   let binary = ''

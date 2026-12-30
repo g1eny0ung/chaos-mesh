@@ -98,8 +98,8 @@ func (b *testBrowser) startService(t *testing.T, conf *config.ChaosDashboardConf
 	require.NoError(t, err)
 	router := gin.New()
 	api := router.Group("/api")
-	Register(api, service, conf)
-	oidc.Register(api, oidcService, conf)
+	Register(api, service)
+	oidc.Register(api, oidcService)
 	api.GET("/resource", func(c *gin.Context) {
 		assert.Equal(t, b.wantBearer, c.GetHeader("Authorization"))
 		c.Status(http.StatusNoContent)
@@ -304,6 +304,8 @@ func TestGCPCallbackRequiresLoginState(t *testing.T) {
 
 func TestGCPConfiguration(t *testing.T) {
 	_, err := NewService(&config.ChaosDashboardConfig{RootURL: "://invalid"}, logr.Discard(), nil)
+	require.NoError(t, err)
+	_, err = NewService(&config.ChaosDashboardConfig{SecurityMode: true, GcpSecurityMode: true, RootURL: "://invalid"}, logr.Discard(), nil)
 	require.Error(t, err)
 	for _, conf := range []config.ChaosDashboardConfig{{}, {SecurityMode: true}, {GcpSecurityMode: true}} {
 		b := newBrowser(t, &conf)
@@ -317,7 +319,7 @@ func TestGCPConfiguration(t *testing.T) {
 	}
 }
 
-func TestExistingGCPSessionAfterUpgrade(t *testing.T) {
+func TestGCPSessionSurvivesRestart(t *testing.T) {
 	conf := &config.ChaosDashboardConfig{SecurityMode: true, GcpSecurityMode: true}
 	b := newBrowser(t, conf)
 	b.login(t, initialToken)

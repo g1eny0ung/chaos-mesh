@@ -21,7 +21,7 @@ import {
   getGetArchivesUidQueryOptions,
   getGetArchivesWorkflowsUidQueryOptions,
 } from '@/openapi'
-import { Box, Link, Typography } from '@mui/joy'
+import { Box, Link } from '@mui/joy'
 import { useQuery } from '@tanstack/react-query'
 import { ArrowLeftIcon } from 'lucide-react'
 import { useIntl } from 'react-intl'
@@ -30,7 +30,6 @@ import { Link as RouterLink, useParams, useSearchParams } from 'react-router'
 import HeadTitle from '@/components/HeadTitle'
 import LoadErrorAlert from '@/components/LoadErrorAlert'
 import LoadingOverlay from '@/components/LoadingOverlay'
-import NotFound from '@/components/NotFound'
 import ResourceOverview from '@/components/ObjectConfiguration/ResourceOverview'
 import ReadError from '@/components/ReadError'
 import ResourceDetailContent, { ResourceDetailPage } from '@/components/ResourceDetailContent'
@@ -51,15 +50,14 @@ export default function Single() {
     workflow: getGetArchivesWorkflowsUidQueryOptions,
   }[kind]
   const {
-    data: result,
-    isLoading: loadingArchive,
+    data: archive,
+    isPending,
     isError,
     error,
     isFetching,
     refetch,
   } = useQuery(queryOptions(uuid!, resourceQueryOptions))
-  const archive = isError ? undefined : result
-  const events = useResourceEvents(archive)
+  const events = useResourceEvents(isError ? undefined : archive)
   const title = i18n('archives.single', intl)
   const backLink = (
     <Link
@@ -75,9 +73,9 @@ export default function Single() {
 
   return (
     <>
-      <HeadTitle title={archive?.name ? `${title} ${archive.name}` : title} />
+      <HeadTitle title={!isError && archive?.name ? `${title} ${archive.name}` : title} />
       <ResourceDetailPage>
-        {archive ? (
+        {!isError && archive ? (
           <ResourceDetailHeader
             kind={kind === 'experiment' ? (archive.kind ?? '') : kind === 'schedule' ? 'Schedule' : 'Workflow'}
             title={archive.name ?? title}
@@ -89,20 +87,10 @@ export default function Single() {
           <Box component="header">{backLink}</Box>
         )}
 
-        {loadingArchive ? (
+        {isPending ? (
           <Box sx={{ position: 'relative', minHeight: 360 }}>
             <LoadingOverlay contained />
           </Box>
-        ) : archive ? (
-          <ResourceDetailContent
-            key={uuid}
-            equalColumns={kind !== 'workflow'}
-            information={<ResourceOverview type={kind} resource={archive} />}
-            eventsQuery={events}
-            definition={archive.kube_object}
-            name={archive.name}
-            archived
-          />
         ) : isNotFound(error) ? (
           <ReadError error={error} />
         ) : isError ? (
@@ -113,11 +101,15 @@ export default function Single() {
             retrying={isFetching}
           />
         ) : (
-          <NotFound sx={{ minHeight: 360, textAlign: 'center' }}>
-            <Typography level="body-sm" color="neutral">
-              {i18n('archives.notFound', intl)}
-            </Typography>
-          </NotFound>
+          <ResourceDetailContent
+            key={uuid}
+            equalColumns={kind !== 'workflow'}
+            information={<ResourceOverview type={kind} resource={archive} />}
+            eventsQuery={events}
+            definition={archive.kube_object}
+            name={archive.name}
+            archived
+          />
         )}
       </ResourceDetailPage>
     </>

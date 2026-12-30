@@ -24,8 +24,6 @@ import {
 import type { Env } from '@/zustand/experiment'
 import isEqual from 'lodash/isEqual'
 
-import { objToArrBySep } from './utils'
-
 export type SelectorSpec = V1alpha1PodSelectorSpec & V1alpha1PhysicalMachineSelectorSpec
 export type SelectorKey = keyof SelectorSpec
 export type SelectorForm = Partial<Record<Exclude<SelectorKey, 'expressionSelectors'>, string[]>> & {
@@ -39,6 +37,12 @@ export function fieldsForSelector(env: Env) {
 export function selectorLabel(key: SelectorKey) {
   if (key === 'physicalMachines') return 'physic.physicalMachines'
   return `k8s.${key === 'namespaces' ? 'namespaceSelectors' : key}`
+}
+
+export function objToArrBySep(obj: Record<string, string | string[]>, separator: string) {
+  return Object.entries(obj).flatMap(([key, value]) =>
+    (Array.isArray(value) ? value : [value]).map((item) => `${key}${separator}${item}`),
+  )
 }
 
 export function parsePairs(entries: string[] = []) {
@@ -109,14 +113,13 @@ export function encodeSelector(env: Env, form: SelectorForm = {}): SelectorSpec 
 export function selectorIssue(env: Env, form: SelectorForm, workflowSelector?: SelectorForm) {
   for (const [key, shape] of fieldsForSelector(env)) {
     if (key === 'expressionSelectors') {
-      for (const expression of form.expressionSelectors ?? []) {
-        if (
-          !expression.key?.trim() ||
-          !Object.values(V1LabelSelectorOperator).includes(expression.operator!) ||
-          takesExpressionValues(expression.operator) !== Boolean(expression.values?.length)
-        ) {
-          return { key, message: 'expressionError' }
-        }
+      for (const [index, expression] of (form.expressionSelectors ?? []).entries()) {
+        const problem = { key, message: 'expressionError', index }
+        if (!expression.key?.trim()) return { ...problem, field: 'key' }
+        if (!Object.values(V1LabelSelectorOperator).includes(expression.operator!))
+          return { ...problem, field: 'operator' }
+        if (takesExpressionValues(expression.operator) !== Boolean(expression.values?.length))
+          return { ...problem, field: 'values' }
       }
     } else if (shape === 'targets' && form[key]?.some((entry) => !/^[^\s:]+:[^\s:]+$/.test(entry))) {
       return { key, message: 'targetError' }

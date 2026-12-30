@@ -23,6 +23,7 @@ import { useIntl } from 'react-intl'
 
 import { Form, SelectField, SpecLabel, TextField, useZodForm } from '@/components/FormField'
 import ScheduleFields from '@/components/Schedule/ScheduleFields'
+import { data as scheduleInitialValues } from '@/components/Schedule/types'
 import Scope, { RemoteTargetNotice } from '@/components/Scope'
 import { T } from '@/components/T'
 
@@ -33,7 +34,7 @@ import { HostActionFields } from './HostActionFields'
 import { KubernetesActionFields } from './KubernetesActionFields'
 import SaveFormButton from './SaveFormButton'
 import StatusCheckFields from './StatusCheckFields'
-import { removeScheduleValues, scheduleInitialValues, scopeInitialValues } from './data'
+import { scopeInitialValues } from './data'
 import { hostActionInitialValues } from './hostActionForm'
 import { kubernetesActionForm } from './kubernetesActionForm'
 import { isInstant, workflowSchema } from './validation'
@@ -98,15 +99,15 @@ export default function AutoForm({
   const [scheduled, remoteCluster] = useWatch({ control: form.control, name: ['scheduled', 'remoteCluster'] })
 
   function toggleSchedule(enabled: boolean) {
-    const values = form.getValues()
-    const next = enabled
-      ? { ...values, ...scheduleInitialValues, scheduled: true, duration: '', startingDeadlineSeconds: '' }
-      : {
-          ...removeScheduleValues(values),
-          ...(isInstant(kind, action) && !saved?.deadline && { deadline: '' }),
-        }
-    form.reset(next, { keepDefaultValues: true, keepTouched: true, keepErrors: true })
-    form.clearErrors(['deadline', 'duration', ...Object.keys(scheduleInitialValues)])
+    const schedule = { ...scheduleInitialValues, scheduled: true, duration: '', startingDeadlineSeconds: '' }
+    if (enabled) {
+      for (const [key, value] of Object.entries(schedule)) form.setValue(key, value, { shouldDirty: true })
+    } else {
+      form.unregister(Object.keys(schedule), { keepDefaultValue: true })
+      if (saved?.scheduled) form.setValue('scheduled', false, { shouldDirty: true })
+      if (isInstant(kind, action) && !saved?.deadline) form.setValue('deadline', '', { shouldDirty: true })
+    }
+    form.clearErrors(['deadline', ...Object.keys(schedule)])
   }
 
   return (

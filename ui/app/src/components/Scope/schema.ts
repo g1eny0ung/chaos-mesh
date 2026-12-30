@@ -21,6 +21,12 @@ import { issue } from '@/components/AutoForm/constraints'
 
 import { type SelectorForm, selectorIssue } from '@/lib/selectorSpec'
 
+export function parseModeValue(mode: string, text: string) {
+  const amount = Number(text)
+  if (!/^\+?\d+$/.test(text) || !Number.isSafeInteger(amount) || amount <= 0) return
+  if (mode === 'fixed' || ((mode === 'fixed-percent' || mode === 'random-max-percent') && amount <= 100)) return amount
+}
+
 const fields = z.object({
   selector: z.custom<SelectorForm>().optional(),
   address: z.unknown().optional(),
@@ -28,7 +34,8 @@ const fields = z.object({
   value: z.unknown().optional(),
 })
 
-export function scopeSchema(env: Env, workflowSelector?: SelectorForm, useHostSelector = true) {
+// Imports validate selectors separately to report the exact YAML field.
+export function scopeSchema(env?: Env, workflowSelector?: SelectorForm, useHostSelector = true) {
   return fields.superRefine(({ selector, address, mode, value }, ctx) => {
     if (env === 'physic' && !useHostSelector) {
       if (
@@ -37,7 +44,7 @@ export function scopeSchema(env: Env, workflowSelector?: SelectorForm, useHostSe
         address.some((item) => typeof item !== 'string' || !item.trim())
       )
         issue(ctx, 'address', 'validation.host')
-    } else {
+    } else if (env) {
       const problem = selectorIssue(env, selector ?? {}, workflowSelector)
       if (problem) issue(ctx, 'selector.' + problem.key, 'newExperiment.scope.' + problem.message)
     }
@@ -47,7 +54,7 @@ export function scopeSchema(env: Env, workflowSelector?: SelectorForm, useHostSe
     const text = String(value ?? '').trim()
     if (!text) {
       issue(ctx, 'value', fixed ? 'validation.required' : 'validation.percentage')
-    } else if (!/^\+?\d+$/.test(text) || Number(text) <= 0 || (!fixed && Number(text) > 100)) {
+    } else if (parseModeValue(mode, text) === undefined) {
       issue(ctx, 'value', fixed ? 'validation.positive' : 'validation.percentRange')
     }
   })

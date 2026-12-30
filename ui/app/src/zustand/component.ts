@@ -23,7 +23,7 @@ export interface Alert {
   message: React.ReactNode
 }
 
-export interface Confirm {
+interface Confirm {
   title: string
   description?: React.ReactNode
   handle: () => void | Promise<void>
@@ -34,7 +34,7 @@ export const useComponentStore = create(
     {
       alert: {
         type: 'success',
-        message: '' as React.ReactNode,
+        message: '',
       } as Alert,
       alertId: 0,
       alertOpen: false,

@@ -74,7 +74,7 @@ describe('generated form fields', () => {
       })
     }
     expect(field('BlockChaos', 'volumeName').required).toBe(true)
-    expect(field('BlockChaos', 'delay').when).toBe("action=='delay'")
+    expect(field('BlockChaos', 'delay').when).toEqual(['delay'])
   })
 
   test('keeps server defaults separate from the initial value, even for zero', () => {
@@ -141,17 +141,17 @@ describe('generated form fields', () => {
 
   test('limits required fields to the relevant actions', () => {
     const mapping = field('DNSChaos', 'domainIpMapping')
-    expect(mapping).toMatchObject({ when: "action=='static'", required: true })
+    expect(mapping).toMatchObject({ when: ['static'], required: true })
     expect(mapping.helperText).not.toMatch(/Optional|\+ui:/)
-    expect(field('IOChaos', 'errno')).toMatchObject({ when: "action=='fault'", required: true, minimum: 1 })
-    expect(field('JVMChaos', 'memType')).toMatchObject({ when: "action=='stress'", items: ['stack', 'heap'] })
+    expect(field('IOChaos', 'errno')).toMatchObject({ when: ['fault'], required: true, minimum: 1 })
+    expect(field('JVMChaos', 'memType')).toMatchObject({ when: ['stress'], items: ['stack', 'heap'] })
     expect(field('JVMChaos', 'mysqlConnectorVersion')).toMatchObject({ items: ['5', '8'], required: true })
     expect(field('JVMChaos', 'port').value).toBe(9277)
     expect(field('JVMChaos', 'exception').required).toBeUndefined()
     const ruleData = field('JVMChaos', 'ruleData')
-    expect(ruleData).toMatchObject({ when: "action=='ruleData'", required: true, multiline: true })
+    expect(ruleData).toMatchObject({ when: ['ruleData'], required: true, multiline: true })
     expect(ruleData.helperText).not.toMatch(/Optional|\+ui:/)
-    expect(field('AzureChaos', 'lun')).toMatchObject({ when: "action=='disk-detach'", required: true })
+    expect(field('AzureChaos', 'lun')).toMatchObject({ when: ['disk-detach'], required: true })
   })
 
   test('reads required and single-choice fields from a nested CRD schema', () => {
@@ -207,7 +207,7 @@ describe('generated form fields', () => {
       value: [],
     })
     const delay = field('NetworkChaos', 'delay')
-    expect(delay.when).toBe("action=='delay'")
+    expect(delay.when).toEqual(['delay'])
     const latency = delay.children.find(({ label }) => label === 'latency')
     expect(latency.required).toBe(true)
     expect('1.5ms').toMatch(new RegExp(latency.pattern))
@@ -217,7 +217,7 @@ describe('generated form fields', () => {
 
   test('resolves each physical machine action against its own parameter schema', () => {
     const action = field('PhysicalMachineChaos', 'http-delay')
-    expect(action.when).toBe("action=='http-delay'")
+    expect(action.when).toEqual(['http-delay'])
     expect(action.children).toContainEqual(expect.objectContaining({ label: 'port', minimum: 1, maximum: 65535 }))
     expect(action.children).toContainEqual(
       expect.objectContaining({ label: 'proxy_ports', field: 'numbers', required: true }),
@@ -350,7 +350,6 @@ test('generates actions and distinct wrapper fields directly from the OpenAPI ty
       scheduledNodeField: 'futureScheduledNode',
       hasSelector: false,
       hasDuration: true,
-      hasAction: true,
       actions: ['first', 'second'],
     })
     const form = readFileSync(join(directory, 'FutureChaos.ts'), 'utf8')

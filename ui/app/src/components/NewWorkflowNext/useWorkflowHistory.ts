@@ -36,9 +36,8 @@ export function useWorkflowHistory() {
   const graph = useInitialWorkflow()
   const [state, setState] = useState(() => (graph ? { ...initial, graph } : initial))
 
-  // Selection, measurements and pointer movement should not fill the undo stack.
-  const update = useCallback((change: (current: WorkflowGraph) => WorkflowGraph) => {
-    setState((state) => ({ ...state, graph: change(state.graph) }))
+  const updateDraft = useCallback((draft: WorkflowGraph['draft']) => {
+    setState((state) => ({ ...state, graph: { ...state.graph, draft } }))
   }, [])
 
   const commit = useCallback((graph: WorkflowGraph, fit = true) => {
@@ -51,25 +50,25 @@ export function useWorkflowHistory() {
   }, [])
 
   const undo = useCallback(() => {
-    setState(({ graph, past, future, fit }) =>
-      past.length
-        ? { graph: past.at(-1)!, past: past.slice(0, -1), future: [...future, graph], fit: fit + 1 }
-        : { graph, past, future, fit },
-    )
+    setState((state) => {
+      const { graph, past, future, fit } = state
+      if (!past.length) return state
+      return { graph: past.at(-1)!, past: past.slice(0, -1), future: [...future, graph], fit: fit + 1 }
+    })
   }, [])
 
   const redo = useCallback(() => {
-    setState(({ graph, past, future, fit }) =>
-      future.length
-        ? { graph: future.at(-1)!, past: [...past, graph], future: future.slice(0, -1), fit: fit + 1 }
-        : { graph, past, future, fit },
-    )
+    setState((state) => {
+      const { graph, past, future, fit } = state
+      if (!future.length) return state
+      return { graph: future.at(-1)!, past: [...past, graph], future: future.slice(0, -1), fit: fit + 1 }
+    })
   }, [])
 
   return {
     graph: state.graph,
     fit: state.fit,
-    update,
+    updateDraft,
     commit,
     undo,
     redo,

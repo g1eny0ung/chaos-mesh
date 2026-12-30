@@ -60,7 +60,7 @@ function Editor() {
   const intl = useIntl()
   const { setAlert } = useComponentActions()
   const history = useWorkflowHistory()
-  const { graph, commit, update } = history
+  const { graph, commit, updateDraft } = history
   const [preview, setPreview] = useState<WorkflowDocument>()
   const [editor, setEditor] = useState<NodeEditor & { path?: WorkflowStep[] }>()
   const [palette, setPalette] = useState<{ insert?: Insertion }>()
@@ -124,7 +124,10 @@ function Editor() {
       setError('name', { message: intl.formatMessage({ id: 'yamlImport.duplicateTemplate' }, { name }) })
       return
     }
-    commit(saveNode(graph, editor, values), !editor.id && !(editor.insert && 'position' in editor.insert))
+    commit(
+      saveNode(graph, { ...values, name }, node, editor.insert),
+      !editor.id && !(editor.insert && 'position' in editor.insert),
+    )
     setEditor(undefined)
   }
 
@@ -214,6 +217,7 @@ function Editor() {
             layout={layout}
             blocked={Boolean(editor || preview || palette || deletion)}
             onEdit={setEditor}
+            selectStep={selectStep}
             onAdd={openPalette}
             actions={actions}
             onDelete={setDeletion}
@@ -323,7 +327,7 @@ function Editor() {
             )
           }
           description={<T id="newWorkflow.deleteHint" />}
-          confirmButtonProps={{ color: 'danger' }}
+          danger
           onConfirm={() => {
             setEditor(undefined)
             commit(removeElements(graph, deletion))
@@ -336,7 +340,7 @@ function Editor() {
           workflow={preview}
           draft={graph.draft}
           onClose={(draft) => {
-            update((current) => ({ ...current, draft }))
+            updateDraft(draft)
             setPreview(undefined)
           }}
         />

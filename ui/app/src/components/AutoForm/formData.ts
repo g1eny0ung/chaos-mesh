@@ -36,7 +36,7 @@ export interface AtomFormData {
   children?: AtomFormData[]
   multiple?: boolean
   helperText?: string
-  when?: string
+  when?: string[]
 }
 
 export function formToRecords(fields: AtomFormData[], presets = true, saved?: FieldValues): FieldValues {

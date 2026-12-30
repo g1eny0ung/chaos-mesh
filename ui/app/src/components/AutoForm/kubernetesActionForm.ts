@@ -16,7 +16,6 @@
  */
 import experiments, { type ExperimentKind } from '@/chaosForms/experiments'
 import { translate } from '@/i18n/messages'
-import { eval as expEval, parse } from 'expression-eval'
 import type { FieldValues } from 'react-hook-form'
 
 import { experimentDefinition } from '@/lib/experimentCatalog'
@@ -29,7 +28,7 @@ const generatedForms = import.meta.glob<{ data: AtomFormData[] }>(
   { eager: true },
 )
 
-export type KubernetesKind = Exclude<ExperimentKind, 'PhysicalMachineChaos'>
+type KubernetesKind = Exclude<ExperimentKind, 'PhysicalMachineChaos'>
 
 export function kubernetesKinds(dnsEnabled: boolean, field?: 'scheduleField' | 'workflowField') {
   return (Object.keys(experiments) as ExperimentKind[]).filter(
@@ -49,17 +48,12 @@ function moveFirst(fields: AtomFormData[], label?: string) {
   if (index > 0) fields.unshift(...fields.splice(index, 1))
 }
 
-function prepareFields(
-  fields: AtomFormData[],
-  kind: string,
-  action: string | undefined,
-  parent?: string,
-): AtomFormData[] {
+function prepareFields(fields: AtomFormData[], kind: string, action = '', parent?: string): AtomFormData[] {
   const combinedNetworkAction = kind === 'NetworkChaos' && action === 'netem'
   return fields.flatMap<AtomFormData>((field) => {
     const path = parent ? `${parent}.${field.label}` : field.label
     const netemGroup = combinedNetworkAction && netemGroups.includes(field.label)
-    if (field.when && !netemGroup && !expEval(parse(field.when), { action })) return []
+    if (field.when && !netemGroup && !field.when.includes(action)) return []
 
     if (field.children) {
       const children = prepareFields(field.children, kind, action, path)
@@ -99,7 +93,7 @@ function prepareFields(
   })
 }
 
-export function kubernetesActionForm(kind: string, action?: string, saved?: FieldValues, workflow = false) {
+export function kubernetesActionFields(kind: string, action?: string, saved?: FieldValues, workflow = false) {
   const generated = generatedForms[`../../chaosForms/${kind}.ts`]?.data ?? []
   // Network targets have their own scope editor.
   const hasTarget = kind === 'NetworkChaos'
@@ -113,7 +107,6 @@ export function kubernetesActionForm(kind: string, action?: string, saved?: Fiel
     const rule = editable.find((field) => field.label === 'name')
     if (rule) rule.label = 'ruleName'
   }
-  const isAdvanced = ({ label }: AtomFormData) => label === 'remoteCluster'
   const isNetem = kind === 'NetworkChaos' && action === 'netem'
   if (isNetem) {
     editable.push({
@@ -122,16 +115,26 @@ export function kubernetesActionForm(kind: string, action?: string, saved?: Fiel
       children: [{ field: 'text', label: 'rate', value: '', required: true }],
     })
   }
-  const fields = editable.filter((field) => !isAdvanced(field))
+  const inline: AtomFormData[] = []
+  const additional: AtomFormData[] = []
+  const netem: AtomFormData[] = []
+  for (const field of editable) {
+    const index = isNetem ? netemGroups.indexOf(field.label) : -1
+    if (field.label === 'remoteCluster') additional.push(field)
+    else if (index !== -1) netem[index] = field
+    else inline.push(field)
+  }
   // Keep the chosen action's parameters next to the action selector.
-  moveFirst(fields, action)
-  const additional = editable.filter(isAdvanced)
-  // Netem groups are optional. An absent group stays disabled until selected in the dialog.
-  const netem = isNetem ? netemGroups.flatMap((key) => fields.filter(({ label }) => label === key)) : []
-  const inline = fields.filter((field) => !netem.includes(field))
+  moveFirst(inline, action)
+  return { kind, action, fields: [...inline, ...netem], inline, netem, additional, hasTarget }
+}
+
+export function kubernetesActionForm(kind: string, action?: string, saved?: FieldValues, workflow = false) {
+  const form = kubernetesActionFields(kind, action, saved, workflow)
+  // Netem groups stay disabled until selected in the dialog.
   const fresh = !saved || Object.keys(saved).every((key) => key === 'remoteCluster')
-  const initial = formToRecords([...inline, ...additional], fresh, saved)
+  const initial = formToRecords([...form.inline, ...form.additional], fresh, saved)
   if (action) initial.action = action
 
-  return { kind, action, fields, inline, netem, additional, hasTarget, initial }
+  return { ...form, initial }
 }

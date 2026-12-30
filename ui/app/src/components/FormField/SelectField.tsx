@@ -21,7 +21,7 @@ import { useController } from 'react-hook-form'
 
 import { SpecLabel } from './SpecLabel'
 
-export type SelectFieldProps<T = string> = Omit<
+type SelectFieldProps = Omit<
   SelectProps<any, boolean>,
   'color' | 'defaultValue' | 'multiple' | 'name' | 'renderValue' | 'value'
 > & {
@@ -33,10 +33,10 @@ export type SelectFieldProps<T = string> = Omit<
   multiple?: boolean
   clearToNull?: boolean
   trim?: boolean
-  defaultValue?: T
+  defaultValue?: string
 }
 
-function SelectField<T>({
+function SelectField({
   name,
   label,
   helperText,
@@ -50,7 +50,7 @@ function SelectField<T>({
   size = 'sm',
   sx,
   ...rest
-}: SelectFieldProps<T>) {
+}: SelectFieldProps) {
   const { field, fieldState } = useController({ name })
   const message = fieldState.error?.message
   const invalid = error || !!message

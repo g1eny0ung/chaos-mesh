@@ -18,11 +18,10 @@ import { useNamespace } from '@/api/namespace'
 import { isPermissionDenied, resourceQueryOptions } from '@/api/queryUtils'
 import { useReadAccess } from '@/api/readAccess'
 import { getWorkflowsUid, useDeleteWorkflowsUid, useGetWorkflows, usePostWorkflows } from '@/openapi'
-import type { CoreWorkflowMeta } from '@/openapi/index.schemas'
+import type { CoreWorkflowMeta, V1alpha1WorkflowSpec } from '@/openapi/index.schemas'
 import { showActionPermissionError } from '@/reactQueryClient'
 import { useComponentActions } from '@/zustand/component'
 import { useSettingStore } from '@/zustand/setting'
-import { useSystemStore } from '@/zustand/system'
 import { Box, Button, Checkbox, IconButton, Link, Typography } from '@mui/joy'
 import { ArchiveIcon, PlusIcon, RotateCcwIcon, WorkflowIcon } from 'lucide-react'
 import { useMemo, useState } from 'react'
@@ -79,7 +78,6 @@ function sortWorkflows(rows: CoreWorkflowMeta[], { field, order }: WorkflowSort)
 export default function Workflows() {
   const navigate = useNavigate()
   const intl = useIntl()
-  const lang = useSystemStore((state) => state.lang)
   const eventTimeFormat = useSettingStore((state) => state.eventTimeFormat)
 
   const namespace = useNamespace()
@@ -135,7 +133,7 @@ export default function Workflows() {
       handle: () => archiveWorkflows(workflow ? [workflow.uid!] : selectedUids),
     })
 
-  const handleReRun = async (uid: uuid) => {
+  const handleReRun = async (uid: string) => {
     const workflow = await getWorkflowsUid(uid).catch((error: unknown) => {
       showActionPermissionError(error)
     })
@@ -145,11 +143,11 @@ export default function Workflows() {
     setConfirm({
       title: intl.formatMessage({ id: 'workflows.rerunTitle' }, { name }),
       description: i18n('workflows.rerunDesc', intl),
-      handle: () => {
+      handle: async () => {
         // The Workflow name is also a label value on its nodes.
         const suffix = '-' + uuidv4()
         const prefix = name!.slice(0, 63 - suffix.length).replace(/[.-]+$/, '')
-        createWorkflows({
+        await createWorkflows({
           data: {
             apiVersion: 'chaos-mesh.org/v1alpha1',
             kind: 'Workflow',
@@ -157,25 +155,22 @@ export default function Workflows() {
               ...workflowRunMetadata(kube_object!.metadata, 'rerun'),
               name: prefix + suffix,
             },
-            spec: kube_object!.spec,
-          } as any,
+            spec: kube_object!.spec as V1alpha1WorkflowSpec,
+          },
         })
-          .then(() => {
-            setAlert({
-              type: 'success',
-              message: i18n('confirm.success.create', intl),
-            })
+        setAlert({
+          type: 'success',
+          message: i18n('confirm.success.create', intl),
+        })
 
-            refetch()
-          })
-          .catch(console.error)
+        await refetch()
       },
     })
   }
 
   const renderTime = (timestamp?: string) => (
     <Typography component="span" level="body-sm">
-      <ListTimestamp timestamp={timestamp} locale={lang} mode={eventTimeFormat} fallback="—" />
+      <ListTimestamp timestamp={timestamp} locale={intl.locale} mode={eventTimeFormat} fallback="—" />
     </Typography>
   )
 
@@ -259,7 +254,7 @@ export default function Workflows() {
               </thead>
               <tbody>
                 {sortedWorkflows.map((workflow) => (
-                  <tr key={workflow.uid ?? workflow.id}>
+                  <tr key={workflow.uid}>
                     <td>
                       <Checkbox size="sm" {...selection.checkboxProps(workflow)} />
                     </td>

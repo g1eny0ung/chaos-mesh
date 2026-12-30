@@ -17,12 +17,12 @@
 import type { FieldValues } from 'react-hook-form'
 import { z } from 'zod'
 
-import { schema as scheduleSchema } from '@/components/Schedule/types'
+import { optionalNumber, schema as scheduleSchema } from '@/components/Schedule/types'
 import { scopeSchema } from '@/components/Scope/schema'
 
+import { isPositiveDuration, validDuration } from '@/lib/duration'
 import { experimentDefinition } from '@/lib/experimentCatalog'
 import { isResourceName } from '@/lib/resourceMetadata'
-import { isPositiveDuration, validDuration } from '@/lib/scheduleExpression'
 
 import { message } from './constraints'
 import { parseRequestHeaders } from './data'
@@ -89,9 +89,7 @@ const positiveInteger = z
   .int(message('validation.integer'))
   .min(1, message('validation.positive'))
 
-function optionalNumber(schema = positiveInteger) {
-  return z.preprocess((value) => (value === '' ? undefined : value), schema.optional())
-}
+const optionalPositiveInteger = optionalNumber(positiveInteger)
 
 export const statusCheckSchema = z.object({
   http: z.object({
@@ -104,10 +102,10 @@ export const statusCheckSchema = z.object({
     }),
   }),
   duration: experimentDurationSchema(true),
-  timeoutSeconds: optionalNumber(),
-  intervalSeconds: optionalNumber(),
-  failureThreshold: optionalNumber(),
-  successThreshold: optionalNumber(),
+  timeoutSeconds: optionalPositiveInteger,
+  intervalSeconds: optionalPositiveInteger,
+  failureThreshold: optionalPositiveInteger,
+  successThreshold: optionalPositiveInteger,
   recordsHistoryLimit: optionalNumber(positiveInteger.max(1000, message('yamlImport.maximum', { limit: 1000 }))),
 })
 

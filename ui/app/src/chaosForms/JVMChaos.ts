@@ -10,7 +10,7 @@ export const data = [
     value: '',
     helperText: 'Target class. Required for exception, latency and return.',
     required: true,
-    when: "action=='latency'||action=='return'||action=='exception'||action=='jvm-latency'||action=='jvm-return'||action=='jvm-exception'",
+    when: ['latency', 'return', 'exception', 'jvm-latency', 'jvm-return', 'jvm-exception'],
   },
   {
     field: 'label',
@@ -24,14 +24,14 @@ export const data = [
     label: 'cpuCount',
     value: '',
     helperText: 'the CPU core number needs to use, only set it when action is stress',
-    when: "action=='stress'",
+    when: ['stress'],
   },
   {
     field: 'text',
     label: 'database',
     value: '',
     helperText: 'the match database default value is "", means match all database',
-    when: "action=='mysql'||action=='jvm-mysql'",
+    when: ['mysql', 'jvm-mysql'],
   },
   {
     field: 'text',
@@ -39,14 +39,14 @@ export const data = [
     value: '',
     helperText:
       'the exception which needs to throw for action `exception` or the exception message needs to throw in action `mysql`',
-    when: "action=='exception'||action=='mysql'",
+    when: ['exception', 'mysql'],
   },
   {
     field: 'number',
     label: 'latency',
     value: '',
     helperText: "the latency duration for action 'latency', unit ms or the latency duration in action `mysql`",
-    when: "action=='latency'||action=='mysql'",
+    when: ['latency', 'mysql'],
   },
   {
     field: 'select',
@@ -55,7 +55,7 @@ export const data = [
     items: ['stack', 'heap'],
     helperText:
       "the memory type needs to locate, only set it when action is stress, the value can be 'stack' or 'heap'",
-    when: "action=='stress'",
+    when: ['stress'],
   },
   {
     field: 'text',
@@ -63,7 +63,7 @@ export const data = [
     value: '',
     helperText: 'Target method. Required for exception, latency and return.',
     required: true,
-    when: "action=='latency'||action=='return'||action=='exception'||action=='jvm-latency'||action=='jvm-return'||action=='jvm-exception'",
+    when: ['latency', 'return', 'exception', 'jvm-latency', 'jvm-return', 'jvm-exception'],
   },
   {
     field: 'select',
@@ -72,7 +72,7 @@ export const data = [
     items: ['5', '8'],
     helperText: 'the version of mysql-connector-java, only support 5.X.X(set to "5") and 8.X.X(set to "8") now',
     required: true,
-    when: "action=='mysql'||action=='jvm-mysql'",
+    when: ['mysql', 'jvm-mysql'],
   },
   {
     field: 'text',
@@ -105,7 +105,7 @@ export const data = [
     value: '',
     helperText: "the return value for action 'return'",
     required: true,
-    when: "action=='return'",
+    when: ['return'],
   },
   {
     field: 'text',
@@ -114,7 +114,7 @@ export const data = [
     helperText: "the byteman rule's data for action 'ruleData'",
     required: true,
     multiline: true,
-    when: "action=='ruleData'",
+    when: ['ruleData'],
   },
   {
     field: 'text',
@@ -122,13 +122,13 @@ export const data = [
     value: '',
     helperText:
       "the match sql type default value is \"\", means match all SQL type. The value can be 'select', 'insert', 'update', 'delete', 'replace'.",
-    when: "action=='mysql'||action=='jvm-mysql'",
+    when: ['mysql', 'jvm-mysql'],
   },
   {
     field: 'text',
     label: 'table',
     value: '',
     helperText: 'the match table default value is "", means match all table',
-    when: "action=='mysql'||action=='jvm-mysql'",
+    when: ['mysql', 'jvm-mysql'],
   },
 ]

@@ -34,7 +34,7 @@ export const data = [
         helperText: 'Latency defines the latency of every io request.',
       },
     ],
-    when: "action=='delay'",
+    when: ['delay'],
   },
   {
     field: 'text',

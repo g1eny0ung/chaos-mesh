@@ -14,19 +14,18 @@
  * limitations under the License.
  *
  */
+import type { ExperimentKind } from '@/chaosForms/experiments'
 import { translate } from '@/i18n/messages'
-import type { Env } from '@/zustand/experiment'
+import type { V1ObjectMeta } from '@/openapi/index.schemas'
 import _ from 'lodash'
 
 import { checkNetemInput } from '@/components/AutoForm/netem'
-import basicData from '@/components/NewExperimentNext/data/basic'
 import { data as scheduleDefaults, splitSchedule } from '@/components/Schedule/types'
 
 import { experimentDefinition } from './experimentCatalog'
 import { decodeKubernetesSpec, encodeKubernetesSpec } from './kubernetesSpec'
 import { checkPhysicalMachineInput, decodePhysicalMachineSpec, encodePhysicalMachineSpec } from './physicalMachineSpec'
-import { parseKeyValueLabels } from './selectorSpec'
-import { objToArrBySep } from './utils'
+import { objToArrBySep, parseKeyValueLabels } from './selectorSpec'
 
 export interface ExperimentFormValues {
   metadata: { name: string; namespace?: string; labels?: string[]; annotations?: string[] }
@@ -38,45 +37,48 @@ export function defaultNamespace(hasSelector: boolean, spec: ExperimentFormValue
 }
 
 export function parseSubmit(
-  env: Env,
   kind: string,
   e: ExperimentFormValues,
   options: { useNewPhysicalMachine: boolean; inSchedule?: boolean },
 ) {
-  const type = env === 'physic' ? 'PhysicalMachineChaos' : kind
-  const definition = experimentDefinition(type)
+  const host = kind === 'PhysicalMachineChaos'
+  const definition = experimentDefinition(kind)
   const scheduleField = definition?.scheduleField
-  if (options.inSchedule && type && !scheduleField) throw new Error(translate('yamlImport.schedule', { type }))
+  if (options.inSchedule && kind && !scheduleField) throw new Error(translate('yamlImport.schedule', { type: kind }))
   const { metadata } = e
   // Keep the selector in the draft when switching kinds, but only send it for supported kinds.
   const spec = definition?.hasSelector === false ? _.omit(e.spec, ['selector', 'mode', 'value']) : e.spec
   const { labels, annotations, ...resourceMetadata } = metadata
   const encode = (values: Record<string, any>) =>
-    env === 'physic'
-      ? encodePhysicalMachineSpec(values, options.useNewPhysicalMachine)
-      : encodeKubernetesSpec(type, values)
+    host ? encodePhysicalMachineSpec(values, options.useNewPhysicalMachine) : encodeKubernetesSpec(kind, values)
 
   const schedule = options.inSchedule && splitSchedule(spec)
 
   return {
     apiVersion: 'chaos-mesh.org/v1alpha1',
-    ...(type && { kind: options.inSchedule ? 'Schedule' : type }),
+    ...(kind && { kind: options.inSchedule ? 'Schedule' : kind }),
     metadata: {
       ...resourceMetadata,
-      namespace: metadata.namespace || defaultNamespace(env === 'k8s', spec),
+      namespace: metadata.namespace || defaultNamespace(!host, spec),
       ...(labels?.length && { labels: parseKeyValueLabels(labels) }),
       ...(annotations?.length && { annotations: parseKeyValueLabels(annotations) }),
     },
     spec: schedule
       ? {
           ...schedule.settings,
-          ...(scheduleField && { type, [scheduleField]: encode(schedule.parameters) }),
+          ...(scheduleField && { type: kind, [scheduleField]: encode(schedule.parameters) }),
         }
       : encode(spec),
   }
 }
 
-export function parseYAML(yamlObj: any, { clone = false } = {}) {
+interface ExperimentResource {
+  kind: ExperimentKind | 'Schedule'
+  metadata: V1ObjectMeta & { name: string }
+  spec: Record<string, any>
+}
+
+export function parseYAML(yamlObj: ExperimentResource, { clone = false } = {}) {
   let { kind, metadata, spec } = yamlObj
 
   if (!kind || !metadata || !spec) {
@@ -85,7 +87,7 @@ export function parseYAML(yamlObj: any, { clone = false } = {}) {
 
   let scheduleSpec = {}
   if (kind === 'Schedule') {
-    const { type } = spec
+    const type = spec.type as ExperimentKind
     scheduleSpec = {
       concurrencyPolicy: scheduleDefaults.concurrencyPolicy,
       ..._.pick(spec, Object.keys(scheduleDefaults)),
@@ -94,9 +96,8 @@ export function parseYAML(yamlObj: any, { clone = false } = {}) {
     const scheduleField = experimentDefinition(type)?.scheduleField
     if (!scheduleField) throw new Error(translate('yamlImport.schedule', { type }))
     spec = spec[scheduleField]
+    if (!spec) throw new Error(translate('yamlImport.spec'))
   }
-
-  if (!spec) throw new Error(translate('yamlImport.spec'))
 
   const basicMetadata = {
     ...metadata,
@@ -141,7 +142,7 @@ export function parseYAML(yamlObj: any, { clone = false } = {}) {
         metadata: basicMetadata,
         spec: {
           ...(hasSelector && {
-            selector: { ...basicData.spec.selector, ...selector },
+            selector,
             ...(mode && { mode }),
             value,
           }),

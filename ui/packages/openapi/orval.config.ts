@@ -38,12 +38,7 @@ export default defineConfig({
             retryDelay: 3000,
           },
         },
-        mock: {
-          delay: 0,
-          required: true,
-        },
       },
-      mock: true,
     },
   },
 })

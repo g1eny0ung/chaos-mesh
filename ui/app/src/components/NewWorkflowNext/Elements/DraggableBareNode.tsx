@@ -17,14 +17,12 @@
 import { Box, Button, type ButtonProps } from '@mui/joy'
 import { useDrag } from 'react-dnd'
 
-import { iconByKind } from '@/lib/byKind'
-
 import { workflowNodeDragType } from '../data'
+import type { ElementDragData, ElementsProps } from './types'
 
-interface DraggableBareNodeProps extends Pick<ButtonProps<'span'>, 'children' | 'startDecorator' | 'title'> {
-  kind: string
-  act?: string
-  onNodeClick: (kind: string, act?: string) => void
+interface DraggableBareNodeProps
+  extends ElementDragData, Pick<ButtonProps<'span'>, 'children' | 'startDecorator' | 'title'> {
+  onNodeClick: ElementsProps['onElementClick']
 }
 
 const DraggableBareNode = ({ kind, act, onNodeClick, children, ...rest }: DraggableBareNodeProps) => {
@@ -48,10 +46,8 @@ const DraggableBareNode = ({ kind, act, onNodeClick, children, ...rest }: Dragga
       variant="outlined"
       color="neutral"
       size="sm"
-      startDecorator={iconByKind(kind)}
       onClick={() => onNodeClick(kind, act)}
       sx={{
-        width: 200,
         cursor: isDragging ? 'grabbing' : 'grab',
         opacity: isDragging ? 0.55 : 1,
         bgcolor: 'background.surface',

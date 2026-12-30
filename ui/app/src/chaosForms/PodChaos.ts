@@ -17,7 +17,7 @@ export const data = [
     value: '',
     helperText:
       'GracePeriod is used in pod-kill action. It represents the duration in seconds before the pod should be deleted. Value must be non-negative integer. The default value is zero that indicates delete immediately.',
-    when: "action=='pod-kill'",
+    when: ['pod-kill'],
     minimum: 0,
     format: 'int64',
   },

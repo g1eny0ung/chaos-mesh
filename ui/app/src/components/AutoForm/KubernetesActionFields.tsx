@@ -17,11 +17,12 @@
 import { Stale } from '@/api/queryUtils'
 import { useGetCommonChaosAvailableNamespaces } from '@/openapi'
 import { useExperimentStore } from '@/zustand/experiment'
-import { Checkbox, Stack } from '@mui/joy'
+import { Box, Checkbox, Stack } from '@mui/joy'
+import { type ReactNode, useState } from 'react'
 import { type FieldValues, useFormContext, useWatch } from 'react-hook-form'
 
 import { Form, FormDraft, SpecLabel, Submit, useZodForm } from '@/components/FormField'
-import MoreOptions from '@/components/MoreOptions'
+import { SectionToggle } from '@/components/FormField/FormSection'
 import Scope from '@/components/Scope'
 import { T } from '@/components/T'
 
@@ -32,10 +33,7 @@ import { kubernetesActionForm } from './kubernetesActionForm'
 import { kubernetesActionSchema } from './kubernetesValidation'
 
 function NetworkTargetFields() {
-  const {
-    setValue,
-    formState: { defaultValues },
-  } = useFormContext()
+  const { setValue } = useFormContext()
   const hasTarget = useWatch({ name: 'target', compute: Boolean })
   const remoteCluster = useWatch({ name: 'remoteCluster' })
   const { data: namespaces = [] } = useGetCommonChaosAvailableNamespaces({
@@ -59,29 +57,37 @@ function NetworkTargetFields() {
           })
         }
       />
-      {hasTarget && (
-        <Scope
-          env="k8s"
-          namespaces={namespaces}
-          remoteCluster={remoteCluster}
-          scope="target.selector"
-          modeScope="target"
-          autoSelectNamespace={!defaultValues?.target?.selector?.namespaces?.length}
-        />
-      )}
+      {hasTarget && <Scope env="k8s" namespaces={namespaces} remoteCluster={remoteCluster} prefix="target" />}
+    </Stack>
+  )
+}
+
+function MoreOptions({ children }: { children: ReactNode }) {
+  const [open, setOpen] = useState(false)
+
+  return (
+    <Stack spacing={1.5}>
+      <Box sx={{ textAlign: 'right' }}>
+        <SectionToggle open={open} onClick={() => setOpen(!open)}>
+          <T id="common.moreOptions" />
+        </SectionToggle>
+      </Box>
+      {open && children}
     </Stack>
   )
 }
 
 export function KubernetesActionFields({ form }: { form: ReturnType<typeof kubernetesActionForm> }) {
-  const additional = <GeneratedFields fields={form.additional} kind={form.kind} />
-
   return (
     <>
       <RelatedFieldErrors kind={form.kind} />
       {form.netem.length > 0 && <NetemEditor groups={form.netem} />}
       <GeneratedFields fields={form.inline} kind={form.kind} />
-      {form.additional.length > 0 && (form.fields.length > 0 ? <MoreOptions>{additional}</MoreOptions> : additional)}
+      {form.additional.length > 0 && (
+        <MoreOptions>
+          <GeneratedFields fields={form.additional} kind={form.kind} />
+        </MoreOptions>
+      )}
       {form.hasTarget && <NetworkTargetFields />}
     </>
   )

@@ -73,9 +73,10 @@ function insertStep(graph: WorkflowGraph, step: WorkflowStep, insert?: Insertion
     if (ends.length !== 1) return { ...graph, nodes: [...nodes, step] }
     insert = { after: ends[0].id }
   }
-  const parallel = 'parallel' in insert
-  const before = 'before' in insert
-  const anchor = byId.get('parallel' in insert ? insert.parallel : 'before' in insert ? insert.before : insert.after)!
+  const target = insert
+  const parallel = 'parallel' in target
+  const before = 'before' in target
+  const anchor = byId.get(parallel ? target.parallel : before ? target.before : target.after)!
   const parent = anchor.parentId ? byId.get(anchor.parentId) : undefined
   const index = nodes.indexOf(anchor)
   const updated = [...nodes]
@@ -95,27 +96,27 @@ function insertStep(graph: WorkflowGraph, step: WorkflowStep, insert?: Insertion
         ...graph,
         nodes: updated,
         templates: { ...templates, [name]: { name, templateType: kind } },
-        edges: edges.map((edge) => ({ ...edge, source: replace(edge.source), target: replace(edge.target) })),
+        edges: anchor.parentId
+          ? edges
+          : edges.map((edge) => ({ ...edge, source: replace(edge.source), target: replace(edge.target) })),
       },
       anchor.parentId,
     )
   }
 
-  updated.splice(index + Number(!before), 0, { ...step, parentId: anchor.parentId, position: undefined })
+  updated.splice(index + 1, 0, { ...step, parentId: anchor.parentId, position: undefined })
   if (anchor.parentId) return separateGroup({ ...graph, nodes: updated }, anchor.parentId)
 
-  const side = before ? 'target' : 'source'
-  const links = edges.map((edge) => (edge[side] === anchor.id ? { ...edge, [side]: step.id } : edge))
-  links.push({ id: uuid(), source: before ? step.id : anchor.id, target: before ? anchor.id : step.id })
+  const links = edges.map((edge) => (edge.source === anchor.id ? { ...edge, source: step.id } : edge))
+  links.push({ id: uuid(), source: anchor.id, target: step.id })
   return { ...graph, nodes: updated, edges: links }
 }
 
-export function saveNode(graph: WorkflowGraph, editor: NodeEditor, values: FieldValues) {
-  const name = values.name.trim()
+export function saveNode(graph: WorkflowGraph, values: FieldValues, original?: WorkflowStep, insert?: Insertion) {
+  const { name } = values
   const kind = values.scheduled ? 'Schedule' : values.templateType
-  const templates = { ...graph.templates, [name]: { ...values, name } }
-  if (editor.id) {
-    const original = graph.nodes.find((node) => node.id === editor.id)!
+  const templates = { ...graph.templates, [name]: values }
+  if (original) {
     if (original.name === name) {
       const nodes =
         original.kind === kind
@@ -126,7 +127,7 @@ export function saveNode(graph: WorkflowGraph, editor: NodeEditor, values: Field
     const nodes = graph.nodes.map((node) => (node === original ? { ...node, name, kind } : node))
     return separateGroup({ ...graph, nodes, templates: withoutUnusedTemplates(nodes, templates) }, original.parentId)
   }
-  return insertStep({ ...graph, templates }, { id: uuid(), name, kind }, editor.insert)
+  return insertStep({ ...graph, templates }, { id: uuid(), name, kind }, insert)
 }
 
 export function copyNode(graph: WorkflowGraph, original: WorkflowStep) {
@@ -158,7 +159,6 @@ export function copyNode(graph: WorkflowGraph, original: WorkflowStep) {
 // Move a whole subtree by reordering its siblings. Root slots additionally
 // own their incoming/outgoing links and any manually placed starting point.
 export function moveStep(graph: WorkflowGraph, siblings: WorkflowStep[], from: number, to: number) {
-  if (from === to || !siblings[from] || !siblings[to]) return graph
   const order = [...siblings]
   order.splice(to, 0, ...order.splice(from, 1))
   const replacements = new Map(siblings.map((step, i) => [step.id, order[i]]))

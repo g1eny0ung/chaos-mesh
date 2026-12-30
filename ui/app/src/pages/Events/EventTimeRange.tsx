@@ -14,16 +14,27 @@
  * limitations under the License.
  *
  */
-import { Box, Button, Divider, FormControl, FormLabel, IconButton, Input, Stack, Typography } from '@mui/joy'
-import Popover, { type PopoverActions } from '@mui/material/Popover'
-import useMediaQuery from '@mui/material/useMediaQuery'
+import {
+  Box,
+  Button,
+  Divider,
+  FormControl,
+  FormLabel,
+  IconButton,
+  Input,
+  Modal,
+  Sheet,
+  Stack,
+  Typography,
+} from '@mui/joy'
 import { CalendarDaysIcon, ChevronLeftIcon, ChevronRightIcon, ChevronsUpDownIcon } from 'lucide-react'
-import { type KeyboardEvent, type MouseEvent, useCallback, useId, useMemo, useRef, useState } from 'react'
+import { type KeyboardEvent, type MouseEvent, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useIntl } from 'react-intl'
 
 import { T } from '@/components/T'
 
 import DateTime, { format } from '@/lib/luxon'
+import useMediaQuery from '@/lib/useMediaQuery'
 
 import { type Bounds, type EventRange, parseTime, presets } from './timeRange'
 
@@ -53,8 +64,8 @@ function RangeLabel({ start, end }: Bounds) {
 function parseRange(fields: Bounds, initial?: Bounds) {
   const start = parseTime(fields.start, initial?.start)
   const end = parseTime(fields.end, initial?.end)
-  const invalid = !start || !end ? 'invalidTime' : start > end ? 'invalidRange' : null
-  return { start, end, invalid }
+  if (!start || !end) return { start, end, invalid: 'invalidTime' } as const
+  return { start, end, invalid: start > end ? 'invalidRange' : null } as const
 }
 
 function RangePanel({ value, appliedRange: initial, onChange, onClose }: RangeProps & { onClose: () => void }) {
@@ -121,7 +132,7 @@ function RangePanel({ value, appliedRange: initial, onChange, onClose }: RangePr
       spacing={{ xs: 1, sm: 1.5 }}
       onSubmit={(event) => {
         event.preventDefault()
-        if (invalid || !start || !end) return
+        if (invalid) return
         onChange({ start: start.toUTC().toISO()!, end: end.toUTC().toISO()! })
       }}
       sx={{ p: 1.5, color: 'text.primary', bgcolor: 'background.popup', fontVariantNumeric: 'tabular-nums' }}
@@ -305,14 +316,29 @@ function RangePanel({ value, appliedRange: initial, onChange, onClose }: RangePr
 export default function EventTimeRange({ value, appliedRange, onChange }: RangeProps) {
   const [anchor, setAnchor] = useState<HTMLButtonElement | null>(null)
   const compact = useMediaQuery('(max-width: 600px)')
-  const popover = useRef<PopoverActions>(null)
-  // Validation messages can change the panel height without re-rendering the Popover.
-  const observePanel = useCallback((panel: HTMLElement | null) => {
-    if (!panel) return
-    const observer = new ResizeObserver(() => popover.current?.updatePosition())
+  const [panel, setPanel] = useState<HTMLDivElement | null>(null)
+  useLayoutEffect(() => {
+    if (!anchor || !panel || compact) return
+    const position = () => {
+      const { right, bottom } = anchor.getBoundingClientRect()
+      const { width, height } = panel.getBoundingClientRect()
+      const left = Math.min(right, window.innerWidth - 16) - width
+      const top = Math.min(bottom + 6, window.innerHeight - height - 16)
+      panel.style.setProperty('left', `${Math.max(16, left)}px`)
+      panel.style.setProperty('top', `${Math.max(16, top)}px`)
+    }
+    position()
+    const observer = new ResizeObserver(position)
     observer.observe(panel)
-    return () => observer.disconnect()
-  }, [])
+    window.addEventListener('resize', position)
+    return () => {
+      observer.disconnect()
+      window.removeEventListener('resize', position)
+      panel.style.removeProperty('left')
+      panel.style.removeProperty('top')
+    }
+  }, [anchor, panel, compact])
+
   const labelId = useId()
   const valueId = useId()
   const custom = typeof value !== 'string'
@@ -364,43 +390,39 @@ export default function EventTimeRange({ value, appliedRange, onChange }: RangeP
           </Box>
         </Button>
       </FormControl>
-      <Popover
-        action={popover}
+      <Modal
         open={!!anchor}
-        anchorEl={anchor}
-        anchorReference={compact ? 'none' : 'anchorEl'}
         onClose={close}
-        anchorOrigin={{ vertical: 'bottom', horizontal: 'right' }}
-        transformOrigin={{ vertical: -6, horizontal: 'right' }}
-        slotProps={{
-          backdrop: { invisible: !compact },
-          paper: {
-            ref: compact ? undefined : observePanel,
-            role: 'dialog',
-            'aria-labelledby': labelId,
-            sx: {
-              width: '26rem',
-              scrollPaddingBottom: '3.5rem',
-              ...(compact && { inset: 0, m: 'auto', height: 'fit-content' }),
-              maxWidth: 'calc(100vw - 2rem)',
-              maxHeight: 'calc(100dvh - 2rem)',
-              borderRadius: 'var(--joy-radius-md)',
-              boxShadow: 'var(--joy-shadow-lg)',
-              border: '1px solid var(--joy-palette-neutral-outlinedBorder)',
-            },
-          },
-        }}
+        slotProps={compact ? undefined : { backdrop: { sx: { bgcolor: 'transparent', backdropFilter: 'none' } } }}
       >
-        <RangePanel
-          value={value}
-          appliedRange={appliedRange}
-          onClose={close}
-          onChange={(range) => {
-            onChange(range)
-            close()
+        <Sheet
+          ref={setPanel}
+          role="dialog"
+          aria-labelledby={labelId}
+          variant="outlined"
+          sx={{
+            position: 'fixed',
+            ...(compact && { inset: 0, m: 'auto', height: 'fit-content' }),
+            width: '26rem',
+            maxWidth: 'calc(100vw - 32px)',
+            maxHeight: 'calc(100dvh - 32px)',
+            overflow: 'auto',
+            scrollPaddingBottom: '3.5rem',
+            borderRadius: 'md',
+            boxShadow: 'lg',
           }}
-        />
-      </Popover>
+        >
+          <RangePanel
+            value={value}
+            appliedRange={appliedRange}
+            onClose={close}
+            onChange={(range) => {
+              onChange(range)
+              close()
+            }}
+          />
+        </Sheet>
+      </Modal>
     </>
   )
 }

@@ -52,7 +52,7 @@ func TestOIDCRefreshAcrossReplicas(t *testing.T) {
 
 	newKey, err := rsa.GenerateKey(rand.Reader, 2048)
 	require.NoError(t, err)
-	b.issuer.keys["second"] = newKey
+	b.issuer.key = newKey
 	b.issuer.keyID = "second"
 	expiry = time.Now().Add(4 * time.Second).Truncate(time.Second)
 	renewed := b.issuer.sign(t, map[string]any{"exp": expiry.Unix()})
@@ -107,37 +107,39 @@ func TestOIDCIdentityValidation(t *testing.T) {
 }
 
 func TestOIDCRefreshRequiresVerifiedIdentity(t *testing.T) {
-	for _, name := range []string{"no refresh", "missing identity", "changed subject", "rotated identity without rotating refresh token"} {
-		t.Run(name, func(t *testing.T) {
+	for _, tt := range []struct {
+		name       string
+		refresh    string
+		claims     map[string]any
+		wantStatus int
+	}{
+		{name: "no refresh", wantStatus: 401},
+		{name: "missing identity", refresh: "original", wantStatus: 401},
+		{name: "changed subject", refresh: "original", claims: map[string]any{"sub": "new-identity"}, wantStatus: 401},
+		{name: "rotated identity without rotating refresh token", refresh: "original", claims: map[string]any{}, wantStatus: 200},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 			b := newFixture(t)
 			expiry := time.Now().Add(3 * time.Second).Truncate(time.Second)
-			id := b.issuer.sign(t, map[string]any{"exp": expiry.Unix()})
-			refresh := "original"
-			if name == "no refresh" {
-				refresh = ""
-			}
-			b.login(t, id, refresh, b.api)
+			initial := b.issuer.sign(t, map[string]any{"exp": expiry.Unix()})
+			b.login(t, initial, tt.refresh, b.api)
 			time.Sleep(time.Until(expiry))
-			id = ""
-			if name == "changed subject" {
-				id = b.issuer.sign(t, map[string]any{"sub": "new-identity"})
-			}
-			if name == "rotated identity without rotating refresh token" {
-				id = b.issuer.sign(t, nil)
+			var id string
+			if tt.claims != nil {
+				id = b.issuer.sign(t, tt.claims)
 			}
 			b.issuer.token = func(w http.ResponseWriter, r *http.Request) {
-				assert.NotEqual(t, "no refresh", name)
-				assert.Equal(t, "original", r.Form.Get("refresh_token"))
+				assert.NotEmpty(t, tt.refresh)
+				assert.Equal(t, tt.refresh, r.Form.Get("refresh_token"))
 				tokenResponse(w, id, "")
 			}
 			w := b.request(b.api, "GET", "/api/resource", "oidc")
-			if name == "rotated identity without rotating refresh token" {
-				require.Equal(t, 200, w.Code)
+			require.Equal(t, tt.wantStatus, w.Code)
+			if tt.wantStatus == 200 {
 				require.Equal(t, "Bearer "+id, w.Body.String())
 				return
 			}
-			require.Equal(t, 401, w.Code)
 			require.JSONEq(t, `{"authenticated":false}`, b.request(b.api, "GET", base+"/session", "oidc").Body.String())
 		})
 	}
@@ -267,7 +269,7 @@ func TestOIDCSigningKeyMismatch(t *testing.T) {
 	// The issuer has retired this signing key before publishing the response.
 	next, err := rsa.GenerateKey(rand.Reader, 2048)
 	require.NoError(t, err)
-	b.issuer.keys["next"] = next
+	b.issuer.key = next
 	b.issuer.keyID = "next"
 	b.issuer.token = func(w http.ResponseWriter, _ *http.Request) { tokenResponse(w, signed, "refresh") }
 	w := b.request(b.api, "GET", callback, "")

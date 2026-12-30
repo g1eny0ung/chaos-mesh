@@ -56,8 +56,3 @@ export function isNonNegativeDuration(value?: string) {
 export function isPositiveDuration(value?: string) {
   return (durationNanos(value) ?? 0n) > 0n
 }
-
-export function isPositiveDurationOrSeconds(value?: string) {
-  const seconds = Number(value?.trim())
-  return isPositiveDuration(value) || (Number.isFinite(seconds) && seconds > 0)
-}

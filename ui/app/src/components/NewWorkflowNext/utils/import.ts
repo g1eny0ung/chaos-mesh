@@ -18,15 +18,16 @@ import _ from 'lodash'
 import type { FieldValues } from 'react-hook-form'
 import { v4 as uuidv4 } from 'uuid'
 
-import { formatRequestHeaders, scheduleInitialValues } from '@/components/AutoForm/data'
+import { formatRequestHeaders } from '@/components/AutoForm/data'
+import { data as scheduleInitialValues } from '@/components/Schedule/types'
 
+import { isPositiveDuration } from '@/lib/duration'
 import { validateWorkflowExperiment, validateWorkflowStatusCheck } from '@/lib/experimentImport'
 import { isResourceName, readResourceMetadata } from '@/lib/resourceMetadata'
-import { isPositiveDuration } from '@/lib/scheduleExpression'
 import { loadYaml } from '@/lib/yaml'
 
 import type { Template, WorkflowDocument, WorkflowGraph } from './convert'
-import { workflowSteps } from './layout'
+import { isGroup, workflowSteps } from './layout'
 import { workflowRunMetadata } from './metadata'
 
 function checkWorkflowGraph(entry: string, templates: Template[]) {
@@ -95,7 +96,7 @@ function checkTemplateFields(template: Template, path: string) {
     throw new Error(`${path}.deadline: ${translate('validation.positiveDuration')}`)
   const allowed = ['name', 'templateType', 'deadline']
   let values: FieldValues = { name: template.name, templateType: type, deadline: template.deadline }
-  if (type === 'Serial' || type === 'Parallel') {
+  if (isGroup(type)) {
     allowed.push('children')
   } else if (type === 'StatusCheck') {
     allowed.push('statusCheck', 'abortWithStatusCheck')
@@ -115,9 +116,8 @@ function checkTemplateFields(template: Template, path: string) {
   } else if (type !== 'Suspend') {
     if (type === 'Schedule') {
       const schedule = template.schedule
-      if (!schedule || !_.isPlainObject(schedule))
-        throw new Error(`${path}.schedule: ${translate('yamlImport.object')}`)
-      if (typeof schedule.type !== 'string' || !schedule.type.trim())
+      if (!_.isPlainObject(schedule)) throw new Error(`${path}.schedule: ${translate('yamlImport.object')}`)
+      if (typeof schedule?.type !== 'string' || !schedule.type.trim())
         throw new Error(`${path}.schedule.type: ${translate('yamlImport.missing')}`)
     }
     const experiment = validateWorkflowExperiment(template, path)
@@ -137,14 +137,14 @@ function checkTemplateFields(template: Template, path: string) {
 }
 
 export function workflowToFlow(workflow: string | WorkflowDocument): WorkflowGraph {
-  const doc = typeof workflow === 'string' ? (loadYaml(workflow) as WorkflowDocument | undefined) : workflow
+  const doc = typeof workflow === 'string' ? (loadYaml(workflow) as WorkflowDocument) : workflow
   if (doc?.apiVersion !== undefined && doc.apiVersion !== 'chaos-mesh.org/v1alpha1')
     throw new Error(`apiVersion: ${translate('yamlImport.version')}`)
   if (doc?.kind !== undefined && doc.kind !== 'Workflow')
     throw new Error(`kind: ${translate('yamlImport.oneOf', { choices: 'Workflow' })}`)
   const metadata = readResourceMetadata(doc?.metadata === undefined ? {} : doc.metadata)
   const spec = doc?.spec
-  if (!spec || !_.isPlainObject(spec)) throw new Error(`spec: ${translate('yamlImport.object')}`)
+  if (!_.isPlainObject(spec)) throw new Error(`spec: ${translate('yamlImport.object')}`)
 
   checkFields(spec, 'spec', ['entry', 'templates'])
   const { entry, templates } = spec

@@ -16,7 +16,7 @@
 import { translate } from '@/i18n/messages'
 import { IANAZone } from 'luxon'
 
-import { durationNanos } from './scheduleExpression'
+import { durationNanos } from './duration'
 
 // api/v1alpha1.StandardCronParser uses robfig/cron with optional leading seconds.
 interface Unit {
@@ -75,11 +75,10 @@ const wildcard = (text: string) => text === '*' || text === '?'
 function checkField({ unit, value }: CronField) {
   for (const item of value.split(',')) {
     const [range, step, extra] = item.split('/')
-    if (
-      extra !== undefined ||
-      (step !== undefined && (!/^\+?\d+$/.test(step) || Number(step) < 1 || BigInt(step) >= 1n << 63n))
-    ) {
-      return translate('cron.invalidStep', { value: item })
+    if (step !== undefined) {
+      const stride = /^\+?\d+$/.test(step) ? BigInt(step) : 0n
+      if (extra !== undefined || stride < 1n || stride >= 1n << 63n)
+        return translate('cron.invalidStep', { value: item })
     }
     if (wildcard(range)) continue
     const [from, to = from, rest] = range.split('-')

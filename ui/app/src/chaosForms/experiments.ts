@@ -10,7 +10,6 @@ const experiments = {
     scheduledNodeField: 'awsChaos',
     hasSelector: false,
     hasDuration: true,
-    hasAction: true,
     actions: ['ec2-stop', 'ec2-restart', 'detach-volume'],
   },
   AzureChaos: {
@@ -19,7 +18,6 @@ const experiments = {
     scheduledNodeField: 'azureChaos',
     hasSelector: false,
     hasDuration: true,
-    hasAction: true,
     actions: ['vm-stop', 'vm-restart', 'disk-detach'],
   },
   BlockChaos: {
@@ -28,7 +26,6 @@ const experiments = {
     scheduledNodeField: 'blockChaos',
     hasSelector: true,
     hasDuration: true,
-    hasAction: true,
     actions: ['delay'],
   },
   DNSChaos: {
@@ -37,7 +34,6 @@ const experiments = {
     scheduledNodeField: 'dnsChaos',
     hasSelector: true,
     hasDuration: true,
-    hasAction: true,
     actions: ['error', 'random', 'static'],
   },
   GCPChaos: {
@@ -46,7 +42,6 @@ const experiments = {
     scheduledNodeField: 'gcpChaos',
     hasSelector: false,
     hasDuration: true,
-    hasAction: true,
     actions: ['node-stop', 'node-reset', 'disk-loss'],
   },
   HTTPChaos: {
@@ -55,7 +50,6 @@ const experiments = {
     scheduledNodeField: 'httpChaos',
     hasSelector: true,
     hasDuration: true,
-    hasAction: false,
     actions: [],
   },
   IOChaos: {
@@ -64,7 +58,6 @@ const experiments = {
     scheduledNodeField: 'ioChaos',
     hasSelector: true,
     hasDuration: true,
-    hasAction: true,
     actions: ['latency', 'fault', 'attrOverride', 'mistake'],
   },
   JVMChaos: {
@@ -73,7 +66,6 @@ const experiments = {
     scheduledNodeField: 'jvmChaos',
     hasSelector: true,
     hasDuration: true,
-    hasAction: true,
     actions: ['latency', 'return', 'exception', 'stress', 'gc', 'ruleData', 'mysql'],
   },
   KernelChaos: {
@@ -82,7 +74,6 @@ const experiments = {
     scheduledNodeField: 'kernelChaos',
     hasSelector: true,
     hasDuration: true,
-    hasAction: false,
     actions: [],
   },
   NetworkChaos: {
@@ -91,7 +82,6 @@ const experiments = {
     scheduledNodeField: 'networkChaos',
     hasSelector: true,
     hasDuration: true,
-    hasAction: true,
     actions: ['netem', 'delay', 'loss', 'duplicate', 'corrupt', 'partition', 'bandwidth'],
   },
   PhysicalMachineChaos: {
@@ -100,7 +90,6 @@ const experiments = {
     scheduledNodeField: 'physicalmachineChaos',
     hasSelector: true,
     hasDuration: true,
-    hasAction: true,
     actions: [
       'stress-cpu',
       'stress-mem',
@@ -153,7 +142,6 @@ const experiments = {
     scheduledNodeField: 'podChaos',
     hasSelector: true,
     hasDuration: true,
-    hasAction: true,
     actions: ['pod-kill', 'pod-failure', 'container-kill'],
   },
   StressChaos: {
@@ -162,7 +150,6 @@ const experiments = {
     scheduledNodeField: 'stressChaos',
     hasSelector: true,
     hasDuration: true,
-    hasAction: false,
     actions: [],
   },
   TimeChaos: {
@@ -171,7 +158,6 @@ const experiments = {
     scheduledNodeField: 'timeChaos',
     hasSelector: true,
     hasDuration: true,
-    hasAction: false,
     actions: [],
   },
 } as const

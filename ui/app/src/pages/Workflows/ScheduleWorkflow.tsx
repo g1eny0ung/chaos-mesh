@@ -94,7 +94,7 @@ export default function ScheduleWorkflow({ workflow }: { workflow: CoreWorkflowD
         open={!!snapshot}
         onClose={isPending ? undefined : close}
         title={<T id="workflows.scheduleTitle" />}
-        modalDialogProps={{ sx: { width: 520 } }}
+        sx={{ width: 520 }}
       >
         <Form methods={form} onSubmit={submit}>
           <Stack spacing={2}>

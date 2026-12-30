@@ -46,7 +46,6 @@ export function manualFitOptions() {
   }
 }
 
-export const functionalNodes = ['Serial', 'Parallel', 'Suspend', 'StatusCheck'] as const
 export const workflowNodeDragType = 'workflow-node'
 
 export function matchesAction(intl: IntlShape, action: string, query: string) {
@@ -55,10 +54,6 @@ export function matchesAction(intl: IntlShape, action: string, query: string) {
     actionLabel(intl, action).toLowerCase().includes(query) ||
     actionLabel(messages.en, action).toLowerCase().includes(query)
   )
-}
-
-export function nodeLabel(kind: string) {
-  return 'newWorkflow.node.' + kind.charAt(0).toLowerCase() + kind.slice(1)
 }
 
 export function flowLabels(intl: IntlShape) {

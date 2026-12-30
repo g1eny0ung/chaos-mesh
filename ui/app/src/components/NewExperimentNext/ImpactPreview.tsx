@@ -68,17 +68,6 @@ function Selection({ query, spec, hosts, label }: SelectionProps) {
   const data: (TypesPod & TypesPhysicalMachine)[] = query.data ?? []
   const count = data.length
   const selected = estimateSelection(count, mode, value)
-  const random = mode === 'random-max-percent'
-  const ratio = count && selected != null ? selected / count : 0
-  const namespaces = countBy(data, 'namespace')
-  const namespaceCount = Object.keys(namespaces).length
-  // Older dashboards omit nodeName. Only an explicit empty string means unscheduled.
-  const { '': pending, ...nodes } = countBy(
-    data.filter((pod) => pod.nodeName != null),
-    'nodeName',
-  )
-  const nodeCount = Object.keys(nodes).length
-  const candidates = intl.formatMessage({ id: 'newExperiment.impact.candidates' }, { count })
 
   function distribution(groups: Record<string, number>) {
     const entries = Object.entries(groups)
@@ -86,6 +75,144 @@ function Selection({ query, spec, hosts, label }: SelectionProps) {
     const names = visible.map(([name, n]) => `${name} (${n})`)
     if (visible.length < entries.length) names.push(`+${entries.length - visible.length}`)
     return names.join(' · ')
+  }
+
+  let content: ReactNode
+  if (query.isPending || query.isFetching) {
+    content = (
+      <Typography level="body-sm" role="status">
+        <T id="newExperiment.scope.previewLoading" />
+      </Typography>
+    )
+  } else if (query.isError || selected == null) {
+    content = (
+      <Warning>
+        <T id="newExperiment.impact.unverified" />{' '}
+        <T
+          id={isPermissionDenied(query.error) ? 'common.insufficientPermissions' : 'newExperiment.scope.previewError'}
+        />
+      </Warning>
+    )
+  } else if (!count) {
+    content = (
+      <Warning>
+        <T id={hosts ? 'newExperiment.scope.noPhysicalMachinesFound' : 'newExperiment.scope.noPodsFound'} />
+      </Warning>
+    )
+  } else {
+    const random = mode === 'random-max-percent'
+    const ratio = selected / count
+    const namespaces = countBy(data, 'namespace')
+    const namespaceCount = Object.keys(namespaces).length
+    // Older dashboards omit nodeName. Only an explicit empty string means unscheduled.
+    const { '': pending, ...nodes } = hosts
+      ? {}
+      : countBy(
+          data.filter((pod) => pod.nodeName != null),
+          'nodeName',
+        )
+    const nodeCount = Object.keys(nodes).length
+    const candidates = intl.formatMessage({ id: 'newExperiment.impact.candidates' }, { count })
+
+    content = (
+      <>
+        <Stack spacing={0.75} sx={{ p: 1.5, borderRadius: 'md', bgcolor: 'background.level1' }}>
+          <Stack
+            direction="row"
+            useFlexGap
+            sx={{ flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'baseline', gap: 0.5 }}
+          >
+            <Typography level="body-sm">
+              <T id="newExperiment.impact.selection" />
+            </Typography>
+            <Typography level="title-sm" color="primary">
+              {random && '0–'}
+              {intl.formatNumber(selected)} /{' '}
+              <T
+                id={hosts ? 'newExperiment.impact.selectionHosts' : 'newExperiment.impact.selectionPods'}
+                values={{ count }}
+              />
+              {' · '}
+              {random && '0%–'}
+              {intl.formatNumber(ratio, { style: 'percent', maximumFractionDigits: 1 })}
+            </Typography>
+          </Stack>
+          <LinearProgress determinate value={ratio * 100} aria-hidden />
+        </Stack>
+        <Detail
+          label={<T id="newExperiment.impact.namespaces" values={{ count: namespaceCount }} />}
+          warning={namespaceCount > 1}
+        >
+          {distribution(namespaces)}
+        </Detail>
+        {(nodeCount > 0 || !!pending) && (
+          <Detail label={<T id="newExperiment.impact.nodes" values={{ count: nodeCount }} />}>
+            {distribution(nodes)}
+            {!!pending && (
+              <>
+                {nodeCount > 0 && ' · '}
+                <T id="newExperiment.impact.unassigned" /> ({pending})
+              </>
+            )}
+          </Detail>
+        )}
+        {!hosts && namespaces['kube-system'] && (
+          <Warning>
+            <T id="newExperiment.impact.system" />
+          </Warning>
+        )}
+        {mode === 'fixed' && Number(value) > count && (
+          <Warning>
+            <T id="newExperiment.impact.capped" values={{ count }} />
+          </Warning>
+        )}
+        {mode === 'fixed-percent' && Number(value) < 100 && selected === count && (
+          <Warning>
+            <T id="newExperiment.impact.rounded" />
+          </Warning>
+        )}
+        {random && (
+          <Typography level="body-sm">
+            <T id="newExperiment.impact.randomZero" />
+          </Typography>
+        )}
+        <Box>
+          <SectionToggle open={expanded} onClick={() => setExpanded(!expanded)}>
+            {candidates}
+          </SectionToggle>
+        </Box>
+        {expanded && (
+          <DataTable label={candidates} size="sm" stickyHeader scrollSx={{ maxHeight: 240 }}>
+            <thead>
+              <tr>
+                <th>
+                  <T id="common.name" />
+                </th>
+                <th>
+                  <T id="k8s.namespace" />
+                </th>
+                <th>
+                  <T id={hosts ? 'physic.address' : 'newExperiment.impact.node'} />
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {data.map((item) => (
+                <tr key={`${item.namespace}/${item.name}`}>
+                  <td>{item.name}</td>
+                  <td>{item.namespace}</td>
+                  <td>
+                    {hosts && item.address}
+                    {!hosts &&
+                      (item.nodeName === '' ? <T id="newExperiment.impact.unassigned" /> : (item.nodeName ?? '—'))}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </DataTable>
+        )}
+      </>
+    )
   }
 
   return (
@@ -96,127 +223,11 @@ function Selection({ query, spec, hosts, label }: SelectionProps) {
         </Typography>
         <Chip size="sm" variant="outlined">
           {mode}
-          {mode === 'fixed' ? ` ${value}` : mode.endsWith('percent') ? ` ${value}%` : ''}
+          {mode === 'fixed' && ` ${value}`}
+          {mode.endsWith('percent') && ` ${value}%`}
         </Chip>
       </Stack>
-      {query.isPending || query.isFetching ? (
-        <Typography level="body-sm" role="status">
-          <T id="newExperiment.scope.previewLoading" />
-        </Typography>
-      ) : query.isError || selected == null ? (
-        <Warning>
-          <T id="newExperiment.impact.unverified" />{' '}
-          <T
-            id={isPermissionDenied(query.error) ? 'common.insufficientPermissions' : 'newExperiment.scope.previewError'}
-          />
-        </Warning>
-      ) : !count ? (
-        <Warning>
-          <T id={hosts ? 'newExperiment.scope.noPhysicalMachinesFound' : 'newExperiment.scope.noPodsFound'} />
-        </Warning>
-      ) : (
-        <>
-          <Stack spacing={0.75} sx={{ p: 1.5, borderRadius: 'md', bgcolor: 'background.level1' }}>
-            <Stack
-              direction="row"
-              useFlexGap
-              sx={{ flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'baseline', gap: 0.5 }}
-            >
-              <Typography level="body-sm">
-                <T id="newExperiment.impact.selection" />
-              </Typography>
-              <Typography level="title-sm" color="primary">
-                {random && '0–'}
-                {intl.formatNumber(selected)} /{' '}
-                <T
-                  id={hosts ? 'newExperiment.impact.selectionHosts' : 'newExperiment.impact.selectionPods'}
-                  values={{ count }}
-                />
-                {' · '}
-                {random && '0%–'}
-                {intl.formatNumber(ratio, { style: 'percent', maximumFractionDigits: 1 })}
-              </Typography>
-            </Stack>
-            <LinearProgress determinate value={ratio * 100} aria-hidden />
-          </Stack>
-          <Detail
-            label={<T id="newExperiment.impact.namespaces" values={{ count: namespaceCount }} />}
-            warning={namespaceCount > 1}
-          >
-            {distribution(namespaces)}
-          </Detail>
-          {(nodeCount > 0 || !!pending) && (
-            <Detail label={<T id="newExperiment.impact.nodes" values={{ count: nodeCount }} />}>
-              {distribution(nodes)}
-              {!!pending && (
-                <>
-                  {nodeCount > 0 && ' · '}
-                  <T id="newExperiment.impact.unassigned" /> ({pending})
-                </>
-              )}
-            </Detail>
-          )}
-          {!hosts && namespaces['kube-system'] && (
-            <Warning>
-              <T id="newExperiment.impact.system" />
-            </Warning>
-          )}
-          {mode === 'fixed' && Number(value) > count && (
-            <Warning>
-              <T id="newExperiment.impact.capped" values={{ count }} />
-            </Warning>
-          )}
-          {mode === 'fixed-percent' && Number(value) < 100 && selected === count && (
-            <Warning>
-              <T id="newExperiment.impact.rounded" />
-            </Warning>
-          )}
-          {random && (
-            <Typography level="body-sm">
-              <T id="newExperiment.impact.randomZero" />
-            </Typography>
-          )}
-          <Box>
-            <SectionToggle open={expanded} onClick={() => setExpanded(!expanded)}>
-              {candidates}
-            </SectionToggle>
-          </Box>
-          {expanded && (
-            <DataTable label={candidates} size="sm" stickyHeader scrollSx={{ maxHeight: 240 }}>
-              <thead>
-                <tr>
-                  <th>
-                    <T id="common.name" />
-                  </th>
-                  <th>
-                    <T id="k8s.namespace" />
-                  </th>
-                  <th>
-                    <T id={hosts ? 'physic.address' : 'newExperiment.impact.node'} />
-                  </th>
-                </tr>
-              </thead>
-              <tbody>
-                {data.map((item) => (
-                  <tr key={`${item.namespace}/${item.name}`}>
-                    <td>{item.name}</td>
-                    <td>{item.namespace}</td>
-                    <td>
-                      {hosts ? (
-                        item.address
-                      ) : item.nodeName === '' ? (
-                        <T id="newExperiment.impact.unassigned" />
-                      ) : (
-                        (item.nodeName ?? '—')
-                      )}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </DataTable>
-          )}
-        </>
-      )}
+      {content}
     </Stack>
   )
 }

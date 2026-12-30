@@ -18,7 +18,7 @@ export const data = [
     helperText:
       'DomainIPMappingList maps exact domain names to IP addresses for the static action. Each entry has the form example.com=192.0.2.1 or example.com=2001:db8::1. Names are case-insensitive and may end with a dot. Each name must be unique. Patterns also filter static responses. Unmapped names use normal DNS resolution.',
     required: true,
-    when: "action=='static'",
+    when: ['static'],
   },
   {
     field: 'label',

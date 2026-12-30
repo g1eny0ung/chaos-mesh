@@ -17,7 +17,6 @@
 import fs from 'fs'
 import { load } from 'js-yaml'
 import path from 'node:path'
-import sig from 'signale'
 import ts from 'typescript'
 
 import { appPath, ignores } from './constants.js'
@@ -121,42 +120,31 @@ export function genForms(source, output = `${appPath}/src/chaosForms`, readSchem
     const specType = checker.getTypeAtLocation(spec)
     const hasSelector = specType.getProperty('selector') !== undefined
     const hasDuration = specType.getProperty('duration') !== undefined
+    const physical = kind === 'PhysicalMachineChaos'
     let actions = []
     const properties = []
 
-    spec.forEachChild((node) => {
-      switch (node.kind) {
-        case ts.SyntaxKind.PropertySignature:
-          /** @type {string} */
-          const identifier = node.name.escapedText || node.name.text
-          if (
-            ignores.includes(identifier) ||
-            (hasSelector && ['mode', 'value'].includes(identifier)) ||
-            (kind === 'NetworkChaos' && identifier === 'target')
-          ) {
-            break
-          }
-
-          /** @type {string} */
-          const comment = (node.jsDoc && node.jsDoc[0].comment) ?? '' // prevent error when comment is undefined
-          // ignore specific fields
-          if (isUIFormIgnore(comment)) {
-            break
-          }
-
-          if (identifier === 'action') {
-            // get all actions
-            actions = fieldData(node, schema, checker).items
-            if (!actions?.length) throw new Error(`Missing actions for ${kind}`)
-          } else {
-            properties.push(fieldData(node, schema, checker))
-          }
-
-          break
-        default:
-          break
+    for (const member of spec.members) {
+      if (!ts.isPropertySignature(member)) continue
+      const identifier = member.name.text
+      if (
+        ignores.includes(identifier) ||
+        (hasSelector && ['mode', 'value'].includes(identifier)) ||
+        (kind === 'NetworkChaos' && identifier === 'target') ||
+        (physical && identifier === 'address') ||
+        isUIFormIgnore(member.jsDoc?.[0]?.comment ?? '')
+      ) {
+        continue
       }
-    })
+
+      const field = fieldData(member, schema, checker)
+      if (identifier === 'action') {
+        actions = field.items
+        if (!actions?.length) throw new Error(`Missing actions for ${kind}`)
+      } else {
+        properties.push(field)
+      }
+    }
 
     experiments[kind] = {
       workflowField: workflowField ?? null,
@@ -164,15 +152,15 @@ export function genForms(source, output = `${appPath}/src/chaosForms`, readSchem
       scheduledNodeField: scheduledNodeField ?? null,
       hasSelector,
       hasDuration,
-      hasAction: specType.getProperty('action') !== undefined,
       actions,
     }
 
+    const omitWhen = physical ? (key, value) => (key === 'when' ? undefined : value) : null
     fs.writeFileSync(
       path.join(output, `${kind}.ts`),
-      WARNING_MESSAGE + `export const data = ${JSON.stringify(properties, null, 2)}\n`,
+      WARNING_MESSAGE + `export const data = ${JSON.stringify(properties, omitWhen, 2)}\n`,
     )
-    sig.success(`${kind} form data generated`)
+    console.log(`${kind} form data generated`)
   })
 
   const catalog = `const experiments = ${JSON.stringify(experiments, null, 2)} as const
@@ -182,5 +170,5 @@ export type ExperimentKind = keyof typeof experiments
 export default experiments
 `
   fs.writeFileSync(path.join(output, 'experiments.ts'), WARNING_MESSAGE + catalog)
-  sig.success('Experiment catalog generated')
+  console.log('Experiment catalog generated')
 }

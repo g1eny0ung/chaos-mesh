@@ -30,7 +30,6 @@ import {
 } from '@/openapi'
 import type { TypesArchive, TypesScheduleArchive } from '@/openapi/index.schemas'
 import { useComponentActions } from '@/zustand/component'
-import { useSystemStore } from '@/zustand/system'
 import { Box, Button, Checkbox, IconButton, Link, Tab, TabList, TabPanel, Tabs, Typography } from '@mui/joy'
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { ArchiveIcon, Trash2Icon } from 'lucide-react'
@@ -66,7 +65,6 @@ interface ArchiveListProps {
 
 function ArchiveList({ kind, nameQuery, onNameQueryChange }: ArchiveListProps) {
   const intl = useIntl()
-  const lang = useSystemStore((state) => state.lang)
   const { setAlert, setConfirm } = useComponentActions()
   const namespace = useNamespace()
   const access = useReadAccess()
@@ -252,7 +250,7 @@ function ArchiveList({ kind, nameQuery, onNameQueryChange }: ArchiveListProps) {
               <td>{archive.namespace}</td>
               <td>
                 <Typography level="body-sm">
-                  <ListTimestamp timestamp={archive.created_at} locale={lang} />
+                  <ListTimestamp timestamp={archive.created_at} locale={intl.locale} />
                 </Typography>
               </td>
               <td>

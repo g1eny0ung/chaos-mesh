@@ -36,12 +36,12 @@ type Service struct{ *browser.Service }
 type googleProvider struct{ oauth2.Config }
 
 func NewService(conf *config.ChaosDashboardConfig, logger logr.Logger, db *gorm.DB) (*Service, error) {
+	if !conf.SecurityMode || !conf.GcpSecurityMode {
+		return &Service{}, nil
+	}
 	root, err := url.Parse(conf.RootURL)
 	if err != nil {
 		return nil, err
-	}
-	if !conf.SecurityMode || !conf.GcpSecurityMode {
-		return &Service{}, nil
 	}
 	host := root.Hostname()
 	loopback := strings.EqualFold(host, "localhost") || net.ParseIP(host).IsLoopback()
@@ -70,8 +70,8 @@ func NewService(conf *config.ChaosDashboardConfig, logger logr.Logger, db *gorm.
 	return &Service{s}, nil
 }
 
-func Register(r *gin.RouterGroup, s *Service, conf *config.ChaosDashboardConfig) {
-	if !conf.SecurityMode || !conf.GcpSecurityMode {
+func Register(r *gin.RouterGroup, s *Service) {
+	if s.Service == nil {
 		return
 	}
 	s.Register(r).GET("/account", s.account)

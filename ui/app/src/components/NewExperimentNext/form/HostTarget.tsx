@@ -56,9 +56,8 @@ export default function HostTarget({ action, onSubmit, onDraft }: HostTargetProp
   const intl = useIntl()
   const { setKindAction } = useExperimentActions()
   const [selectedGroup, setSelectedGroup] = useState('')
-  const group =
-    groups.find((group) => group.actions.some((item) => item === action)) ??
-    groups.find((group) => group.name === selectedGroup)
+  const actionGroup = groups.find((group) => group.actions.some((item) => item === action))
+  const group = actionGroup ?? groups.find((group) => group.name === selectedGroup)
 
   const selectAction = (next: string) => {
     setKindAction(['PhysicalMachineChaos', next])
@@ -93,7 +92,7 @@ export default function HostTarget({ action, onSubmit, onDraft }: HostTargetProp
           ))}
         </SelectionGrid>
       )}
-      {action && group?.actions.some((item) => item === action) && (
+      {actionGroup && (
         <Box sx={{ mt: 2 }}>
           <HostActionEditor key={action} action={action} onSubmit={onSubmit} onDraft={onDraft} />
         </Box>

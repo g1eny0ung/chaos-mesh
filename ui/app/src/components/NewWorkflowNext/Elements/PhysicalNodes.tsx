@@ -71,7 +71,6 @@ export default function PhysicalNodes({ onElementClick, query }: SearchableEleme
                 kind="PhysicalMachineChaos"
                 act={action}
                 title={actionLabel(intl, action)}
-                startDecorator={null}
                 onNodeClick={onElementClick}
               >
                 {action}

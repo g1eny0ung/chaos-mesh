@@ -19,11 +19,7 @@ import type { Env } from '@/zustand/experiment'
 import _ from 'lodash'
 import type { FieldValues } from 'react-hook-form'
 
-import { data as scheduleDefaults } from '@/components/Schedule/types'
-
 import { fieldsForSelector } from '@/lib/selectorSpec'
-
-export const podPhases = ['Pending', 'Running', 'Succeeded', 'Failed', 'Unknown']
 
 export const scopeInitialValues = (env: Env, useHostSelector = true) => ({
   // Explicit empty controls prevent a re-enabled target from inheriting imported filters.
@@ -33,11 +29,6 @@ export const scopeInitialValues = (env: Env, useHostSelector = true) => ({
   mode: 'all',
   value: '',
 })
-
-export const scheduleInitialValues = scheduleDefaults
-
-export const removeScheduleValues = (values: FieldValues) =>
-  _.omit(values, ['scheduled', 'duration', ...Object.keys(scheduleInitialValues)])
 
 export function formatRequestHeaders(headers: HttpHeader = {}) {
   return Object.entries(headers)

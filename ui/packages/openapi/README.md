@@ -49,12 +49,12 @@ pnpm exec prettier --write 'app/src/openapi/*.ts' 'app/src/chaosForms/*.ts'
 
 ### Client
 
-This command uses Orval with [`orval.config.ts`](orval.config.ts) to generate TanStack Query v5 hooks, an Axios client, schemas, and request mocks.
+This command uses Orval with [`orval.config.ts`](orval.config.ts) to generate TanStack Query v5 hooks, an Axios client, and schemas.
 
 We will use the copy of `swagger.yaml` in `pkg/dashboard/swaggerdocs` as input.
 At the end of the generation, this file will be deleted.
 
-The output directory is `ui/app/src/openapi`, including `index.ts`, `index.schemas.ts`, `index.faker.ts`, and `index.msw.ts`. Do not edit these generated files directly.
+The output directory is `ui/app/src/openapi`, including `index.ts` and `index.schemas.ts`. Do not edit these generated files directly.
 
 ### Forms
 
@@ -72,11 +72,13 @@ means unset, while `0` and `false` are explicit values.
 
 Use `+ui:form:multiline` on free-form strings such as Byteman rules or JSON patches
 to render a text area that preserves line breaks.
-Use `+ui:form:when` for action-specific fields and `+ui:form:ignore` to hide fields.
+Use `+ui:form:when=action=='delay'` for action-specific fields. Join comparisons
+with `||` to allow multiple actions. The generator stores these actions in the
+`when` array and rejects unsupported expressions. Use `+ui:form:ignore` to hide fields.
 For checks enforced by admission but missing from the field schema, use
 `+ui:form:required`, `+ui:form:minimum=1` or `+ui:form:maximum=100`.
 These rules apply to visible fields. For example, IOChaos requires `errno`
-only when its `when` condition selects the fault action.
+only for the `fault` action.
 The generator discovers experiment kinds and their wrapper fields from the workflow,
 schedule, and scheduled node types. It also generates selector metadata for Pods and
 physical machines. The UI uses these definitions in the editor and during YAML import.
@@ -104,7 +106,7 @@ export const data = [
     value: '',
     helperText: 'DeviceName indicates the name of the device. Needed in detach-volume.',
     required: true,
-    when: "action=='detach-volume'",
+    when: ['detach-volume'],
   },
   {
     field: 'text',
@@ -131,7 +133,7 @@ export const data = [
     value: '',
     helperText: 'EbsVolume indicates the ID of the EBS volume. Needed in detach-volume.',
     required: true,
-    when: "action=='detach-volume'",
+    when: ['detach-volume'],
   },
 ]
 ```

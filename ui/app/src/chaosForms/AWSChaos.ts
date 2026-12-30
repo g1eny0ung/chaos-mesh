@@ -17,7 +17,7 @@ export const data = [
     value: '',
     helperText: 'DeviceName indicates the name of the device. Needed in detach-volume.',
     required: true,
-    when: "action=='detach-volume'",
+    when: ['detach-volume'],
   },
   {
     field: 'text',
@@ -44,6 +44,6 @@ export const data = [
     value: '',
     helperText: 'EbsVolume indicates the ID of the EBS volume. Needed in detach-volume.',
     required: true,
-    when: "action=='detach-volume'",
+    when: ['detach-volume'],
   },
 ]

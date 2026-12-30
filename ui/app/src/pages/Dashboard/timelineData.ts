@@ -107,9 +107,9 @@ export function buildTimeline({ experiments = [], schedules = [], workflows = []
   }
 
   const seen = new Set<string>()
-  events.forEach((event, index) => {
+  events.forEach((event) => {
     const at = timestamp(event.created_at)
-    const pointId = `event-${event.id ?? `row-${index}`}`
+    const pointId = `event-${event.id}`
     if (at === undefined || !inRange(at) || seen.has(pointId)) return
     seen.add(pointId)
 

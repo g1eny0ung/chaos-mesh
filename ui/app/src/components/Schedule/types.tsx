@@ -47,20 +47,22 @@ export const data: ScheduleSpecific = {
   startingDeadlineSeconds: undefined,
 }
 
-function optionalNumber(integer: string, minimum: string) {
-  return z
-    .union([z.number(), z.literal('')], message('validation.number'))
-    .refine((value) => value === '' || Number.isInteger(value), message(integer))
-    .refine((value) => value === '' || value >= 1, message(minimum))
-    .optional()
+export function optionalNumber(schema: z.ZodNumber) {
+  return z.preprocess((value) => (value === '' ? undefined : value), schema.optional())
 }
+
+const numeric = z.number(message('validation.number'))
 
 export const schema = {
   schedule: z.string(message('validation.schedule')).superRefine((value, ctx) => {
     const { error } = parseSchedule(value)
     if (error) ctx.addIssue({ code: 'custom', message: error })
   }),
-  historyLimit: optionalNumber('validation.integer', 'validation.history'),
+  historyLimit: optionalNumber(
+    numeric.refine(Number.isInteger, message('validation.integer')).min(1, message('validation.history')),
+  ),
   concurrencyPolicy: z.enum(['Forbid', 'Allow'], message('validation.policy')),
-  startingDeadlineSeconds: optionalNumber('validation.start', 'validation.start').nullable(),
+  startingDeadlineSeconds: optionalNumber(
+    numeric.refine(Number.isInteger, message('validation.start')).min(1, message('validation.start')),
+  ).nullable(),
 }

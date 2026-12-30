@@ -14,26 +14,23 @@
  * limitations under the License.
  */
 import { DialogContent, DialogTitle, Modal, ModalClose, ModalDialog } from '@mui/joy'
-import type { ModalDialogProps, ModalProps } from '@mui/joy'
+import type { ModalDialogProps } from '@mui/joy'
 import { useIntl } from 'react-intl'
 
 interface AppDialogProps {
   open: boolean
   title: React.ReactNode
   onClose?: () => void
-  modalProps?: Omit<ModalProps, 'children' | 'onClose' | 'open'>
-  modalDialogProps?: Omit<ModalDialogProps, 'children'>
+  sx?: ModalDialogProps['sx']
   children: React.ReactNode
 }
 
-const AppDialog = ({ open, title, onClose, modalProps, modalDialogProps, children }: AppDialogProps) => {
+const AppDialog = ({ open, title, onClose, sx, children }: AppDialogProps) => {
   const intl = useIntl()
-  const { sx, ...restModalDialogProps } = modalDialogProps ?? {}
 
   return (
-    <Modal {...modalProps} open={open} onClose={onClose ? () => onClose() : undefined}>
+    <Modal open={open} onClose={onClose ? () => onClose() : undefined}>
       <ModalDialog
-        {...restModalDialogProps}
         sx={[
           {
             width: 440,

@@ -20,14 +20,14 @@ import { useMatches } from 'react-router'
 const APP_TITLE = 'Chaos Mesh'
 
 interface HeadTitleProps {
-  title?: string
+  title: string
 }
 
 interface RouteTitleHandle {
   title?: string
 }
 
-const HeadTitle = ({ title }: HeadTitleProps) => <title>{title ? `${title} | ${APP_TITLE}` : APP_TITLE}</title>
+const HeadTitle = ({ title }: HeadTitleProps) => <title>{`${title} | ${APP_TITLE}`}</title>
 
 export const RouteHeadTitle = () => {
   const intl = useIntl()

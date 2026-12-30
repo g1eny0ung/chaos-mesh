@@ -159,8 +159,7 @@ function Step2({ inSchedule = false, remoteCluster, onDraft }: Step2Props) {
                 env={env}
                 namespaces={namespaces ?? []}
                 remoteCluster={remoteCluster}
-                scope="spec.selector"
-                modeScope="spec"
+                prefix="spec"
                 useHostSelector={useHostSelector}
                 autoSelectNamespace={env !== 'physic' || !basic.spec}
               />

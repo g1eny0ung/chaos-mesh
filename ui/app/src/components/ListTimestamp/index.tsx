@@ -16,7 +16,7 @@
 import { Tooltip } from '@mui/joy'
 import type { ReactElement } from 'react'
 
-import DateTime, { format, toRelative } from '@/lib/luxon'
+import DateTime, { format } from '@/lib/luxon'
 
 interface TimestampTooltipProps {
   timestamp: string
@@ -41,7 +41,7 @@ export function TimestampTooltip({ timestamp, endTimestamp, children }: Timestam
 
 interface ListTimestampProps {
   timestamp?: string
-  locale?: string
+  locale: string
   mode?: 'relative' | 'absolute'
   fallback?: string
 }
@@ -52,7 +52,7 @@ export default function ListTimestamp({ timestamp, locale, mode = 'relative', fa
   return (
     <TimestampTooltip timestamp={timestamp}>
       <time dateTime={timestamp} tabIndex={0}>
-        {mode === 'absolute' ? format(timestamp, locale) : toRelative(timestamp, locale)}
+        {mode === 'absolute' ? format(timestamp, locale) : DateTime.fromISO(timestamp, { locale }).toRelative()}
       </time>
     </TimestampTooltip>
   )

@@ -14,15 +14,14 @@
  * limitations under the License.
  *
  */
+import type { ExperimentKind } from '@/chaosForms/experiments'
 import { createContext, useContext } from 'react'
 import type { FieldValues } from 'react-hook-form'
 import { createStore, useStore } from 'zustand'
 import { combine } from 'zustand/middleware'
 
-import type { KubernetesKind } from '@/components/AutoForm/kubernetesActionForm'
-
 export type Env = 'k8s' | 'physic'
-export type KindAction = [KubernetesKind | 'PhysicalMachineChaos' | '', string]
+type KindAction = [ExperimentKind | '', string]
 
 interface Draft {
   env: Env

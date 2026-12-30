@@ -115,7 +115,7 @@ export default function ActivityTimeline({
         },
         signal,
       ),
-    getNextPageParam: (page) => page.next_page ?? undefined,
+    getNextPageParam: (page) => page.next_page,
   })
   const { lanes, eventCount } = useMemo(
     () =>

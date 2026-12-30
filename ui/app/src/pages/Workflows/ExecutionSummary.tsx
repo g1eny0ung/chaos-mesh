@@ -38,8 +38,9 @@ const order: StepState[] = ['Succeed', 'Running', 'Failed', 'Aborted', 'Skipped'
 
 export default function ExecutionSummary({ status, startedAt, endedAt, states, failure }: Props) {
   const [now, setNow] = useState(() => DateTime.now())
-  const start = startedAt ? DateTime.fromISO(startedAt) : undefined
-  const running = status === 'running' && !endedAt && !!start && start.year > 1
+  const parsedStart = startedAt ? DateTime.fromISO(startedAt) : undefined
+  const start = parsedStart && parsedStart.year > 1 ? parsedStart : undefined
+  const running = status === 'running' && !endedAt && !!start
 
   useEffect(() => {
     if (!running) return
@@ -48,7 +49,7 @@ export default function ExecutionSummary({ status, startedAt, endedAt, states, f
   }, [running])
 
   const end = endedAt ? DateTime.fromISO(endedAt) : running ? now : undefined
-  const elapsed = start && start.year > 1 && end && end >= start && end.diff(start).toFormat('hh:mm:ss')
+  const elapsed = start && end && end >= start && end.diff(start).toFormat('hh:mm:ss')
   const counts = countBy(states)
   const failed = failure || status === 'failed'
   if (!elapsed && !states.length && !failed) return null

@@ -20,6 +20,7 @@ import GCPIcon from '@thesvg/react/google-cloud'
 import JavaIcon from '@thesvg/react/java'
 import KubernetesIcon from '@thesvg/react/kubernetes'
 import LinuxIcon from '@thesvg/react/linux'
+import MicrosoftAzureIcon from '@thesvg/react/microsoft-azure'
 import {
   ArrowRightLeftIcon,
   BlocksIcon,
@@ -41,10 +42,8 @@ import {
   WaypointsIcon,
   WorkflowIcon,
 } from 'lucide-react'
-import type { ReactElement } from 'react'
+import { type ReactElement, createElement, useId } from 'react'
 import type { IntlShape } from 'react-intl'
-
-import AzureIcon from '@/components/AzureIcon'
 
 const brand = { className: styles.brand, 'aria-hidden': true }
 
@@ -52,7 +51,17 @@ const kindIcons: Record<string, ReactElement> = {
   k8s: <KubernetesIcon {...brand} variant="mono" />,
   physic: <MonitorIcon />,
   AWSChaos: <AWSIcon {...brand} variant="mono" />,
-  AzureChaos: <AzureIcon />,
+  AzureChaos: createElement(function AzureIcon() {
+    const id = useId()
+    return (
+      <svg {...brand} viewBox="0 0 24 24">
+        <mask id={id}>
+          <MicrosoftAzureIcon className={styles.azure} />
+        </mask>
+        <rect width="24" height="24" fill="currentColor" mask={`url(#${id})`} />
+      </svg>
+    )
+  }),
   BlockChaos: <BlocksIcon />,
   DiskChaos: <HardDriveIcon />,
   DNSChaos: <GlobeIcon />,

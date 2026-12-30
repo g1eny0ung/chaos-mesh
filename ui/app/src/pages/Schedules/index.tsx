@@ -26,7 +26,6 @@ import {
 } from '@/openapi'
 import type { TypesSchedule } from '@/openapi/index.schemas'
 import { useComponentActions } from '@/zustand/component'
-import { useSystemStore } from '@/zustand/system'
 import { Box, Button, Checkbox, IconButton, Link, Typography } from '@mui/joy'
 import { ArchiveIcon, CirclePauseIcon, CirclePlayIcon, ClockIcon, PlusIcon } from 'lucide-react'
 import { useIntl } from 'react-intl'
@@ -52,14 +51,13 @@ import PageHeader from '@/components/PageHeader'
 import PanelCard from '@/components/PanelCard'
 import ReadError from '@/components/ReadError'
 import StatusLabel from '@/components/StatusLabel'
-import i18n from '@/components/T'
+import i18n, { T } from '@/components/T'
 
 type ScheduleAction = 'archive' | 'pause' | 'start'
 
 export default function Schedules() {
   const intl = useIntl()
   const navigate = useNavigate()
-  const lang = useSystemStore((state) => state.lang)
 
   const { setAlert, setConfirm } = useComponentActions()
 
@@ -98,13 +96,10 @@ export default function Schedules() {
         action === 'pause' && schedule.kind === 'Workflow' ? 'schedules.pauseWorkflow' : `common.${action}Desc`,
         intl,
       ),
-      handle: () => {
-        mutate({ uid: schedule.uid! })
-          .then(() => {
-            setAlert({ type: 'success', message: i18n(`confirm.success.${action}`, intl) })
-            refetch()
-          })
-          .catch(console.error)
+      handle: async () => {
+        await mutate({ uid: schedule.uid! })
+        setAlert({ type: 'success', message: i18n(`confirm.success.${action}`, intl) })
+        await refetch()
       },
     })
   }
@@ -113,10 +108,10 @@ export default function Schedules() {
     <>
       <PageHeader
         icon={<ClockIcon />}
-        title={i18n('schedules.title')}
+        title={<T id="schedules.title" />}
         actions={
           <Button size="sm" color="primary" startDecorator={<PlusIcon />} onClick={() => navigate('/schedules/new')}>
-            {i18n('newSchedule.title')}
+            <T id="newSchedule.title" />
           </Button>
         }
       />
@@ -133,7 +128,7 @@ export default function Schedules() {
         ) : isError ? (
           <LoadErrorAlert
             error={error}
-            message={i18n('schedules.loadFailed')}
+            message={<T id="schedules.loadFailed" />}
             onRetry={() => void refetch()}
             retrying={isFetching}
             sx={{ m: 2 }}
@@ -159,12 +154,24 @@ export default function Schedules() {
               <thead>
                 <tr>
                   <th />
-                  <th>{i18n('common.name')}</th>
-                  <th>{i18n('table.type')}</th>
-                  <th>{i18n('k8s.namespace')}</th>
-                  <th>{i18n('common.status')}</th>
-                  <th>{i18n('table.created')}</th>
-                  <th style={{ width: '1%', paddingLeft: 20 }}>{i18n('common.operation')}</th>
+                  <th>
+                    <T id="common.name" />
+                  </th>
+                  <th>
+                    <T id="table.type" />
+                  </th>
+                  <th>
+                    <T id="k8s.namespace" />
+                  </th>
+                  <th>
+                    <T id="common.status" />
+                  </th>
+                  <th>
+                    <T id="table.created" />
+                  </th>
+                  <th style={{ width: '1%', paddingLeft: 20 }}>
+                    <T id="common.operation" />
+                  </th>
                 </tr>
               </thead>
               <tbody>
@@ -195,7 +202,7 @@ export default function Schedules() {
                     </td>
                     <td>
                       <Typography level="body-sm">
-                        <ListTimestamp timestamp={schedule.created_at} locale={lang} />
+                        <ListTimestamp timestamp={schedule.created_at} locale={intl.locale} />
                       </Typography>
                     </td>
                     <td>
@@ -239,7 +246,9 @@ export default function Schedules() {
           </div>
         ) : (
           <NotFound illustrated>
-            <Typography>{i18n('schedules.notFound')}</Typography>
+            <Typography>
+              <T id="schedules.notFound" />
+            </Typography>
           </NotFound>
         )}
       </PanelCard>

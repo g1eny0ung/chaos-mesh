@@ -19,13 +19,6 @@ import { useAuthStore } from '@/zustand/auth'
 
 import { retryRead } from './queryUtils'
 
-function readKinds(kinds: string[]) {
-  if (!Array.isArray(kinds) || kinds.some((kind) => typeof kind !== 'string' || !kind)) {
-    throw new Error('Invalid query-kinds response')
-  }
-  return kinds
-}
-
 export function useReadAccess(enabled = true) {
   const namespace = useAuthStore((state) => state.namespace)
   const { data, error } = useGetCommonQueryKinds(
@@ -33,7 +26,6 @@ export function useReadAccess(enabled = true) {
     {
       query: {
         enabled: enabled && !!namespace,
-        select: readKinds,
         gcTime: 0,
         staleTime: Infinity,
         refetchOnWindowFocus: 'always',
@@ -44,7 +36,7 @@ export function useReadAccess(enabled = true) {
   return {
     error,
     ready: !!data,
-    kinds: error ? [] : (data ?? []),
+    kinds: data ?? [],
     experiment: !!data?.some((kind) => !['Schedule', 'Workflow', 'WorkflowNode'].includes(kind)),
     schedule: !!data?.includes('Schedule'),
     workflow: !!data?.includes('Workflow'),

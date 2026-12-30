@@ -18,10 +18,15 @@ import { data } from '@/chaosForms/PhysicalMachineChaos'
 import type { FieldValues } from 'react-hook-form'
 import { z } from 'zod'
 
-import { isNonNegativeDuration, isPositiveDurationOrSeconds } from '@/lib/scheduleExpression'
+import { isNonNegativeDuration, isPositiveDuration } from '@/lib/duration'
 
 import { generatedSchema, issue } from './constraints'
 import { type AtomFormData, formToRecords } from './formData'
+
+function isPositiveDurationOrSeconds(value?: string) {
+  const seconds = Number(value?.trim())
+  return isPositiveDuration(value) || (Number.isFinite(seconds) && seconds > 0)
+}
 
 export function hostActionFields(action: string): AtomFormData[] {
   const fields = (data.find(({ label }) => label === action)?.children ?? []) as AtomFormData[]

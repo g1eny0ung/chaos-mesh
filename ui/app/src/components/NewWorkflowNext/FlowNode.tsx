@@ -14,6 +14,7 @@
  * limitations under the License.
  */
 import { Box, Typography } from '@mui/joy'
+import { styled } from '@mui/joy/styles'
 import { Handle, type NodeProps, Position } from '@xyflow/react'
 import { memo } from 'react'
 import { type IntlShape, useIntl } from 'react-intl'
@@ -22,9 +23,19 @@ import i18n from '@/components/T'
 
 import { iconByKind } from '@/lib/byKind'
 
-import StyledHandle from './StyleHandle'
 import { stepStates } from './data'
 import { type CanvasNode, type StepInfo, isGroup } from './utils/layout'
+
+const StyledHandle = styled(Handle)(({ theme }) => ({
+  width: '10px !important',
+  height: '10px !important',
+  background: `${theme.vars.palette.background.surface} !important`,
+  borderColor: `${theme.vars.palette.neutral.outlinedBorder} !important`,
+  zIndex: 1,
+  '&.connectable::after': { content: '""', position: 'absolute', inset: -7, borderRadius: '50%' },
+  '&.connectable:hover': { background: `${theme.vars.palette.primary.solidBg} !important` },
+  '&:not(.connectable)': { visibility: 'hidden' },
+}))
 
 export function StepStatus({ state }: { state: StepInfo['state'] }) {
   const intl = useIntl()

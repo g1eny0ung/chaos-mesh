@@ -28,6 +28,7 @@ import {
 import { showActionPermissionError } from '@/reactQueryClient'
 import { useComponentActions } from '@/zustand/component'
 import { Box, Divider, Radio, RadioGroup, Skeleton, Stack, Typography } from '@mui/joy'
+import truncate from 'lodash/truncate'
 import { type ChangeEvent, useEffect, useRef, useState } from 'react'
 import { useIntl } from 'react-intl'
 
@@ -35,15 +36,15 @@ import LoadErrorAlert from '@/components/LoadErrorAlert'
 import PanelCard from '@/components/PanelCard'
 import i18n from '@/components/T'
 
-import RadioLabel from './RadioLabel'
+import type { parseYAML } from '@/lib/experimentForm'
 
 interface LoadFromProps {
   namespace?: string
-  callback?: (data: any) => void
+  callback: (data: Parameters<typeof parseYAML>[0]) => void
   inSchedule?: boolean
 }
 
-const LoadFrom: ReactFCWithChildren<LoadFromProps> = ({ callback, inSchedule, namespace }) => {
+export default function LoadFrom({ callback, inSchedule, namespace }: LoadFromProps) {
   const intl = useIntl()
   const { setAlert } = useComponentActions()
   const [radio, setRadio] = useState('')
@@ -89,7 +90,7 @@ const LoadFrom: ReactFCWithChildren<LoadFromProps> = ({ callback, inSchedule, na
     }
 
     try {
-      callback?.(detail.kube_object)
+      callback(detail.kube_object as Parameters<typeof parseYAML>[0])
       setAlert({ type: 'success', message: i18n('confirm.success.load', intl) })
     } catch (error) {
       setRadio('')
@@ -122,7 +123,16 @@ const LoadFrom: ReactFCWithChildren<LoadFromProps> = ({ callback, inSchedule, na
                     <Radio
                       key={item.uid}
                       value={`${label}+${item.uid}`}
-                      label={RadioLabel(item.name!, item.uid)}
+                      label={
+                        <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                          <Typography>{item.name}</Typography>
+                          {item.uid && (
+                            <Typography level="body-sm" color="neutral" title={item.uid} sx={{ ml: 3 }}>
+                              {truncate(item.uid)}
+                            </Typography>
+                          )}
+                        </Box>
+                      }
                       color="primary"
                       sx={{ mr: 2, mb: 1 }}
                     />
@@ -140,5 +150,3 @@ const LoadFrom: ReactFCWithChildren<LoadFromProps> = ({ callback, inSchedule, na
     </PanelCard>
   )
 }
-
-export default LoadFrom
