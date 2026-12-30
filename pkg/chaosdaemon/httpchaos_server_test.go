@@ -156,37 +156,22 @@ func TestGetPIDForHTTPChaos(t *testing.T) {
 		}
 	})
 
-	t.Run("does not fall back for an invalid container ID", func(t *testing.T) {
-		runtimeClient := &httpChaosRuntimeClientStub{
-			containerErr: errors.New("container id is not a containerd container id"),
-			sandboxPID:   9527,
-		}
-		server := &DaemonServer{crClient: runtimeClient, rootLogger: logr.Discard()}
+	for _, tc := range []struct {
+		name, containerID string
+		err               error
+	}{
+		{"invalid container ID", "invalid", errors.New("container id is not a containerd container id")},
+		{"unrelated runtime error", "containerd://container-id", errors.New("containerd unavailable")},
+	} {
+		t.Run("does not fall back for "+tc.name, func(t *testing.T) {
+			runtimeClient := &httpChaosRuntimeClientStub{containerErr: tc.err, sandboxPID: 9527}
+			server := &DaemonServer{crClient: runtimeClient, rootLogger: logr.Discard()}
 
-		_, _, err := server.getPIDForHTTPChaos(context.Background(), "invalid", "pod-uid")
-		if err == nil || !strings.Contains(err.Error(), "not a containerd container id") {
-			t.Fatalf("expected invalid container ID error, got %v", err)
-		}
-		if runtimeClient.sandboxCalls != 0 {
-			t.Fatalf("expected no sandbox lookup, got %d", runtimeClient.sandboxCalls)
-		}
-	})
-
-	t.Run("does not fall back for unrelated runtime errors", func(t *testing.T) {
-		runtimeClient := &httpChaosRuntimeClientStub{
-			containerErr: errors.New("containerd unavailable"),
-			sandboxPID:   9527,
-		}
-		server := &DaemonServer{crClient: runtimeClient, rootLogger: logr.Discard()}
-
-		_, _, err := server.getPIDForHTTPChaos(context.Background(), "containerd://container-id", "pod-uid")
-		if err == nil || !strings.Contains(err.Error(), "containerd unavailable") {
-			t.Fatalf("expected runtime error, got %v", err)
-		}
-		if runtimeClient.sandboxCalls != 0 {
-			t.Fatalf("expected no sandbox lookup, got %d", runtimeClient.sandboxCalls)
-		}
-	})
+			_, _, err := server.getPIDForHTTPChaos(t.Context(), tc.containerID, "pod-uid")
+			require.ErrorIs(t, err, tc.err)
+			require.Zero(t, runtimeClient.sandboxCalls)
+		})
+	}
 
 	t.Run("does not fall back without a pod UID", func(t *testing.T) {
 		runtimeClient := &httpChaosRuntimeClientStub{
